@@ -226,6 +226,28 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
           }
         })
       }
+      await t.test("view overrides: URL to table variant, popstate re-sync and one-shot reset", async () => {
+        // One fixture row: the automatic table variant is a flat table; view.table=cards would be the override.
+        const page = await browser.newPage({ locale: "en-US", timezoneId: "UTC", viewport: { width: 1440, height: 1000 } })
+        const errors = []
+        page.on("pageerror", (error) => errors.push(error.message))
+        const params = () => new URL(page.url()).searchParams
+        try {
+          await page.goto(`${origin}/?at=${AT}&view=pg.activity&view.table=flat`)
+          await page.locator(".entity-row").first().waitFor()
+          assert.equal(params().get("view.table"), "flat")
+          await page.evaluate(() => {
+            const url = new URL(location.href)
+            url.searchParams.set("view.reset", "1")
+            history.pushState({}, "", url)
+            dispatchEvent(new PopStateEvent("popstate"))
+          })
+          await page.waitForFunction(() => !new URL(location.href).searchParams.has("view.reset")
+            && !new URL(location.href).searchParams.has("view.table"))
+          await page.locator(".entity-row").first().waitFor()
+          assert.deepEqual(errors, [])
+        } finally { await page.close() }
+      })
       await t.test("generated offline report via file:// and missing API diagnostic", async () => {
         const page = await browser.newPage({ locale: "en-US" })
         const errors = [], external = []
@@ -245,7 +267,8 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
             await page.locator(".timeline-shell").waitFor({ state: "attached" })
             await page.waitForFunction(() => !document.querySelector('[data-testid="hour-skeleton"], [data-testid="table-skeleton"]'))
             await page.locator("canvas").first().waitFor({ state: "attached", timeout: 90_000 })
-            if (view === "processes") await page.locator(".entity-row").first().waitFor()
+            // Few processes in the report: the adaptive table may render record cards instead of rows.
+            if (view === "processes") await page.locator(".entity-row, [data-testid=record-card]").first().waitFor()
           }
           assert.deepEqual(errors, [])
           assert.deepEqual(external, [])
