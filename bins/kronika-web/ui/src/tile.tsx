@@ -1,0 +1,54 @@
+import { useId, type ReactNode } from "react"
+
+import type { Translate } from "./help"
+
+interface Props {
+  kind: "state" | "chart" | "activity" | "events" | "table" | "data" | "detail"
+  title: string
+  sub?: string
+  value?: string
+  actions?: ReactNode
+  collapsed?: boolean
+  expandable?: boolean
+  expanded?: boolean
+  onToggle?: () => void
+  testid?: string
+  children?: ReactNode
+  t: Translate
+}
+
+export function Tile(props: Readonly<Props>) {
+  const {
+    actions,
+    collapsed = false,
+    children,
+    expandable = false,
+    expanded,
+    kind,
+    onToggle,
+    sub,
+    t,
+    testid,
+    title,
+    value,
+  } = props
+  const titleId = useId()
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      className={`tile tile--${kind}${collapsed ? " tile--collapsed" : ""}`}
+      data-testid={testid}
+    >
+      <header className="tile__head">
+        <span className="tile__title" id={titleId}>{title}</span>
+        {sub && <span className="tile__sub">{sub}</span>}
+        {value && <span className="tile__value">{value}</span>}
+        <span className="tile__spacer"></span>
+        {actions}
+        {expandable && <button type="button" className="tile__expand" aria-expanded={expanded ?? false} aria-label={t(expanded ? "tile.collapse" : "tile.expand")} onClick={onToggle}>⤢</button>}
+      </header>
+      <div className="tile__body">{collapsed ? null : children}</div>
+    </section>
+  )
+}
