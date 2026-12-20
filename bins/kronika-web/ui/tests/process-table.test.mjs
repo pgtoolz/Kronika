@@ -160,3 +160,20 @@ test("process summary request states retain rows only within the requested hour"
   assert.deepEqual(failed, { hour: secondHour, history: [], status: "error" })
   assert.deepEqual(helpers.processSummaryReducer(failed, { hour: secondHour, type: "loaded", rows: [] }), { hour: secondHour, history: [], status: "empty" })
 })
+
+test("process lens columns carry table tile groups", () => {
+  const fieldGroup = (lens, id) => LENS_FIELDS[lens].find((field) => field.id === id)?.group
+  assert.equal(fieldGroup("cpu", "utime"), "col.group.cpu")
+  assert.equal(fieldGroup("cpu", "stime"), "col.group.cpu")
+  assert.equal(fieldGroup("cpu", "rundelay_ns"), "col.group.wait")
+  assert.equal(fieldGroup("cpu", "blkdelay_ticks"), "col.group.wait")
+  assert.equal(fieldGroup("cpu", "nvcsw"), "col.group.ctx")
+  assert.equal(fieldGroup("cpu", "nivcsw"), "col.group.ctx")
+  assert.equal(fieldGroup("cpu", "nice"), "col.group.general")
+  assert.equal(fieldGroup("tree", "cpu_percent"), "col.group.general")
+  assert.equal(fieldGroup("tree", "mem_percent"), "col.group.general")
+  assert.equal(fieldGroup("tree", "starttime"), "col.group.general")
+  assert.equal(fieldGroup("generic", "num_threads"), "col.group.general")
+  assert.equal(fieldGroup("generic", "tty"), "col.group.general")
+  for (const lens of Object.keys(LENS_FIELDS)) for (const id of ["pid", "user", "command", "state"]) assert.equal(fieldGroup(lens, id), undefined)
+})

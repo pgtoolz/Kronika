@@ -62,7 +62,7 @@ test("short PostgreSQL workspaces keep the honest compact preview", () => {
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
   assert.doesNotMatch(stylesheet, /\.timeline-preview[\s\S]{0,240}\.uplot-host[^}]*display: none/)
   assert.match(postgres, /const contentSized = displayedRows\.length < 10 && !canLoadMore/)
-  assert.match(entityTable, /const \[headHeight, setHeadHeight\] = useState\(28\)/)
+  assert.match(entityTable, /const \[headHeight, setHeadHeight\] = useState\(34\)/)
   assert.match(entityTable, /head\.current\?\.getBoundingClientRect\(\)\.height/)
   assert.match(entityTable, /const \[horizontalRailHeight, setHorizontalRailHeight\] = useState\(0\)/)
   assert.match(entityTable, /root\.offsetHeight - root\.clientHeight/)

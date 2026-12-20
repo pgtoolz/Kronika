@@ -33,6 +33,7 @@ import { filterProcessForest } from "./process-tree"
 export interface Field {
   readonly id: string
   readonly field?: string
+  readonly group?: string
   readonly label: string
   readonly help: string
   readonly kind: "id" | "user" | "command" | "tree_command" | "state" | "number" | "rate" | "cores" | "kib" | "bytes" | "ns" | "percent" | "seconds" | "cpu_time" | "timestamp" | "start_time" | "tty"
@@ -61,10 +62,10 @@ export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
     field("id", "exit_signal", "col.exit_signal", 70), STATE,
   ],
   cpu: [
-    PID, COMMAND, field("cores", "utime", "col.utime", 84),
-    field("cores", "stime", "col.stime", 84), field("ns", "rundelay_ns", "col.rundelay", 96),
-    field("rate", "blkdelay_ticks", "col.blkdelay", 84), field("rate", "nvcsw", "col.nvcsw", 84),
-    field("rate", "nivcsw", "col.nivcsw", 84), field("id", "curcpu", "col.curcpu", 70), field("number", "nice", "col.nice", 84),
+    PID, COMMAND, field("cores", "utime", "col.utime", 84, "cpu"),
+    field("cores", "stime", "col.stime", 84, "cpu"), field("ns", "rundelay_ns", "col.rundelay", 96, "wait"),
+    field("rate", "blkdelay_ticks", "col.blkdelay", 84, "wait"), field("rate", "nvcsw", "col.nvcsw", 84, "ctx"),
+    field("rate", "nivcsw", "col.nivcsw", 84, "ctx"), field("id", "curcpu", "col.curcpu", 70), field("number", "nice", "col.nice", 84),
     field("number", "prio", "col.prio", 84), field("number", "rtprio", "col.rtprio", 84), field("id", "policy", "col.policy", 70),
     STATE,
   ],
@@ -78,7 +79,7 @@ export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
     field("rate", "syscr", "col.syscr", 84),
     field("rate", "syscw", "col.syscw", 84), field("bytes", "rchar", "col.rchar", 96),
     field("bytes", "wchar", "col.wchar", 96), field("bytes", "cancelled_write_bytes", "col.cancelled_write", 96),
-    field("rate", "blkdelay_ticks", "col.blkdelay", 84), STATE,
+    field("rate", "blkdelay_ticks", "col.blkdelay", 84, "wait"), STATE,
   ],
   // The ps axufwwww column order: identity, load, memory, terminal, state, times, command.
   tree: [
@@ -86,7 +87,7 @@ export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
     field("percent", "cpu_percent", "col.cpu_percent", 72), field("percent", "mem_percent", "col.mem_percent", 72),
     field("kib", "vmem_kb", "col.vmem", 96), field("kib", "rmem_kb", "col.rmem", 96), field("tty", "tty", "col.tty", 70),
     field("state", "process_stat", "col.stat", 62), field("start_time", "starttime", "col.starttime", 92),
-    field("cpu_time", "cpu_time_seconds", "col.cpu_time", 84),
+    field("cpu_time", "cpu_time_seconds", "col.cpu_time", 84, "cpu"),
     TREE_COMMAND,
   ],
 }
@@ -275,6 +276,7 @@ export function ProcessTable({
     const help = processHeaderHelp(field)
     return {
       field: field.id,
+      ...(field.group === undefined ? {} : { group: field.group }),
       ...(field.kind === "command" || field.kind === "tree_command" ? { filterValue: processCommand } : {}),
       ...(help === undefined ? {} : { help }),
       kind: entityKind(field.kind),
@@ -428,6 +430,6 @@ function kib(number: number | null): number | null {
   return number === null ? null : number * 1024
 }
 
-function field(kind: Field["kind"], id: string, key: string, size: number): Field {
-  return { id, field: id, label: `${key}.label`, help: `${key}.help`, kind, size }
+function field(kind: Field["kind"], id: string, key: string, size: number, group = "general"): Field {
+  return { id, field: id, label: `${key}.label`, help: `${key}.help`, kind, size, ...(/^(ppid|exit_signal|process_stat|e?gid)$/.test(id) ? {} : { group: `col.group.${group}` }) }
 }

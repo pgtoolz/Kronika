@@ -74,7 +74,7 @@ test("keyed snapshot requests make a new target pending and ignore stale settlem
 })
 
 test("entity row stride follows the active pointer target", () => {
-  assert.equal(request.entityRowHeight(false), 24)
+  assert.equal(request.entityRowHeight(false), 26)
   assert.equal(request.entityRowHeight(true), 44)
 })
 

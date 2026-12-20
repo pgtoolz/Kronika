@@ -76,8 +76,8 @@
   --text-md: 13px;
   --text-lg: 15px;
   --text-xl: 18px;
-  --spacing-row: 24px;
-  --spacing-head: 28px;
+  --spacing-row: 26px;
+  --spacing-head: 34px;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -1201,14 +1201,16 @@ body {
 }
 
 
-.tile { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: var(--radius-md); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.tile, .process-main { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: var(--radius-md); min-height: 0; min-width: 0; overflow: hidden; }
+.tile { display: flex; flex-direction: column; }
 .tile--state { border-left-color: var(--color-ok); }
 .tile--chart { border-left-color: var(--color-acc); }
 .tile--activity { border-left-color: var(--color-acc2); }
 .tile--events { border-left-color: var(--color-bad); }
 .tile--table, .tile--data { border-left-color: var(--color-ctrl); }
 .tile--detail { border-left-color: var(--color-violet); }
-.tile__head { align-items: center; background: var(--color-head); border-bottom: 1px solid var(--color-line-strong); color: var(--color-fg); display: flex; flex: none; font-size: 12.5px; font-weight: 700; gap: 10px; height: var(--h-th); padding: 0 10px; white-space: nowrap; }
+.tile__head, .process-main [data-search-surface] { align-items: center; background: var(--color-head); border-bottom: 1px solid var(--color-line-strong); display: grid; height: 34px; padding: 0 10px; }
+.tile__head { color: var(--color-fg); display: flex; flex: none; font-size: 12.5px; font-weight: 700; gap: 10px; height: var(--h-th); white-space: nowrap; }
 .tile__sub { color: var(--color-fg3); font-weight: 500; }
 .tile__spacer { flex: 1; }
 .tile__value { color: var(--color-fg); font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -1269,3 +1271,31 @@ body {
 .tile--activity:not(.activity-max) .activity-row { min-height: 19px; }
 .tile--activity:not(.activity-max) .activity-strip { height: 15px; }
 .tile--activity [data-testid="activity-column-headings"] { font-size: 12px; color: var(--color-fg3); }
+
+/* S5 table tile: grouped two-line headers and a header search row. */
+.entity-col-group {
+  color: var(--color-fg3);
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  line-height: 12px;
+  text-transform: uppercase;
+}
+.entity-head>div {
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: 2px;
+}
+.entity-head .entity-sort {
+  width: 100%;
+  height: auto;
+  padding-right: 16px;
+}
+.entity-head .label-help {
+  bottom: 2px;
+  position: absolute;
+  right: 10px;
+}
+.entity-col-first-in-group { border-left: 1px solid var(--color-line-strong); }

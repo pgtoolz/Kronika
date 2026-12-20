@@ -25,7 +25,7 @@ import { asNumber, estimatedRows, humanBytes, humanCores, humanDuration, humanPe
 import { semanticValueTone } from "./value-tone"
 
 // Must match --spacing-row.
-const ROW_PX = 24
+const ROW_PX = 26
 const COARSE_ROW_PX = 44
 const COARSE_POINTER = "(hover: none), (pointer: coarse)"
 const SKELETON_ROWS = 8
@@ -60,6 +60,7 @@ function cancelTableTouchResize(): void {
 
 export interface EntityColumn {
   readonly field: string
+  readonly group?: string
   readonly physicalField?: string | Readonly<Record<string, string>>
   readonly label: string
   readonly help?: string
@@ -222,7 +223,7 @@ export function EntityTable({
     sticky: isSticky(column.columnDef.meta),
   })))
   const head = useRef<HTMLDivElement>(null)
-  const [headHeight, setHeadHeight] = useState(28)
+  const [headHeight, setHeadHeight] = useState(34)
   const [horizontalRailHeight, setHorizontalRailHeight] = useState(0)
   const automatic = useRef<ColumnSizingState>({})
   useLayoutEffect(() => {
@@ -307,15 +308,20 @@ export function EntityTable({
     : request.phase === "pending" ? requestMessage : searchMessage ?? requestMessage
   const busy = searchPending || request.phase === "pending"
   const standaloneMessage = activeMessage !== null && status === undefined && onPattern === undefined && contextLabel === undefined
+  const headers = table.getHeaderGroups()[0]?.headers ?? []
+
   return <section aria-busy={searchPending} className={`entity-table relative min-w-0 overflow-hidden bg-s1${contentSized ? "" : " pg-stretch"}${className === undefined ? "" : ` ${className}`}`} data-testid={testId}>
     {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{activeMessage ?? status}</div>}
     {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter accessory={accessory} context={contextLabel} grouped={searchGrouped} kept={serverSorted === true && filterRows === undefined ? -1 : data.length} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={activeMessage ?? status} surface={searchSurface ?? "os_process"} t={t} total={rows.length} />}
     {standaloneMessage && <div className="pointer-events-none absolute left-2 right-2 top-[calc(var(--spacing-head)+4px)] z-40 flex min-h-[24px] items-center rounded-[var(--radius-xs)] border border-line2 bg-s1/95 px-2 py-1 text-xs text-fg3 shadow-sm">{activeMessage}</div>}
     <div aria-busy={busy} aria-label={label} className={`entity-scroll relative h-[min(310px,36vh)] min-h-[154px] [scroll-padding-inline-end:8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [.process-table_&]:h-auto [.process-table_&]:min-h-0 [.process-table_&]:flex-1 [.pg-entity-layout_&]:h-[min(560px,calc(100dvh-475px))] [.pg-entity-layout_&]:min-h-[100px] [.pg-table-shell_.pg-entity-layout_&]:h-auto [.pg-table-shell_.pg-entity-layout_&]:min-h-0 [.pg-table-shell_.pg-entity-layout_&]:flex-1${contentSized ? " !min-h-0 box-content overflow-x-auto overflow-y-hidden" : " overflow-auto"}`} data-scroll-axis={contentSized ? "horizontal" : "both"} ref={parent} role="table" style={contentHeight === undefined ? undefined : { height: contentHeight }} tabIndex={0}>
       <div className="entity-head sticky top-0 z-30 flex h-head min-w-full bg-s2 pr-2 coarse:h-11 [&_[role=columnheader]]:select-none" ref={head} role="row" style={{ width: contentWidth }}>
-        {table.getHeaderGroups()[0]?.headers.map((header, index) => {
+        {headers.map((header, index) => {
           const sorted = header.column.getIsSorted()
-          return <div aria-sort={sorted === false ? undefined : sorted === "asc" ? "ascending" : "descending"} className={sticky(header.column.columnDef.meta, true)} key={header.id} role="columnheader" style={{ left: pinnedLeft.get(header.column.id), width: header.getSize() }}>
+          const group = columnGroup(header.column.columnDef.meta)
+          const firstInGroup = group && group !== columnGroup(headers[index - 1]?.column.columnDef.meta)
+          return <div aria-sort={sorted === false ? undefined : sorted === "asc" ? "ascending" : "descending"} className={sticky(header.column.columnDef.meta, true) + (firstInGroup ? GROUP_CLASS : "")} key={header.id} role="columnheader" style={{ left: pinnedLeft.get(header.column.id), width: header.getSize() }}>
+            {group && <span className="entity-col-group" aria-hidden="true">{t(group)}</span>}
             <button className="entity-sort flex h-full min-w-0 flex-auto cursor-pointer items-center justify-between border-0 bg-transparent p-0 text-left text-[inherit] disabled:cursor-default [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap" disabled={!header.column.getCanSort()} onClick={serverSorted === true
               ? () => onOrder?.(nextServerOrder(order, header.column.id))
               : header.column.getToggleSortingHandler()} type="button">
@@ -348,6 +354,7 @@ export function EntityTable({
             const row = rendered[item.index]
             if (row === undefined) return null
             const key = rowKey(row.original)
+            const visibleCells = row.getVisibleCells()
             const located = finding !== null && finding !== undefined && rowMatchesLocator(row.original, finding)
             const activeFinding = located ? finding : null
             return <div
@@ -366,13 +373,15 @@ export function EntityTable({
               style={{ height: item.size, paddingRight: TABLE_END_GUTTER, transform: `translateY(${item.start}px)`, width: contentWidth }}
               tabIndex={onSelect === undefined ? undefined : 0}
             >
-              {row.getVisibleCells().map((cell) => {
+              {visibleCells.map((cell, index) => {
                 const field = fields.find((candidate) => candidate.field === cell.column.id)
                 const exact = activeFinding !== null && field !== undefined && locatorMatchesColumn(field, row.original.typeId, findingField ?? null)
                 const stored = field === undefined ? null : value(row.original, field.field)
                 const tone = field === undefined ? null : semanticValueTone(field.field, stored, field.rate, row.original)
                 const toneText = tone === null || tone === "inactive" ? null : t(`pg.value.${tone}`)
-                return <div aria-label={toneText === null || field === undefined ? undefined : `${toneText}: ${cellAriaValue(stored, field, locale, t)}`} className={`${sticky(cell.column.columnDef.meta, false)}${tone === null ? "" : ` value-tone-${tone} ${VALUE_TONE[tone] ?? ""}`}${exact ? ` locator-cell ${LOCATOR_CELL[activeFinding.kind] ?? ""}` : ""}`} data-field={field?.field} data-locator-cell={exact || undefined} data-value-tone={tone ?? undefined} key={cell.id} role="cell" style={{ left: pinnedLeft.get(cell.column.id), width: cell.column.getSize() }}>
+                const group = columnGroup(cell.column.columnDef.meta)
+                const firstInGroup = group && group !== columnGroup(visibleCells[index - 1]?.column.columnDef.meta)
+                return <div aria-label={toneText === null || field === undefined ? undefined : `${toneText}: ${cellAriaValue(stored, field, locale, t)}`} className={`${sticky(cell.column.columnDef.meta, false)}${firstInGroup ? GROUP_CLASS : ""}${tone === null ? "" : ` value-tone-${tone} ${VALUE_TONE[tone] ?? ""}`}${exact ? ` locator-cell ${LOCATOR_CELL[activeFinding.kind] ?? ""}` : ""}`} data-field={field?.field} data-locator-cell={exact || undefined} data-value-tone={tone ?? undefined} key={cell.id} role="cell" style={{ left: pinnedLeft.get(cell.column.id), width: cell.column.getSize() }}>
                   {toneText !== null && <span aria-hidden="true" className="mr-[5px] h-2.5 flex-none border-l-2 border-current" />}
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </div>
@@ -548,6 +557,13 @@ function columnHelp(meta: unknown): { readonly help: string; readonly label: str
   const value = meta as { readonly help?: string; readonly label?: string } | undefined
   return value?.help === undefined || value.label === undefined ? null : { help: value.help, label: value.label }
 }
+
+function columnGroup(meta: unknown): string | undefined {
+  const column = meta as Partial<EntityColumn> | undefined
+  return column?.group
+}
+
+const GROUP_CLASS = " entity-col-first-in-group"
 
 function defaultKey(row: DataRow): string {
   return `${row.segmentId}:${row.typeId}:${row.ordinal}`
