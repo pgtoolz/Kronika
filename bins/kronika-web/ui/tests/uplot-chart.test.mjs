@@ -215,6 +215,18 @@ test("y-axis labels carry only the unit, series names live in the caption", asyn
   assert.match(source, /chart-series-labels/)
 })
 
+
+test("chart tile options opt into a strong y grid and larger axes without changing defaults", async () => {
+  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  assert.match(source, /seriesWidth\?: number \| undefined/)
+  assert.match(source, /axisFontSize\?: number \| undefined/)
+  assert.match(source, /grid = false/)
+  assert.match(source, /seriesWidth \?\? \(compact \? 1\.5 : 2\)/)
+  assert.match(source, /axisFontSize \?\? \(compact \? 10 : 11\)/)
+  assert.ok(source.includes("seriesWidth, axisFontSize, grid,"))
+  assert.match(source, /grid: grid \? \{ show: true, stroke: color\("--color-line-strong"\), width: 1, dash: \[3, 3\] \}/)
+})
+
 test("same-topology chart data updates the existing plot in place", async () => {
   const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
   assert.match(source, /chart\.setData\(latest\.frame\.data, false\)/)

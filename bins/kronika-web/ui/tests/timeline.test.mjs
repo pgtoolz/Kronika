@@ -430,11 +430,26 @@ test("timeline controls stay above a full-width plot without a redundant time ti
   assert.match(styles, /\.timeline-open-chart \{[^}]*flex: 0 0 64px;[^}]*width: 64px;/s)
   assert.match(styles, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
+  assert.match(source, /seriesWidth: 2, axisFontSize: 12, grid: true/)
   assert.doesNotMatch(styles, /timeline-shell[^}]*uplot-host \{ min-height:/)
   // The lane strip renders above the plot; comparing by a class name that no
   // longer exists made this pass on two -1s.
   assert.ok(source.indexOf(railMarkup) < source.indexOf('className="timeline-chart"'))
   assert.doesNotMatch(chart, /Time, browser local|Время, местное в браузере/)
+})
+
+
+test("the main timeline uses state and chart tiles while inspector keeps its layout", () => {
+  const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
+  const options = { selectedLane: null, primaryLane: "pg_waiting", lanePoints }
+  const preview = requestTimeline.render("ready", [], undefined, options)
+  assert.match(preview, /timeline-shell--tiles/)
+  assert.match(preview, /tile tile--state/)
+  assert.match(preview, /tile tile--chart/)
+  assert.match(preview, /data-testid="tile-state"/)
+  assert.match(preview, /data-testid="tile-chart"/)
+  const inspector = requestTimeline.render("ready", [], "inspector", options)
+  assert.doesNotMatch(inspector, /timeline-shell--tiles/)
 })
 
 

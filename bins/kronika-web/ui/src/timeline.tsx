@@ -14,6 +14,7 @@ import { asNumber, compact, humanBytes, humanCores, humanDuration, humanPercent,
 import { emptyHourStatusKey } from "./refresh"
 import { sampleAtOrBefore, uncollectedStart } from "./series-chart"
 import { UPlotChart, type ChartDecoration, type RecordedSeries } from "./uplot-chart"
+import { Tile } from "./tile"
 
 export const MARKER_CLUSTER_PX = 88
 
@@ -240,7 +241,7 @@ export function Timeline({
       {navigation !== null && <CursorRow cursor={cursor} cursorTimes={[]} onCursor={onCursor} navigation={navigation} reading="" t={t} />}
     </section>
   }
-  return <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
+  const rail = (
     <div className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2">
       {presentation === "inspector"
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
@@ -263,7 +264,11 @@ export function Timeline({
       {diskAction?.device !== undefined && actions !== null && <button className="max-w-[120px] flex-none cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap border-0 border-l border-line2 bg-s2 px-2 font-mono text-sm text-accent3" data-testid="timeline-disk-detail" onClick={() => actions.disk(diskAction)} title={diskTitle} type="button">{diskAction.device.name ?? `${diskAction.device.major}:${diskAction.device.minor}`} ↗</button>}
       {presentation === "preview" && onOpenChart !== undefined && <button aria-label={t("inspector.open_chart")} className="timeline-open-chart" onClick={onOpenChart} title={t("inspector.open_chart")} type="button"><span aria-hidden="true">↗</span><span>{t("inspector.chart")}</span></button>}
     </div>
+  )
+  const chartProps = presentation === "preview" ? { seriesWidth: 2, axisFontSize: 12, grid: true } : {}
+  const chart = (
     <UPlotChart
+      {...chartProps}
       className="timeline-chart"
       cursor={displayCursor}
       decorations={decorations}
@@ -284,8 +289,26 @@ export function Timeline({
       threshold={threshold}
       variant={presentation}
     />
-    {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
-  </section>
+  )
+  if (presentation === "preview") {
+    return (
+      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
+        <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
+          {rail}
+        </Tile>
+        <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t} actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
+          {chart}
+          {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
+        </Tile>
+      </section>
+    )
+  }
+  return (
+    <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
+      {rail}
+      {chart}
+    </section>
+  )
 }
 
 export function timelineRecordedTimes(series: readonly { readonly points: readonly { readonly timestamp: number }[] }[]): readonly number[] {

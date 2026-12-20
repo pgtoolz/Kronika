@@ -163,6 +163,10 @@ export function UPlotChart({
   threshold,
   t,
   variant = "default",
+  seriesWidth,
+  axisFontSize,
+  grid = false,
+
 }: {
   readonly className?: string | undefined
   readonly cursor?: number | undefined
@@ -184,6 +188,10 @@ export function UPlotChart({
   readonly threshold?: ChartThreshold | undefined
   readonly t: Translate
   readonly variant?: ChartVariant | undefined
+  readonly seriesWidth?: number | undefined
+  readonly axisFontSize?: number | undefined
+  readonly grid?: boolean | undefined
+
 }) {
   const time = useDisplayTime()
   const titleId = useId()
@@ -214,7 +222,7 @@ export function UPlotChart({
     () => chartNavigationTimestamps(frame, navigationTimestamps, hour, end),
     [end, frame, hour, navigationTimestamps],
   )
-  const compact = variant === "preview"
+  const compact = variant === "preview" && !grid
   const topologySignature = chartTopology(visibleSeries, compact).signature
   const topology = useMemo(() => chartTopology(visibleSeries, compact), [compact, topologySignature])
   const [themeRevision, setThemeRevision] = useState(0)
@@ -245,7 +253,7 @@ export function UPlotChart({
       observer?.observe(element)
       return () => observer?.disconnect()
     }
-    const options = chartOptions(topology, runtime, hour, end, selectedRef, Math.max(1, Math.round(initialBounds.width)), Math.max(1, Math.round(initialBounds.height)), compact, variant !== "default", markerLayer !== undefined, (chart) => {
+    const options = chartOptions(topology, runtime, hour, end, selectedRef, Math.max(1, Math.round(initialBounds.width)), Math.max(1, Math.round(initialBounds.height)), compact, variant !== "default", markerLayer !== undefined, seriesWidth, axisFontSize, grid, (chart) => {
       if (variant !== "default") return
       const index = chart.cursor.idx
       const timestamp = index === null || index === undefined ? null : runtime.current.frame.timestamps[index] ?? null
@@ -641,6 +649,9 @@ function chartOptions(
   compact: boolean,
   sharedCursor: boolean,
   markerLane: boolean,
+  seriesWidth: number | undefined,
+  axisFontSize: number | undefined,
+  grid: boolean,
   onHover: (chart: uPlot) => void,
   onGeometry: (chart: uPlot) => void,
 ): uPlot.Options {
@@ -648,7 +659,7 @@ function chartOptions(
   const styles = getComputedStyle(document.documentElement)
   const color = (name: string) => styles.getPropertyValue(name).trim()
   const mono = styles.getPropertyValue("--font-mono").trim() || "ui-monospace, monospace"
-  const axisFont = `${compact ? 10 : 11}px ${mono}`
+  const axisFont = `${axisFontSize ?? (compact ? 10 : 11)}px ${mono}`
   const scales = Object.fromEntries(topology.partitions.map((partition) => {
     const [min, max] = chartPartitionRange(partition, series, frame)
     const { key } = partition
@@ -666,6 +677,23 @@ function chartOptions(
         const zero = chart.valToPos(0, scale, true)
         context.fillStyle = color("--color-chart-threshold")
         context.fillRect(chart.bbox.left, Math.min(boundary, zero), chart.bbox.width, Math.abs(zero - boundary))
+        if (grid && !compact) {
+          const label = series[seriesIndex]?.value(threshold.below, runtime.current.locale) ?? String(threshold.below)
+          context.strokeStyle = color("--color-acc2")
+          context.lineWidth = uPlot.pxRatio
+          context.setLineDash([4 * uPlot.pxRatio, 3 * uPlot.pxRatio])
+          context.beginPath()
+          context.moveTo(chart.bbox.left, boundary)
+          context.lineTo(chart.bbox.left + chart.bbox.width, boundary)
+          context.stroke()
+          context.setLineDash([])
+          context.font = axisFont
+          context.fillStyle = color("--color-acc2")
+          context.textAlign = "right"
+          context.textBaseline = "bottom"
+          context.fillText(label, chart.bbox.left + chart.bbox.width - 6, boundary - 4)
+        }
+
       }
     }
     for (const decoration of decorations) {
@@ -736,7 +764,7 @@ function chartOptions(
       { scale: "x", side: 2, size: compact ? 18 : 30, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, font: axisFont, space: (_chart, _axis, _scale, _increment, space) => Math.max(compact ? 62 : 84, space), stroke: color("--color-fg3"), grid: { show: false }, values: (_chart, splits) => splits.map((timestamp) => timestamp > end ? "" : axisTimeLabel(timestamp, runtime.current.time)) },
       ...topology.partitions.map(({ key, seriesIndices }, axisIndex) => {
         const initialLine = series[seriesIndices[0]!]!
-        return { ...(!compact && initialLine.unit !== "" && initialLine.tickAxis !== "duration" ? { label: () => runtime.current.series[seriesIndices[0]!]?.unit ?? "" } : {}), font: axisFont, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, scale: key, side: axisIndex % 2 === 0 ? 3 : 1, size: (chart: uPlot, values: uPlot.Axis.StaticValues | null) => Math.max(compact ? 46 : 70, axisLabelWidth(chart.ctx, axisFont, values) + (compact ? 4 : 6) + 2 * (compact ? 2 : 4)), stroke: color("--color-fg3"), grid: { stroke: axisIndex === 0 ? color("--color-line") : "transparent" }, values: (_chart: uPlot, splits: number[]) => {
+        return { ...(!compact && initialLine.unit !== "" && initialLine.tickAxis !== "duration" ? { label: () => runtime.current.series[seriesIndices[0]!]?.unit ?? "" } : {}), font: axisFont, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, scale: key, side: axisIndex % 2 === 0 ? 3 : 1, size: (chart: uPlot, values: uPlot.Axis.StaticValues | null) => Math.max(compact ? 46 : 70, axisLabelWidth(chart.ctx, axisFont, values) + (compact ? 4 : 6) + 2 * (compact ? 2 : 4)), stroke: color("--color-fg3"), grid: grid ? { show: true, stroke: color("--color-line-strong"), width: 1, dash: [3, 3] } : { stroke: axisIndex === 0 ? color("--color-line") : "transparent" }, values: (_chart: uPlot, splits: number[]) => {
           const { locale, series: latestSeries } = runtime.current
           const line = latestSeries[seriesIndices[0]!]!
           const unit = line.unit
@@ -769,7 +797,7 @@ function chartOptions(
         label: line.label,
         scale: topology.seriesScaleKeys[index]!,
         stroke: color(chartColor(line.color)),
-        width: line.pointsOnly === true ? 0 : compact ? 1.5 : 2,
+        width: line.pointsOnly === true ? 0 : seriesWidth ?? (compact ? 1.5 : 2),
         ...(singleSeries && line.pointsOnly !== true ? { fill: (chart: uPlot) => areaFill(chart, color(chartColor(line.color))) } : {}),
         points: { ...(line.pointsOnly === true ? {} : { filter: () => [...(runtime.current.frame.isolated.get(index + 1) ?? [])] }), show: true, size: 5 },
       })),

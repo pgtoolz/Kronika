@@ -1239,3 +1239,15 @@ body {
   .section-bar__tabs { flex: 1 0 100%; }
   .section-bar__tabs > button { min-height: 44px; }
 }
+
+.timeline-shell--tiles { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 8px; height: var(--h-top-row, 196px); min-height: var(--h-top-row, 196px); }
+.timeline-shell--tiles > .tile { min-width: 0; }
+.timeline-shell--tiles .timeline-rail { height: auto; min-height: 0; overflow: visible; border-bottom: 0; }
+.timeline-shell--tiles .timeline-lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 3px 12px; overflow: visible; }
+.timeline-shell--tiles .timeline-lane-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; line-height: 23px; border-bottom: 1px solid var(--color-line-strong); min-width: 0; }
+.timeline-shell--tiles .timeline-lane-label[data-primary="true"] .timeline-lane-name { color: var(--color-acc); font-weight: 600; }
+.timeline-shell--tiles .timeline-lane-reading { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--color-fg); font-weight: 600; flex: 0 1 auto; }
+.timeline-shell--tiles .tile--chart .timeline-chart { flex: 1; min-height: 0; }
+@media (max-width: 760px) {
+  .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
+}
