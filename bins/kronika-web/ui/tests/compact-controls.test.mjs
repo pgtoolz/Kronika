@@ -35,6 +35,7 @@ test("narrow controls stay bounded and coarse-pointer table help is immediately 
   assert.match(styles, /\.section-bar__tabs > button \{ min-height: 44px; \}/)
   assert.match(styles, /\.lens-tabs > button, \.pg-lens-head \.lens-tabs > button, \.pg-tabs > button \{ min-height: 44px; \}/)
   assert.match(styles, /@media \(pointer: fine\) \{[\s\S]*?\.pg-lens-head \.lens-tabs > button \{ min-height: 26px; \}/)
+  assert.match(styles, /@media \(pointer: fine\) \{\n  \.use-expansion__chart > \.lens-tabs > button \{ min-height: 26px; \}\n\}/)
   assert.doesNotMatch(help, /w-11/)
 })
 

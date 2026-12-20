@@ -1307,7 +1307,9 @@ body {
    whose metric chips are the segmented lens control of the Processes header. */
 .use-expansion { background: var(--color-panel2); border-top: 1px solid var(--color-line-strong); border-radius: var(--radius-md); }
 .use-expansion__chart > .lens-tabs { background: var(--color-s1); border: 1px solid var(--color-line2); border-radius: var(--radius-sm); padding: 1px; }
-.use-expansion__chart > .lens-tabs > button { min-height: 26px; }
+@media (pointer: fine) {
+  .use-expansion__chart > .lens-tabs > button { min-height: 26px; }
+}
 .use-not-recorded { color: var(--color-fg3); font-size: var(--text-xs); margin: 0; padding: 5px 8px 7px 25px; }
 
 /* S5 table tile: grouped two-line headers and a header search row. */
