@@ -943,6 +943,7 @@
   .lane-label:hover .label-help,
   .use-header-cell:hover .help-dot,
   .process-summary-inline div:hover > .label-help,
+  .vital-row:hover .label-help,
   .label-help:focus-within,
   .help-dot:focus-visible { opacity: 1 !important; }
 }
@@ -1233,8 +1234,9 @@ body {
 .tile :focus-visible { outline: 2px solid var(--color-acc); outline-offset: 1px; }
 .tile-head { align-items: center; background: var(--color-head); border-bottom: 1px solid var(--color-line-strong); display: flex; flex-wrap: wrap; gap: 10px; min-height: var(--h-th); padding: 0 10px; }
 .pg-lens-head .lens-tabs > button { min-height: 26px; }
-.vital-row { align-items: center; border-bottom: 1px solid var(--color-line); display: grid; gap: 0 12px; grid-template-columns: minmax(140px, min-content) minmax(72px, auto) minmax(160px, 280px) 72px; min-height: 30px; }
+.vital-row { align-items: center; border-bottom: 1px solid var(--color-line); column-gap: 12px; display: grid; grid-template-columns: 220px max-content minmax(160px, 1fr) 72px; min-height: 30px; }
 @media (max-width: 760px) { .vital-row { grid-template-columns: minmax(0, 1fr) auto; } }
+.vital-label { color: var(--color-fg3); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .workspace { background: var(--color-chrome); }
 .s-grid { display: grid; gap: 8px; min-height: 0; min-width: 0; flex: 1; }

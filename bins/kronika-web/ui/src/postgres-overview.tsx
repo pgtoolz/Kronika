@@ -179,7 +179,10 @@ function Band({ band, cursor, hour, locale, onCursor, t }: {
           })}
           type="button"
         >
-          <span className="flex min-w-0 items-center gap-1 text-xs text-fg3"><LabelHelp helpKey={`pg.vitals.row.${row.key}.help`} labelKey={`pg.vitals.row.${row.key}`} t={t} /></span>
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="vital-label">{t(`pg.vitals.row.${row.key}`)}</span>
+            <LabelHelp helpKey={`pg.vitals.row.${row.key}.help`} iconOnly labelKey={`pg.vitals.row.${row.key}`} t={t} />
+          </span>
           <strong className="whitespace-nowrap font-mono text-[13px] font-semibold tabular-nums text-fg">{row.headline}</strong>
           <span className="min-w-0"><SparkCell cursor={cursor} end={end} hour={hour} limit={row.limit} max={max} points={row.points} second={row.second} strokeWidth={2} /></span>
           <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-fg3">{row.reading(cursor)}</span>
