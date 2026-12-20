@@ -1301,3 +1301,9 @@ body {
   right: 10px;
 }
 .entity-col-first-in-group { border-left: 1px solid var(--color-line-strong); }
+
+
+.reason-chip { align-items: center; background: var(--color-panel2); border: 1px solid var(--color-line-strong); border-radius: var(--radius-sm); color: var(--color-fg2); display: inline-flex; font-size: 12px; gap: 6px; height: 24px; padding: 0 8px; white-space: nowrap }
+.reason-chip b { color: var(--color-acc); font-weight: 700 }
+.reason-chip__override { background: transparent; border: 0; color: var(--color-fg); cursor: pointer; font: inherit; text-decoration: underline; padding: 0 }
+.reason-chip__manual { color: var(--color-fg3) }

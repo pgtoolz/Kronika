@@ -1000,6 +1000,7 @@ function App({ locale, onLocale, t }: {
   const address = useMemo(() => writeAddress({
     at: cursor === 0 ? null : cursor,
     view: viewOf(source, pgSection),
+    viewOverrides: {},
     lens,
     pgLens: activeRelation
       ? activeRelationLens : source === "postgresql" && pgSection === "plans" ? planLens : statementLens,

@@ -1,6 +1,11 @@
+// Node's type-stripping test runner needs the explicit extension; bundler resolution does not.
+// @ts-ignore
+import { encodeViewOverrides, parseViewOverrides, type ViewOverrides } from "./adaptive.ts"
+
 export interface Address {
   readonly at: number | null
   readonly view: View
+  readonly viewOverrides: ViewOverrides
   readonly lens: Lens
   readonly pgLens: PgLens
   readonly pgLevel: PgLevel
@@ -64,6 +69,7 @@ const TIMELINE_LANES = ["health", "cpu_busy", "cpu_stall", "memory", "io_stall",
 export const DEFAULT_ADDRESS: Address = {
   at: null,
   view: "processes",
+  viewOverrides: {},
   lens: "tree",
   pgLens: "load",
   pgLevel: "object",
@@ -104,6 +110,7 @@ export function readAddress(search: string): Address {
   return {
     at: Number.isSafeInteger(at) && at > 0 ? at : null,
     view: resolvedView,
+    viewOverrides: parseViewOverrides(search),
     lens: LENSES.find((known) => known === lens) ?? DEFAULT_ADDRESS.lens,
     pgLens: PG_LENSES.find((known) => known === pgLens) ?? DEFAULT_ADDRESS.pgLens,
     pgLevel: relation ? pgLevel : DEFAULT_ADDRESS.pgLevel,
@@ -144,7 +151,9 @@ export function writeAddress(address: Address): string {
   if (address.view === "host" && address.metric !== null) parameters.set("metric", address.metric)
   if (address.lane !== null && address.lane !== undefined) parameters.set("lane", address.lane)
   const query = parameters.toString()
-  return query === "" ? "/" : `/?${query}`
+  const overrides = encodeViewOverrides(address.viewOverrides)
+  const combined = query === "" ? overrides : overrides === "" ? query : `${query}&${overrides}`
+  return combined === "" ? "/" : `/?${combined}`
 }
 
 function oid(stored: string | null): string | null {

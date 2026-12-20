@@ -199,3 +199,18 @@ test("the global lane is independent of the Host metric and survives navigation 
   assert.equal(readAddress("lane=unknown&view=host&metric=device_busy").lane, null)
   assert.equal(readAddress("view=host&metric=device_busy").metric, "device_busy")
 })
+
+
+test("view overrides round-trip separately from the navigation view", () => {
+  const state = {
+    ...DEFAULT_ADDRESS,
+    view: "host" as const,
+    viewOverrides: { table: "groups", events: "minutes" } as const,
+  }
+  const written = writeAddress(state)
+  assert.equal(written, "/?view=host&view.table=groups&view.events=minutes")
+  assert.deepEqual(readAddress(written.slice(1)), state)
+  assert.equal(writeAddress({ ...DEFAULT_ADDRESS, viewOverrides: { table: "flat" } }), "/?view.table=flat")
+  assert.deepEqual(readAddress("view.table=bogus").viewOverrides, {})
+  assert.deepEqual(readAddress("").viewOverrides, {})
+})
