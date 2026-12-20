@@ -331,6 +331,7 @@
   --color-acc: #5aa9ff;
   --color-acc2: #f0a23c;
   --color-violet: #b49bff;
+  --tile-edge: 3px;
   --h-top: 48px;
   --h-sec: 34px;
   --h-reason: 28px;
@@ -411,6 +412,7 @@
   --color-acc: #1f6fd6;
   --color-acc2: #c26a05;
   --color-violet: #6d5bd0;
+  --tile-edge: 3px;
   --h-top: 48px;
   --h-sec: 34px;
   --h-reason: 28px;
@@ -1199,7 +1201,7 @@ body {
 }
 
 
-.tile { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: 3px solid var(--color-ctrl); border-radius: var(--radius-md); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.tile { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: var(--radius-md); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
 .tile--state { border-left-color: var(--color-ok); }
 .tile--chart { border-left-color: var(--color-acc); }
 .tile--activity { border-left-color: var(--color-acc2); }

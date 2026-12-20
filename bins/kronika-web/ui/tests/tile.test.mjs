@@ -24,7 +24,7 @@ const compiled = await build({
 const loaded = { exports: {} }
 new Function("module", "exports", "require", compiled.outputFiles[0].text)(loaded, loaded.exports, createRequire(import.meta.url))
 const { Tile } = loaded.exports
-const t = (key) => ({ "tile.expand": "Expand", "tile.collapse": "Collapse" })[key] ?? key
+const t = (key) => ({ "tile.expand": "Expand", "tile.collapse": "Collapse", "tile.collapsed": "Collapsed" })[key] ?? key
 
 test("Tile renders its header, body and accessible title relationship", () => {
   const markup = renderToStaticMarkup(createElement(Tile, {
@@ -58,6 +58,7 @@ test("collapsed Tile keeps its header but does not render children", () => {
     title: "CPU",
     value: "42",
     collapsed: true,
+    expandable: true,
     t,
   }, "hidden child"))
 
@@ -65,6 +66,7 @@ test("collapsed Tile keeps its header but does not render children", () => {
   assert.match(markup, />CPU<\/span>/)
   assert.match(markup, /<span class="tile__value">42<\/span>/)
   assert.doesNotMatch(markup, /hidden child/)
+  assert.match(markup, /aria-label="Collapsed"/)
 })
 
 test("expandable Tile exposes expanded state and translated labels", () => {

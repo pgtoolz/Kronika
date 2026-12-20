@@ -46,7 +46,7 @@ export function Tile(props: Readonly<Props>) {
         {value && <span className="tile__value">{value}</span>}
         <span className="tile__spacer"></span>
         {actions}
-        {expandable && <button type="button" className="tile__expand" aria-expanded={expanded ?? false} aria-label={t(expanded ? "tile.collapse" : "tile.expand")} onClick={onToggle}>⤢</button>}
+        {expandable && <button type="button" className="tile__expand" aria-expanded={expanded ?? false} aria-label={t(collapsed ? "tile.collapsed" : expanded ? "tile.collapse" : "tile.expand")} onClick={onToggle}>⤢</button>}
       </header>
       <div className="tile__body">{collapsed ? null : children}</div>
     </section>
