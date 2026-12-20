@@ -35,7 +35,7 @@ test("ReasonChip renders the measure, operator, threshold and variant", () => {
     t,
   }))
   assert.match(markup, /class="reason-chip"/)
-  assert.match(markup, /role="status"/)
+  assert.doesNotMatch(markup, /role="status"/)
   assert.match(markup, /CPU ≤ 90%/)
   assert.match(markup, /→ records/)
 

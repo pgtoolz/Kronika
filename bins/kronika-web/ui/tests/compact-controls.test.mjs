@@ -33,6 +33,8 @@ test("narrow controls stay bounded and coarse-pointer table help is immediately 
   assert.match(entityTable, /useLayoutEffect\(\(\) => virtual\.measure\(\), \[rowHeight, virtual\]\)/)
   assert.match(entityTable, /coarse:h-11/)
   assert.match(styles, /\.section-bar__tabs > button \{ min-height: 44px; \}/)
+  assert.match(styles, /\.lens-tabs > button, \.pg-lens-head \.lens-tabs > button, \.pg-tabs > button \{ min-height: 44px; \}/)
+  assert.match(styles, /@media \(pointer: fine\) \{[\s\S]*?\.pg-lens-head \.lens-tabs > button \{ min-height: 26px; \}/)
   assert.doesNotMatch(help, /w-11/)
 })
 

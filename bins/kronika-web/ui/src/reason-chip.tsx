@@ -13,7 +13,7 @@ export function ReasonChip(props: Readonly<{
   const { measure, op, threshold, variant, overrideLabel, onOverride, manual = false, t } = props
   if (manual) {
     return (
-      <span className="reason-chip" role="status">
+      <span className="reason-chip">
         ⟲ {t("reason.manual")}: {variant}
         {overrideLabel && <> · <button type="button" className="reason-chip__override" onClick={onOverride}>{overrideLabel}</button></>}
       </span>
@@ -22,7 +22,7 @@ export function ReasonChip(props: Readonly<{
   const symbol = op === "le" ? "≤" : op === "gt" ? ">" : "="
 
   return (
-    <span className="reason-chip" role="status">
+    <span className="reason-chip">
       ⟲ <b>{measure} {symbol} {threshold}</b> → {variant}
       {overrideLabel && <> · <button type="button" className="reason-chip__override" onClick={onOverride}>{overrideLabel}</button></>}
     </span>

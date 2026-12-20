@@ -639,7 +639,7 @@ function VacuumView({ cursor, data, historyRevision, hour, locale, onCursor, onO
   const contentSized = displayRows.length < 10
 
   return <>
-    <div className="lensbar !mt-0 border-t-0">
+    <div className="tile-head pg-vacuum-head">
       <span className="flex items-center gap-1.5 font-sans text-xs text-fg3">
         <LabelHelp
           helpKey="pg.vacuum.workers.help"

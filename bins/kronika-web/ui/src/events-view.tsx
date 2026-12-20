@@ -15,6 +15,7 @@ import { compact, type Locale } from "./model"
 import { ReasonChip } from "./reason-chip"
 import { evaluateExpr, parseSearch } from "./search"
 import { TableFilter } from "./table-filter"
+import { Tile } from "./tile"
 import { Timeline } from "./timeline"
 import { useLayoutViewport } from "./viewport"
 
@@ -162,14 +163,7 @@ export function EventsView({
       <button className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s1 px-2.5 text-xs font-medium text-accent3 transition-colors hover:bg-s3 coarse:min-h-11" onClick={onShowAll} type="button">{t("events.show_all")}</button>
     </section>}
     {markGroups.length > 0 && (digest === null || digest === MARKS_TILE)
-      ? <section className="mt-2" data-testid="event-marks">
-        <header className="flex min-h-[38px] items-center justify-between border-b border-line2 px-1.5 py-1">
-          <span className="flex items-center gap-2">
-            <Diamond aria-hidden="true" className="text-bad" size={13} />
-            <span className="text-xs font-medium text-fg2">{t("events.marks")}</span>
-          </span>
-          <span className="text-xs tabular-nums text-fg3">{t("events.marks.count", { groups: markGroups.length, count: marks.length })}</span>
-        </header>
+      ? <Tile className="mt-2" headExtra={<span className="ml-auto text-xs tabular-nums text-fg3">{t("events.marks.count", { groups: markGroups.length, count: marks.length })}</span>} kind="events" testid="event-marks" t={t} title={<span className="flex items-center gap-2"><Diamond aria-hidden="true" className="text-bad" size={13} /><span className="text-xs font-medium text-fg2">{t("events.marks")}</span></span>}>
         {markGroups.map((group) => <MarkGroupRow
           expanded={expandedKey === group.key}
           group={group}
@@ -181,14 +175,9 @@ export function EventsView({
           onToggle={() => setExpandedKey((current) => current === group.key ? null : group.key)}
           t={t}
         />)}
-      </section>
+      </Tile>
       : null}
-    <section className="mt-2" data-testid="events-console">
-      <header className="flex min-h-[38px] items-center justify-between border-b border-line2 px-1.5 py-1 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-[5px]">
-        <span className="text-xs font-medium text-fg2">{t("events.console")}</span>
-        <EventsVariantChip count={groupCount} geometry={geometry} override={viewOverrides.events} onOverride={onViewOverride} t={t} />
-        <span aria-live="polite" className="text-xs tabular-nums text-fg3" role={events.failed ? "alert" : "status"}>{consoleCount}</span>
-      </header>
+    <Tile className="mt-2" headExtra={<span className="ml-auto flex items-center gap-2"><EventsVariantChip count={groupCount} geometry={geometry} override={viewOverrides.events} onOverride={onViewOverride} t={t} /><span aria-live="polite" className="text-xs tabular-nums text-fg3" role={events.failed ? "alert" : "status"}>{consoleCount}</span></span>} kind="data" testid="events-console" t={t} title={<span className="text-xs font-medium text-fg2">{t("events.console")}</span>}>
       {scoped !== null && scoped.length > 0 && <EventsDigest active={digest} entries={scoped} locale={locale} marks={markGroups} onChoose={(key) => setDigest((current) => current === key ? null : key)} t={t} />}
       <TableFilter kept={visible?.length ?? 0} onPattern={onPattern} pattern={pattern} surface="events" t={t} total={chosen?.length ?? 0} />
       {events.truncated && <EventsIncompleteNotice locale={locale} t={t} />}
@@ -218,7 +207,7 @@ export function EventsView({
         />)}
         </>}
       </div>
-    </section>
+    </Tile>
   </>
 }
 
@@ -410,7 +399,7 @@ export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFindin
       ? time.timestamp(first.timestamp)
       : `${time.timestamp(first.timestamp)}–${time.timestamp(last.timestamp)}`
   const Icon = group.kind === "spike" ? TriangleAlert : Diamond
-  return <div className="border-b border-line" data-testid="event-mark">
+  return <div className="tile-row" data-testid="event-mark">
     <button
       aria-expanded={expanded}
       className="grid w-full cursor-pointer grid-cols-[26px_minmax(0,1fr)_auto_120px_auto] items-center gap-2.5 border-0 bg-transparent px-[9px] py-[7px] text-left text-fg2 transition-colors hover:bg-s3 aria-expanded:bg-s2 max-[760px]:grid-cols-[26px_minmax(0,1fr)_auto]"
@@ -421,7 +410,7 @@ export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFindin
         <Icon size={13} />
       </span>
       <span className="min-w-0">
-        <strong className="block truncate text-xs font-medium text-fg" data-testid="event-mark-label">{group.metric.label}</strong>
+        <strong className="block truncate text-[12.5px] font-medium text-fg" data-testid="event-mark-label">{group.metric.label}</strong>
         <small className="mt-[3px] block truncate text-xs text-fg3">
           {group.source}
           {group.metric.boundary !== null && <><span aria-hidden="true"> · </span><span data-testid="event-mark-boundary">{group.metric.boundary}</span></>}

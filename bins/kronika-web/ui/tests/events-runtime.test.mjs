@@ -354,3 +354,13 @@ test("the events chip override switches list and minutes and clears back to auto
   events.EventsVariantChip({ count: 20, geometry, override: "minutes", onOverride: spy, t: chipT }).props.onOverride()
   assert.deepEqual(calls, ["minutes", "list", undefined])
 })
+
+test("Events renders the metric marks and the log console as tiles", async () => {
+  const source = await readFile(new URL("../src/events-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<Tile className="mt-2" headExtra=\{<span className="ml-auto text-xs tabular-nums text-fg3">\{t\("events\.marks\.count", \{ groups: markGroups\.length, count: marks\.length \}\)\}<\/span>\} kind="events" testid="event-marks" t=\{t\}/)
+  assert.match(source, /<Tile className="mt-2" headExtra=\{<span className="ml-auto flex items-center gap-2"><EventsVariantChip[\s\S]*?role=\{events\.failed \? "alert" : "status"\}>\{consoleCount\}<\/span><\/span>\} kind="data" testid="events-console" t=\{t\}/)
+  assert.match(source, /testid="events-console" t=\{t\} title=[\s\S]*?<TableFilter kept=\{visible\?\.length \?\? 0\} onPattern=\{onPattern\} pattern=\{pattern\} surface="events"/)
+  assert.match(source, /data-loading=\{busy \|\| undefined\} ref=\{list\}/)
+  assert.match(source, /return <div className="tile-row" data-testid="event-mark">/)
+  assert.match(source, /text-\[12\.5px\] font-medium text-fg" data-testid="event-mark-label"/)
+})

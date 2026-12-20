@@ -708,3 +708,12 @@ test("PostgreSQL lens bars are tile header rows with segmented tabs and right-al
   assert.match(css, /\.tile-head \{[^}]*background: var\(--color-head\);[^}]*min-height: var\(--h-th\);[^}]*\}/)
   assert.match(css, /\.pg-lens-head \.lens-tabs > button \{ min-height: 26px; \}/)
 })
+
+test("Vacuum and Locks search rows use the table-tile head band", async () => {
+  const source = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<div className="tile-head pg-vacuum-head">/)
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  assert.match(css, /\.pg-entity-layout > \.entity-table > \[data-search-surface\]:first-child/)
+  assert.match(css, /\.pg-entity-main > \.entity-table > \[data-search-surface\]:first-child/)
+  assert.match(css, /\.tile--data > \.tile__body > \[data-search-surface\]/)
+})
