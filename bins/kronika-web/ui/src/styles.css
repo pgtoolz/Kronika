@@ -1209,8 +1209,10 @@ body {
 .tile--events { border-left-color: var(--color-bad); }
 .tile--table, .tile--data { border-left-color: var(--color-ctrl); }
 .tile--detail { border-left-color: var(--color-violet); }
-.tile__head, .process-main [data-search-surface] { align-items: center; background: var(--color-head); border-bottom: 1px solid var(--color-line-strong); display: grid; height: 34px; padding: 0 10px; }
-.tile__head { color: var(--color-fg); display: flex; flex: none; font-size: 12.5px; font-weight: 700; gap: 10px; height: var(--h-th); white-space: nowrap; }
+@media (min-width: 761px) {
+  .process-main > [data-search-surface]:first-child, .process-main > div > section > [data-search-surface]:first-child { align-items: center; background: var(--color-head); border-bottom: 1px solid var(--color-line-strong); display: grid; min-height: 34px; padding: 0 10px; }
+}
+.tile__head { align-items: center; background: var(--color-head); border-bottom: 1px solid var(--color-line-strong); color: var(--color-fg); display: flex; flex: none; font-size: 12.5px; font-weight: 700; gap: 10px; height: var(--h-th); padding: 0 10px; white-space: nowrap; }
 .tile__sub { color: var(--color-fg3); font-weight: 500; }
 .tile__spacer { flex: 1; }
 .tile__value { color: var(--color-fg); font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }

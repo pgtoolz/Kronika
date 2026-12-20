@@ -50,7 +50,7 @@ const STATE: Field = { id: "state", field: "state", label: "col.state.label", he
 const USER: Field = { id: "user", field: "user", label: "col.user.label", help: "col.user.help", kind: "user", size: 88 }
 export const PROCESS_USER_FIELDS: readonly Field[] = [
   USER,
-  { id: "effective_user", field: "effective_user", label: "col.effective_user.label", help: "col.effective_user.help", kind: "user", size: 114 },
+  { id: "effective_user", field: "effective_user", group: "col.group.general", label: "col.effective_user.label", help: "col.effective_user.help", kind: "user", size: 114 },
 ]
 
 export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
@@ -431,5 +431,5 @@ function kib(number: number | null): number | null {
 }
 
 function field(kind: Field["kind"], id: string, key: string, size: number, group = "general"): Field {
-  return { id, field: id, label: `${key}.label`, help: `${key}.help`, kind, size, ...(/^(ppid|exit_signal|process_stat|e?gid)$/.test(id) ? {} : { group: `col.group.${group}` }) }
+  return { id, field: id, label: `${key}.label`, help: `${key}.help`, kind, size, group: `col.group.${group}` }
 }

@@ -172,6 +172,7 @@ export function EntityTable({
     id: field.field,
     enableSorting: serverSorted === true ? field.sortable === true : field.sortable !== false,
     meta: {
+      group: field.group,
       numeric: NUMERIC_KINDS.has(field.kind ?? "text"),
       sticky: field.sticky,
       wide: (field.width ?? 128) > NARROW_STICKY_MAX,
