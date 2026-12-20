@@ -4143,8 +4143,8 @@ test("the production artifact preserves wire keys and exact finding page state",
     await settleLayout(cdp)
     const ledger = await cdp.evaluate(`(() => {
       const cells = [...document.querySelectorAll('.use-cell')].flatMap((cell) => {
-        const label = cell.querySelector('.use-lane > span')
-        const value = cell.querySelector('strong')
+        const label = cell.querySelector('.use-cell-qualifier')
+        const value = cell.querySelector('.use-cell-value')
         if (label === null || value === null) return []
         return [{
           clipped: label.scrollWidth > label.clientWidth || value.scrollWidth > value.clientWidth,
@@ -4152,7 +4152,7 @@ test("the production artifact preserves wire keys and exact finding page state",
           value: value.textContent,
         }]
       })
-      const network = [...document.querySelectorAll('[data-testid="use-row-network"] .use-lane > span')]
+      const network = [...document.querySelectorAll('[data-testid="use-row-network"] .use-cell-qualifier')]
         .map((label) => label.textContent).join(" · ")
       return { cells, network, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth }
     })()`)

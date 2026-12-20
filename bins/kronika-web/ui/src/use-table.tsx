@@ -133,17 +133,8 @@ export function UseTable({
   // A row exists when the hour carries anything for its resource: lane
   // readings, group metrics or entity tables. Cells without a lane stay "—".
   const byLane = useMemo(() => lanePointsByLane(lanePoints), [lanePoints])
-  const shown = useMemo(() => USE_RESOURCES.filter((resource) =>
-    (containerScopes || !isContainerResource(resource.key) || withContent.has(resource.key))
-    && (visibleResources === undefined || visibleResources.has(resource.key))
-    && resourceHasContent(resource, byLane, withContent)), [byLane, containerScopes, visibleResources, withContent])
+  const { shown, missing } = useMemo(() => partitionResources(USE_RESOURCES, byLane, withContent, containerScopes, visibleResources), [byLane, withContent, containerScopes, visibleResources])
   const resourceLabel = (key: UseResourceKey) => t(containerScopes && key === "network" ? "use.resource.namespace_network" : `use.resource.${key}`)
-
-  // Resources the active scope would show but this hour recorded nothing for.
-  const missing = USE_RESOURCES.filter((resource) =>
-    (containerScopes || !isContainerResource(resource.key) || withContent.has(resource.key))
-    && (visibleResources === undefined || visibleResources.has(resource.key))
-    && !resourceHasContent(resource, byLane, withContent))
   const verdicts = useMemo(() => ledgerVerdicts(shown, byLane, cursor, locale, t, resourceLabel, containerScopes), [byLane, containerScopes, cursor, locale, shown, t, resourceLabel])
   const end = hour + 3_600_000_000
   if (shown.length === 0) return null
@@ -247,6 +238,29 @@ export function resolveCell(resource: UseResource, column: UseColumn, byLane: Re
 // rows and the not-recorded shelf so the two never drift apart.
 export function resourceHasContent(resource: UseResource, byLane: ReadonlyMap<string, readonly ChartPoint[]>, withContent: ReadonlySet<UseResourceKey>): boolean {
   return withContent.has(resource.key) || USE_COLUMNS.some((column) => resolveCell(resource, column, byLane) !== null)
+}
+
+// Splits the eligible resources into the rows the table shows and the
+// not-recorded shelf: every eligible resource lands in exactly one.
+// Eligibility: container resources need container scope or an hour hint;
+// visibleResources narrows the set further when the caller passes one.
+export function partitionResources(
+  resources: readonly UseResource[],
+  byLane: ReadonlyMap<string, readonly ChartPoint[]>,
+  withContent: ReadonlySet<UseResourceKey>,
+  containerScopes: boolean,
+  visibleResources: ReadonlySet<UseResourceKey> | undefined,
+): { shown: UseResource[]; missing: UseResource[] } {
+  const shown: UseResource[] = []
+  const missing: UseResource[] = []
+  for (const resource of resources) {
+    const eligible = (containerScopes || !isContainerResource(resource.key) || withContent.has(resource.key))
+      && (visibleResources === undefined || visibleResources.has(resource.key))
+    if (!eligible) continue
+    if (resourceHasContent(resource, byLane, withContent)) shown.push(resource)
+    else missing.push(resource)
+  }
+  return { shown, missing }
 }
 
 export interface LedgerVerdict {
