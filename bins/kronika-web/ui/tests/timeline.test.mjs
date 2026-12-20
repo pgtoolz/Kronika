@@ -11,7 +11,7 @@ import { build } from "esbuild"
 import { importModule, registryPlugin } from "./import-module.mjs"
 
 const helpers = await importModule(
-  'export { CursorRow } from "../src/cursor-row.tsx"; export { FindingMarker, LockGraphMarker, MARKER_CLUSTER_PX, exactValue, findingShape, findingTrack, groupFindings, groupTimedMarkers, healthEvaluationAtOrBefore, healthThreshold, healthTimelineSeries, laneGridDensity, laneReading, sampleWindow, timelineDecorations, timelineNavigationTimes, timelineRecordedTimes, timelineSeriesHelpKey } from "../src/timeline.tsx"',
+  'export { CursorRow } from "../src/cursor-row.tsx"; export { FindingMarker, LockGraphMarker, MARKER_CLUSTER_PX, exactValue, findingShape, findingTrack, groupFindings, groupTimedMarkers, healthEvaluationAtOrBefore, healthThreshold, healthTimelineSeries, laneGridColumns, laneGridDensity, laneReading, sampleWindow, timelineDecorations, timelineNavigationTimes, timelineRecordedTimes, timelineSeriesHelpKey } from "../src/timeline.tsx"',
   { plugins: [registryPlugin([{ typeId: "1104001", logicalName: "os_meminfo", columns: ["ts", "mem_total", "mem_free", "mem_available"] }])] },
 )
 
@@ -611,16 +611,29 @@ test("the state tile header carries the open-chart action while the tabs fill th
   assert.ok(state >= 0 && button > head && button < headEnd)
   assert.equal((html.match(/timeline-open-chart/g) ?? []).length, 1)
   assert.match(html, /data-testid="timeline-preview-reading"/)
+  // Static render has no measured slot width yet: the initial 0 maps to one
+  // column; in the browser the layout effect corrects data-columns pre-paint.
+  assert.match(html, /data-columns="1"/)
 })
 
-test("lane density is decided per state tile grid cell, not by the strip probe", () => {
-  // 1440 demo: the state tile slot is ~306px, two columns of ~146px cells.
-  assert.equal(helpers.laneGridDensity(306), "full")
-  assert.equal(helpers.laneGridDensity(302), "full")
-  // A single column keeps the readings down to a 134px slot; below that the
-  // narrow-screen names/picker fallback takes over.
-  assert.equal(helpers.laneGridDensity(134), "full")
-  assert.equal(helpers.laneGridDensity(133), "fallback")
+test("lane density matches the grid the CSS actually renders", () => {
+  // 1440 demo: the state tile slot is ~326px; two columns of (326 - 24px
+  // padding - 14px gap) / 2 = 144px cells fit the name and the reading.
+  assert.equal(helpers.laneGridColumns(326), 2)
+  assert.equal(helpers.laneGridDensity(326), "full")
+  // At or below the 300px breakpoint data-columns="1" renders a single column.
+  assert.equal(helpers.laneGridColumns(277), 1)
+  assert.equal(helpers.laneGridDensity(277), "full")
+  // One column: a 200px slot leaves a 176px cell.
+  assert.equal(helpers.laneGridColumns(200), 1)
+  assert.equal(helpers.laneGridDensity(200), "full")
+  // 150px slot: one column, cell 126px - still above the 120px bar.
+  assert.equal(helpers.laneGridDensity(150), "full")
+  // The boundary is a 120px cell; below it the names/picker probe takes over
+  // (the old test codified 134px as full, whose cell is only 110px).
+  assert.equal(helpers.laneGridDensity(144), "full")
+  assert.equal(helpers.laneGridDensity(143), "fallback")
+  assert.equal(helpers.laneGridDensity(134), "fallback")
   assert.equal(helpers.laneGridDensity(0), "fallback")
 })
 

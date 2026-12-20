@@ -223,7 +223,8 @@ test("the processes table renders record cards and explains groups and overrides
   assert.match(source, /column\.field === "pid" \|\| column\.field === "command"/)
   assert.match(source, /variant === "groups" \? \(/)
   assert.match(source, /threshold=\{String\(geometry\.kGroup\)\}/)
-  assert.match(source, /variant=\{t\("view\.groups_map"\)\}/)
+  // Both chip forms (manual and automatic) carry the honest label.
+  assert.equal(source.match(/variant=\{t\("view\.groups_map"\)\}/g)?.length, 2)
   assert.match(source, /overrideLabel=\{t\("reason\.override\.table"\)\}/)
   assert.match(source, /onOverride=\{groupsChipOverride\(onViewOverride, false\)\}/)
   assert.match(source, /onOverride=\{groupsChipOverride\(onViewOverride, true\)\}/)

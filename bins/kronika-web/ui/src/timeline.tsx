@@ -49,15 +49,20 @@ export type TimelineRequestPhase = "pending" | "ready" | "error"
 export const TimelineRequestContext = createContext<TimelineRequestPhase>("ready")
 export const TimelineActionsContext = createContext<{ readonly disk: (point: LanePoint) => void; readonly locks: (timestamp: number) => void } | null>(null)
 
-// S6d: the state tile lays the lane strip out as a two-column grid (gap 14px),
-// so the old scrollWidth probe on the strip measured half-width cells and hid
-// the readings of every non-primary lane. Density is decided from the slot
-// width instead: two columns once the slot passes 300px, and a cell of at least
-// 120px fits the 11.5px name and the 15px reading side by side; below that the
-// narrow-screen names/picker fallback takes over.
+// S6d: the state tile lays the lane strip out as a grid (14px column gap, 12px
+// horizontal padding per side), so the old scrollWidth probe on the strip
+// measured half-width cells and hid the readings of every non-primary lane.
+// S6e: the column count decided here must match what the CSS renders —
+// data-columns carries it to `.tile--state .timeline-lanes[data-columns="1"]`
+// — and a cell of at least 120px fits the 11.5px name and the 15px reading
+// side by side; below that the narrow-screen names/picker probe takes over.
+export function laneGridColumns(slotWidth: number): 1 | 2 {
+  return slotWidth > 300 ? 2 : 1
+}
+
 export function laneGridDensity(slotWidth: number): "full" | "fallback" {
-  const columns = slotWidth > 300 ? 2 : 1
-  return (slotWidth - 14) / columns >= 120 ? "full" : "fallback"
+  const columns = laneGridColumns(slotWidth)
+  return (slotWidth - 24 - (columns - 1) * 14) / columns >= 120 ? "full" : "fallback"
 }
 
 export function Timeline({
@@ -215,6 +220,15 @@ export function Timeline({
   const selectedReading = (selected === undefined ? "—" : laneReading(selected, displayCursor, locale, t)) + queueReading
   const diskTitle = diskPoint?.device === undefined ? "" : `${selectedReading} · ${diskPoint.device.major}:${diskPoint.device.minor}`
   const laneStrip = useRef<HTMLDivElement>(null)
+  // S6e: data-columns must survive a render, so the measured slot width lives
+  // in state; the layout effect keeps it in step with the tile before paint.
+  const [laneSlotWidth, setLaneSlotWidth] = useState(0)
+  useLayoutEffect(() => {
+    const slot = laneStrip.current?.parentElement ?? null
+    if (slot === null) return
+    const width = slot.clientWidth
+    setLaneSlotWidth((current) => (current === width ? current : width))
+  }, [plotWidth, presentation])
   // The strip gives up detail in steps: readings of the other lanes go first,
   // the picker replaces the strip only when the lane names themselves clip.
   const [laneDensity, setLaneDensity] = useState<"full" | "names" | "picker">("full")
@@ -230,11 +244,10 @@ export function Timeline({
       return
     }
     if (laneDensity === "picker") return
-    const slotWidth = laneStrip.current?.parentElement?.clientWidth ?? 0
-    if (laneGridDensity(slotWidth) === "full") return
+    if (laneGridDensity(laneSlotWidth) === "full") return
     const labels = laneStrip.current?.querySelectorAll<HTMLElement>(".timeline-lane-name, .timeline-lane-reading") ?? []
     if ([...labels].some((label) => label.scrollWidth > label.clientWidth + 1)) setLaneDensity(laneDensity === "full" ? "names" : "picker")
-  }, [cursor, laneDensity, laneKeys, locale, plotWidth, presentation, previewCursor, selected?.key, selectedReading])
+  }, [cursor, laneDensity, laneKeys, laneSlotWidth, locale, plotWidth, presentation, previewCursor, selected?.key, selectedReading])
   const compactPicker = laneDensity === "picker"
   const markerLayer = <>{selected?.key === "pg_lock_waiting" && lockMarkers.map((points) => <LockGraphMarker key={points[0]!.timestamp} points={points} onActivate={actions?.locks ?? onCursor} share={shareOf(points[0]!.timestamp, hour, end)} t={t} time={time.timestamp} />)}{selected?.key !== "pg_lock_waiting" && markers.map((marker, index) => {
     const first = marker.findings[0]
@@ -283,7 +296,7 @@ export function Timeline({
     <div className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2">
       {presentation === "inspector"
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
-        : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}><div aria-hidden={compactPicker || undefined} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
+        : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}><div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
           {choices.map((lane) => <LaneLabel
             help={`lane.${lane.key}.help`}
             key={lane.key}

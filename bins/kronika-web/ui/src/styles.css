@@ -1272,6 +1272,7 @@ body {
 .tile--state .timeline-rail { flex: 1; }
 .tile--state .timeline-lane-slot { display: flex; flex-direction: column; }
 .tile--state .timeline-lanes { align-content: space-evenly; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tile--state .timeline-lanes[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
 .tile--state .timeline-lane-name { font-size: 11.5px; }
 .tile--state .timeline-lane-reading { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 600; }
 
