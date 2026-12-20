@@ -37,7 +37,7 @@ import {
 } from "./api"
 import type { TableOrder } from "./entity-table"
 import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TilesVariant, ViewOverrides } from "./adaptive"
-import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, writeAddress, type InspectorPanel, type PgLens, type Source } from "./address"
+import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type PgLens, type Source } from "./address"
 import { ActivityFacts } from "./detail-activity"
 import { DetailDock, PROCESS_HISTORY_FIELDS } from "./detail"
 import { loadDisplayTimeZone, saveDisplayTimeZone, type DisplayTimeZone } from "./display-time"
@@ -217,11 +217,6 @@ function NativeSession({ children, locale, onLocale, t }: {
   return session === "signed-in"
     ? children
     : <Login expired={session === "expired"} locale={locale} onLocale={onLocale} t={t} />
-}
-
-// view.reset=1 is a one-shot URL command: reading it clears every override.
-function withoutViewReset(overrides: ViewOverrides): ViewOverrides {
-  return overrides.reset === true ? {} : overrides
 }
 
 function App({ locale, onLocale, t }: {

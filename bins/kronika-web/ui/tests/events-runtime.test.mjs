@@ -336,3 +336,21 @@ test("EventsView renders the variant chip and the dictionaries explain it", asyn
   assert.match(english, /^reason\.events: "\{count\} events"$/m)
   assert.match(russian, /^reason\.events: "\{count\} событий"$/m)
 })
+
+test("the events chip override switches list and minutes and clears back to auto", () => {
+  const geometry = events.derive({ width: 1440, height: 900 }, events.STANDARD_TEMPLATE)
+  const chipT = dictionaryTranslate({
+    "reason.auto": "auto",
+    "reason.events": "{count} events",
+    "reason.manual": "manual",
+    "reason.override.events": "switch to list",
+    "view.list": "list",
+    "view.minutes": "by minute",
+  })
+  const calls = []
+  const spy = (value) => calls.push(value)
+  events.EventsVariantChip({ count: 5, geometry, override: undefined, onOverride: spy, t: chipT }).props.onOverride()
+  events.EventsVariantChip({ count: 20, geometry, override: undefined, onOverride: spy, t: chipT }).props.onOverride()
+  events.EventsVariantChip({ count: 20, geometry, override: "minutes", onOverride: spy, t: chipT }).props.onOverride()
+  assert.deepEqual(calls, ["minutes", "list", undefined])
+})

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { importModule, registryPlugin } from "./import-module.mjs"
 
-const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive, RecordCards } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
+const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive, RecordCard, RecordCards, groupsChipOverride } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
 const { LENS_FIELDS } = helpers
 
 test("process lenses keep identity first, lens metrics next, and state last", () => {
@@ -225,7 +225,8 @@ test("the processes table renders record cards and explains groups and overrides
   assert.match(source, /threshold=\{String\(geometry\.kGroup\)\}/)
   assert.match(source, /variant=\{t\("view\.groups"\)\}/)
   assert.match(source, /overrideLabel=\{t\("reason\.override\.table"\)\}/)
-  assert.match(source, /onOverride=\{\(\) => onViewOverride\("flat"\)\}/)
+  assert.match(source, /onOverride=\{groupsChipOverride\(onViewOverride, false\)\}/)
+  assert.match(source, /onOverride=\{groupsChipOverride\(onViewOverride, true\)\}/)
   assert.match(source, /variant=\{t\("view\.cards"\)\}/)
   assert.match(source, /overrideLabel=\{t\("reason\.auto"\)\}/)
 })
@@ -244,4 +245,73 @@ test("record cards show one article per row with an identity head and lens colum
   assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>cpu 10<\/dd>/)
   assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>—<\/dd>/)
   assert.match(markup, /<dt>col\.state\.label<\/dt><dd>—<\/dd>/)
+})
+
+test("the groups chip override switches to a flat table and clears back to auto", () => {
+  const calls = []
+  const spy = (value) => calls.push(value)
+  helpers.groupsChipOverride(spy, false)()
+  helpers.groupsChipOverride(spy, true)()
+  assert.deepEqual(calls, ["flat", undefined])
+})
+
+test("record cards select a row by click and by Enter or Space", () => {
+  const columns = [
+    { field: "pid", label: "col.pid.label", kind: "id", render: (row) => `pid ${row.values.pid}` },
+    { field: "command", label: "col.command.label", kind: "command", render: (row) => row.values.command },
+  ]
+  const row = { logicalName: "os_process", ordinal: "1", segmentId: "a", timestamp: 1, typeId: "1100001", values: { pid: 1, command: "nginx" } }
+  const calls = []
+  const card = helpers.RecordCard({ columns, onSelect: (selected) => calls.push(selected), row, selected: true, t: (key) => key })
+  assert.equal(card.props.role, "button")
+  assert.equal(card.props.tabIndex, 0)
+  assert.equal(card.props["aria-pressed"], true)
+  card.props.onClick()
+  assert.deepEqual(calls, [row])
+  let prevented = 0
+  const preventDefault = () => { prevented++ }
+  card.props.onKeyDown({ key: "Enter", preventDefault })
+  card.props.onKeyDown({ key: " ", preventDefault })
+  assert.equal(prevented, 2)
+  assert.deepEqual(calls, [row, row, row])
+  card.props.onKeyDown({ key: "a", preventDefault })
+  assert.equal(calls.length, 3)
+  assert.equal(prevented, 2)
+  const idle = helpers.RecordCard({ columns, onSelect() {}, row, selected: false, t: (key) => key })
+  assert.equal(idle.props["aria-pressed"], false)
+})
+
+test("record cards honour the pattern filter and report the kept count", () => {
+  const columns = [
+    { field: "pid", label: "col.pid.label", kind: "id", render: (row) => `pid ${row.values.pid}` },
+    { field: "command", label: "col.command.label", kind: "command", render: (row) => row.values.command },
+  ]
+  const row = (pid, command) => ({ logicalName: "os_process", ordinal: String(pid), segmentId: "a", timestamp: 1, typeId: "1100001", values: { pid, command } })
+  const filterRows = (rows, pattern) => rows.filter((candidate) => candidate.values.command.includes(pattern))
+  // TableFilter uses hooks and cannot render in node tests, so the element tree is inspected directly
+  const tree = helpers.RecordCards({
+    columns,
+    filterRows,
+    onPattern() {},
+    onSelect() {},
+    pattern: "ngi",
+    rows: [row(1, "nginx"), row(2, "apache")],
+    selectedKey: null,
+    t: (key) => key,
+  })
+  const filters = []
+  let cards = 0
+  const collect = (element) => {
+    if (element == null || typeof element !== "object" || !("props" in element)) return
+    if (element.props.kept !== undefined && element.props.total !== undefined) filters.push(element)
+    if (element.type === helpers.RecordCard) cards++
+    const children = element.props.children
+    if (Array.isArray(children)) children.forEach(collect)
+    else if (children != null && typeof children === "object" && "props" in children) collect(children)
+  }
+  collect(tree)
+  assert.equal(filters.length, 1)
+  assert.equal(filters[0].props.kept, 1)
+  assert.equal(filters[0].props.total, 2)
+  assert.equal(cards, 1)
 })

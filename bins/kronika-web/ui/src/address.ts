@@ -129,6 +129,11 @@ export function readAddress(search: string): Address {
   }
 }
 
+// view.reset=1 is a one-shot URL command: reading it clears every override.
+export function withoutViewReset(overrides: ViewOverrides): ViewOverrides {
+  return overrides.reset === true ? {} : overrides
+}
+
 export function writeAddress(address: Address): string {
   const parameters = new URLSearchParams()
   const relation = address.view === "pg.tables" || address.view === "pg.indexes"

@@ -340,7 +340,7 @@ export function ProcessTable({
           threshold={String(geometry.kGroup)}
           variant={t("view.groups")}
           overrideLabel={t("reason.override.table")}
-          onOverride={() => onViewOverride("flat")}
+          onOverride={groupsChipOverride(onViewOverride, false)}
           t={t}
         />
         : <ReasonChip
@@ -350,7 +350,7 @@ export function ProcessTable({
           threshold={String(geometry.kGroup)}
           variant={t("view.groups")}
           overrideLabel={t("reason.auto")}
-          onOverride={() => onViewOverride(undefined)}
+          onOverride={groupsChipOverride(onViewOverride, true)}
           t={t}
         />
     ) : null}
@@ -372,11 +372,13 @@ export function ProcessTable({
       <RecordCards
         columns={columns}
         contextLabel={contextLabel}
-        kept={filterRows === undefined ? -1 : rows.length}
+        filterRows={lens === "tree" ? filterRows : undefined}
         onContextClear={onContextClear}
         onPattern={onPattern}
+        onSelect={onSelect}
         pattern={pattern}
         rows={rows}
+        selectedKey={selectedKey}
         status={status}
         t={t}
       />
@@ -416,17 +418,35 @@ export function ProcessTable({
   </div>
 }
 
+export function groupsChipOverride(onViewOverride: (value: TableOverride | undefined) => void, manual: boolean): () => void {
+  return () => onViewOverride(manual ? undefined : "flat")
+}
+
 function cardValue(column: EntityColumn, row: DataRow): ReactNode {
   const content = column.render === undefined ? null : column.render(row)
   return content === null || content === undefined || content === "" ? "—" : content
 }
 
-function RecordCard({ columns, row, t }: Readonly<{
+export function RecordCard({ columns, onSelect, row, selected, t }: Readonly<{
   readonly columns: readonly EntityColumn[]
+  readonly onSelect: (row: DataRow) => void
   readonly row: DataRow
+  readonly selected: boolean
   readonly t: Translate
 }>) {
-  return <article className="record-card" data-testid="record-card">
+  return <article
+    aria-pressed={selected}
+    className="record-card"
+    data-testid="record-card"
+    onClick={() => onSelect(row)}
+    onKeyDown={(event) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      event.preventDefault()
+      onSelect(row)
+    }}
+    role="button"
+    tabIndex={0}
+  >
     <div className="record-card__head">
       {columns.filter((column) => column.field === "pid" || column.field === "command").map((column) => <span key={column.field}>{cardValue(column, row)}</span>)}
     </div>
@@ -439,22 +459,26 @@ function RecordCard({ columns, row, t }: Readonly<{
   </article>
 }
 
-export function RecordCards({ columns, contextLabel, kept, onContextClear, onPattern, pattern, rows, status, t }: Readonly<{
+export function RecordCards({ columns, contextLabel, filterRows, onContextClear, onPattern, onSelect, pattern, rows, selectedKey, status, t }: Readonly<{
   readonly columns: readonly EntityColumn[]
   readonly contextLabel?: string | undefined
-  readonly kept: number
+  readonly filterRows?: ((rows: readonly DataRow[], pattern: string) => readonly DataRow[]) | undefined
   readonly onContextClear?: (() => void) | undefined
   readonly onPattern?: ((pattern: string) => void) | undefined
+  readonly onSelect: (row: DataRow) => void
   readonly pattern: string
   readonly rows: readonly DataRow[]
+  readonly selectedKey: string | null
   readonly status?: ReactNode | undefined
   readonly t: Translate
 }>) {
+  const data = filterRows === undefined ? rows : [...filterRows(rows, pattern)]
+  const kept = filterRows === undefined ? -1 : data.length
   return <section className="entity-table relative min-w-0 overflow-hidden bg-s1 pg-stretch process-table flex min-h-0 min-w-0 flex-1 flex-col" data-testid="process-table">
     {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{status}</div>}
     {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter context={contextLabel} kept={kept} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={status} surface="os_process" t={t} total={rows.length} />}
     <div className="record-cards" data-testid="record-cards">
-      {rows.map((row) => <RecordCard columns={columns} key={processKey(row)} row={row} t={t} />)}
+      {data.map((row) => <RecordCard columns={columns} key={processKey(row)} onSelect={onSelect} row={row} selected={selectedKey === processKey(row)} t={t} />)}
     </div>
   </section>
 }

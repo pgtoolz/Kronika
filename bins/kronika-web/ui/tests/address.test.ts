@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { DEFAULT_ADDRESS, pgSectionOf, readAddress, sourceOf, viewOf, writeAddress } from "../src/address.ts"
+import { DEFAULT_ADDRESS, pgSectionOf, readAddress, sourceOf, viewOf, withoutViewReset, writeAddress } from "../src/address.ts"
 
 test("an address survives a round trip through the query string", () => {
   const address = {
@@ -213,4 +213,13 @@ test("view overrides round-trip separately from the navigation view", () => {
   assert.equal(writeAddress({ ...DEFAULT_ADDRESS, viewOverrides: { table: "flat" } }), "/?view.table=flat")
   assert.deepEqual(readAddress("view.table=bogus").viewOverrides, {})
   assert.deepEqual(readAddress("").viewOverrides, {})
+})
+
+test("view.reset clears every override when the address is read", () => {
+  assert.deepEqual(withoutViewReset({}), {})
+  assert.deepEqual(withoutViewReset({ table: "cards" }), { table: "cards" })
+  assert.deepEqual(withoutViewReset({ events: "minutes", table: "flat", reset: true }), {})
+  assert.deepEqual(readAddress("view.table=cards&view.reset=1").viewOverrides, { table: "cards", reset: true })
+  assert.deepEqual(withoutViewReset(readAddress("view.table=cards&view.reset=1").viewOverrides), {})
+  assert.deepEqual(withoutViewReset(readAddress("view.table=cards").viewOverrides), { table: "cards" })
 })
