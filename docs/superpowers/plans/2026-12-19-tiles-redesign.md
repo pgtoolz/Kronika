@@ -87,10 +87,10 @@ last step, then are remapped so that untouched components inherit the new palett
 | `--color-head` (tile header) | `#212b37` | `#e8edf3` | ≥ 1.10 : 1 to panel |
 | `--color-line` (row separators) | `#37434f` | `#c0c9d3` | ≥ 1.6 : 1 to panel |
 | `--color-ctrl` (control borders) | `#5e6c7b` | `#74808e` | ≥ 3 : 1 to panel |
-| `--color-fg`, `--color-fg2`, `--color-fg3`, `--color-fg4` | `#eef2f6`, `#c9d2dc`, `#9aa8b6`, `#7a8896` | `#111827`, `#37414d`, `#56626f`, `#7a8591` | fg3 ≥ 4.5 : 1, fg4 ≥ 3 : 1 (disabled/decorative only) |
+| `--color-fg`, `--color-fg2`, `--color-fg3`, `--color-fg4` | existing, unchanged in S1–S12 (already ≥ 4.5 : 1 for fg3) | | remapped to the new palette only in S13 if a measured gap appears |
 | `--color-acc`, `--color-acc2` | `#5aa9ff`, `#f0a23c` | `#1f6fd6`, `#c26a05` | series 1 and 2, links |
-| `--color-ok`, `--color-warn`, `--color-bad`, `--color-violet` | `#6fd08f`, `#f3b55c`, `#ff7b86`, `#b49bff` | `#1a7f4a`, `#a85108`, `#c62837`, `#6d5bd0` | tile edges and statuses |
-| `--tile-edge` | 3 px | | left border colour by tile kind: state ok, chart acc, activity acc2, events bad, table ctrl, detail violet, data ctrl |
+| `--color-violet` | `#b49bff` | `#6d5bd0` | detail edge; `--color-ok` / `--color-warn` / `--color-bad` exist already and stay |
+| `--tile-edge` | 3 px | | left border width; colour by tile kind: state ok, chart acc, activity acc2, events bad, table/data ctrl, detail violet |
 | `--h-top` / `--h-sec` / `--h-reason` / `--h-th` / `--h-ch` | 48 / 34 / 28 / 28 / 34 px | | see adaptive-layout-rules.md |
 | `--row-roomy` / `--row-compact` / `--row-spark` | 30 / 26 / 30 px | | |
 | `--fs-num` (tabular numbers) | 13 px mono | | replaces 12 px mono in cells |
@@ -207,7 +207,7 @@ Commands (from the worktree, after `make ui-install`):
 ## 11. Steps (each commit is green on its own)
 
 - [x] **S0 Baseline.** Worktree `../Kronika-tiles`, `make ui-install`, `make ui-check` passes on `main`: 637 tests, typecheck, artifact reproduced (kronika-ui raw 1600180 / gzip 532059; report shell raw 1563150 / gzip 522034).
-- [ ] **S1 Tokens and `Tile`.** Add tokens (§4), tile CSS, `tile.tsx`, `tile.test.mjs`; rebuild both artifacts. No layout change yet.
+- [x] **S1 Tokens and `Tile`.** Commits 0e22aa3, 7053659: tokens (§4), tile CSS, `tile.tsx`, `tile.test.mjs`, i18n keys; 641 tests; artifacts rebuilt. Convention found: tests of hook-using components bundle with `external: ["react"]` (CJS) because `importModule` would bundle a second React copy.
 - [ ] **S2 Top bar and `SectionBar`.** Top bar 48 px, underline nav, `SectionBar` replaces `.lensbar` + `ProcessSummary` on Processes and the PG tabs row; testids preserved; grid container (`.s-grid` templates) introduced around Processes.
 - [ ] **S3 `VitalsTile` + `ChartTile`.** Health strip → vitals tile; chart → tile with legend, grid, 2 px series, labelled threshold and cursor; lanes per minute.
 - [ ] **S4 `ActivityTile`.** Cuts, legend and scale toggle in the header; row 19 px, cells 15 px; column ticks every 5 minutes.
