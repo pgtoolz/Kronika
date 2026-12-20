@@ -97,7 +97,7 @@ export type ChartVariant = "missing" | "points" | "flat" | "line"
 
 export function chartVariant(series: { points: number; min: number | null; max: number | null } | null, override?: ChartVariant): ChartVariant {
   if (override !== undefined) return override
-  if (series === null || series.points === 0) return "missing"
+  if (series === null || series.points === 0 || series.min === null || series.max === null) return "missing"
   if (series.points < GEOMETRY.kPoints) return "points"
   if (series.min === series.max) return "flat"
   return "line"
@@ -116,8 +116,10 @@ export function tilesVariant(k: number, u: number, g: Geometry, override?: Tiles
 
 export type MapVariant = "empty" | "map" | "top" | "groupsOnly"
 
-export function mapVariant(m: number, override?: MapVariant): MapVariant {
-  if (override !== undefined) return override
+export type MapOverride = "groups" | "objects"
+
+export function mapVariant(m: number, override?: MapOverride): MapVariant {
+  if (override !== undefined) return override === "groups" ? "groupsOnly" : "map"
   if (m === 0) return "empty"
   if (m <= GEOMETRY.kMap) return "map"
   if (m <= GEOMETRY.kMapMax) return "top"
@@ -135,7 +137,7 @@ export interface ViewOverrides {
   events?: EventsVariant
   chart?: ChartVariant
   tiles?: TilesVariant
-  map?: MapVariant
+  map?: MapOverride
   reset?: boolean
 }
 
@@ -144,19 +146,19 @@ function oneOf<T extends string>(value: string | null, choices: readonly T[]): T
 }
 
 const TABLE_OVERRIDES = ["flat", "cards", "groups"] as const
-const EVENTS_VARIANTS = ["shelf", "list", "minutes"] as const
-const CHART_VARIANTS = ["missing", "points", "flat", "line"] as const
-const TILES_VARIANTS = ["collapsed", "all", "shelf"] as const
-const MAP_VARIANTS = ["empty", "map", "top", "groupsOnly"] as const
+const EVENTS_OVERRIDES = ["list", "minutes"] as const
+const CHART_OVERRIDES = ["line", "flat", "points"] as const
+const TILES_OVERRIDES = ["all", "shelf"] as const
+const MAP_OVERRIDES = ["groups", "objects"] as const
 
 export function parseViewOverrides(search: string): ViewOverrides {
   const parameters = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)
   const overrides: ViewOverrides = {}
   const table = oneOf(parameters.get("view.table"), TABLE_OVERRIDES)
-  const events = oneOf(parameters.get("view.events"), EVENTS_VARIANTS)
-  const chart = oneOf(parameters.get("view.chart"), CHART_VARIANTS)
-  const tiles = oneOf(parameters.get("view.tiles"), TILES_VARIANTS)
-  const map = oneOf(parameters.get("view.map"), MAP_VARIANTS)
+  const events = oneOf(parameters.get("view.events"), EVENTS_OVERRIDES)
+  const chart = oneOf(parameters.get("view.chart"), CHART_OVERRIDES)
+  const tiles = oneOf(parameters.get("view.tiles"), TILES_OVERRIDES)
+  const map = oneOf(parameters.get("view.map"), MAP_OVERRIDES)
   if (table !== undefined) overrides.table = table
   if (events !== undefined) overrides.events = events
   if (chart !== undefined) overrides.chart = chart

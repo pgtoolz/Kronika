@@ -228,6 +228,12 @@ function summaryMetric(field: string, key: string, kind: SummaryKind): ProcessSu
   return { field, help: `${key}.help`, key, kind }
 }
 
+export function tableAdaptive(n: number, viewport: { width: number; height: number }) {
+  const geometry = derive(viewport, STANDARD_TEMPLATE)
+  const variant = tableVariant(n, geometry)
+  return { geometry, variant, rowPx: variant === "fit" ? 30 : undefined }
+}
+
 export function ProcessTable({
   contextLabel,
   finding,
@@ -301,10 +307,9 @@ export function ProcessTable({
     </button>
     : undefined
   const viewport = useLayoutViewport()
-  const geometry = derive(viewport, STANDARD_TEMPLATE)
   // S6b acts on fit and overflow only; cards, groups and empty arrive with S6c.
   const eligibleCount = metadata?.eligible ?? rows.length
-  const variant = tableVariant(eligibleCount, geometry)
+  const { geometry, variant, rowPx } = tableAdaptive(eligibleCount, viewport)
   const status = <>
     <strong>{t("pg.table.shown", {
       returned: new Intl.NumberFormat(locale).format(rows.length),
@@ -341,7 +346,7 @@ export function ProcessTable({
     pattern={pattern}
     rowKey={processKey}
     rowLabel={(row) => processRowLabel(row, lens, t)}
-    rowPx={variant === "fit" ? 30 : undefined}
+    rowPx={rowPx}
     rows={rows}
     searchRequest={searchRequest}
     searchSurface="os_process"

@@ -276,8 +276,8 @@ export function Timeline({
     let min: number | null = null
     for (const line of recorded) {
       for (const point of line.points) {
-        points += 1
         if (point.value === null) continue
+        points += 1
         if (min === null || point.value < min) min = point.value
         if (max === null || point.value > max) max = point.value
       }

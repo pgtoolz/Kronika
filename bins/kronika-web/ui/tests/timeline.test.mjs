@@ -471,6 +471,14 @@ test("a flat selected series collapses the chart tile and keeps cursor navigatio
   assert.doesNotMatch(forced, /tile--collapsed/)
 })
 
+test("an all-null lock-waiting lane renders the chart tile as missing, not collapsed", () => {
+  const lanePoints = Array.from({ length: 10 }, (_, index) => ({ segmentId: "s", lane: "pg_lock_waiting", timestamp: 100 + index * 100, value: null, locks: { waiting: 2, blockers: 1, prepared: false } }))
+  const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_lock_waiting", lanePoints })
+  assert.match(html, /tile tile--chart/)
+  assert.doesNotMatch(html, /tile--collapsed/)
+  assert.match(html, /uplot-figure/)
+})
+
 
 test("automatic lanes remain automatic while explicit unavailable lanes keep their picker", () => {
   const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]

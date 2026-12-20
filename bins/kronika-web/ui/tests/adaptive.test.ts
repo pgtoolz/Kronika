@@ -85,6 +85,9 @@ test("events and chart variants use their data thresholds", () => {
   assert.equal(chartVariant({ points: 3, min: 0, max: 1 }), "points")
   assert.equal(chartVariant({ points: 10, min: 4, max: 4 }), "flat")
   assert.equal(chartVariant({ points: 10, min: 4, max: 5 }), "line")
+
+  assert.equal(chartVariant({ points: 12, min: null, max: null }), "missing")
+  assert.equal(chartVariant({ points: 12, min: null, max: 5 }), "missing")
   assert.equal(chartVariant({ points: 10, min: 4, max: 5 }, "points"), "points")
 })
 
@@ -96,7 +99,8 @@ test("tiles, map and hour variants use their recorded counts", () => {
   assert.deepEqual(tilesVariant(9, 5, roomy), { variant: "shelf", shelfLine: null })
   assert.equal(mapVariant(0), "empty")
   assert.equal(mapVariant(8), "map")
-  assert.equal(mapVariant(0, "map"), "map")
+  assert.equal(mapVariant(0, "objects"), "map")
+  assert.equal(mapVariant(0, "groups"), "groupsOnly")
   assert.equal(mapVariant(40), "top")
   assert.equal(mapVariant(100), "groupsOnly")
   assert.equal(hourVariant(0), "empty")
@@ -117,15 +121,24 @@ test("view overrides parse, encode and ignore unknown values", () => {
     events: "minutes",
     chart: "line",
     tiles: "all",
-    map: "top",
+    map: "objects",
     reset: true,
   }
   const encoded = encodeViewOverrides(overrides)
-  assert.equal(encoded, "view.table=groups&view.events=minutes&view.chart=line&view.tiles=all&view.map=top&view.reset=1")
+  assert.equal(encoded, "view.table=groups&view.events=minutes&view.chart=line&view.tiles=all&view.map=objects&view.reset=1")
   assert.deepEqual(parseViewOverrides(encoded), overrides)
   assert.deepEqual(parseViewOverrides(`?${encoded}`), overrides)
   assert.deepEqual(parseViewOverrides("view.table=bogus&view.events=unknown&view.reset=yes"), {})
   assert.deepEqual(parseViewOverrides("view.table=bogus&view.events=list"), { events: "list" })
   assert.deepEqual(parseViewOverrides(""), {})
+
+  for (const value of ["flat", "cards", "groups"]) assert.deepEqual(parseViewOverrides(`view.table=${value}`), { table: value })
+  for (const value of ["list", "minutes"]) assert.deepEqual(parseViewOverrides(`view.events=${value}`), { events: value })
+  for (const value of ["line", "flat", "points"]) assert.deepEqual(parseViewOverrides(`view.chart=${value}`), { chart: value })
+  for (const value of ["all", "shelf"]) assert.deepEqual(parseViewOverrides(`view.tiles=${value}`), { tiles: value })
+  for (const value of ["groups", "objects"]) assert.deepEqual(parseViewOverrides(`view.map=${value}`), { map: value })
+  for (const search of ["view.table=fit", "view.table=overflow", "view.events=shelf", "view.chart=missing", "view.tiles=collapsed", "view.map=empty", "view.map=map", "view.map=top", "view.map=groupsOnly"]) assert.deepEqual(parseViewOverrides(search), {})
+  assert.equal(mapVariant(100, parseViewOverrides("view.map=groups").map), "groupsOnly")
+  assert.equal(mapVariant(0, parseViewOverrides("view.map=objects").map), "map")
   assert.equal(encodeViewOverrides({ reset: false }), "")
 })

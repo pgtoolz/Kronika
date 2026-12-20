@@ -38,9 +38,13 @@ test("ReasonChip renders the measure, operator, threshold and variant", () => {
   assert.match(markup, /role="status"/)
   assert.match(markup, /CPU ≤ 90%/)
   assert.match(markup, /→ records/)
+
+  assert.ok(markup.indexOf("CPU ≤ 90%") < markup.indexOf("→ records"))
+  assert.doesNotMatch(markup, /<button/)
+  assert.doesNotMatch(markup, /reason-chip__manual/)
 })
 
-test("ReasonChip renders the override button and manual marker", () => {
+test("ReasonChip renders the manual form with the override button", () => {
   const markup = renderToStaticMarkup(createElement(ReasonChip, {
     measure: "memory",
     op: "gt",
@@ -50,9 +54,12 @@ test("ReasonChip renders the override button and manual marker", () => {
     manual: true,
     t,
   }))
-  assert.match(markup, /memory &gt; 80%/)
+  assert.match(markup, /⟲ manual: minutes/)
   assert.match(markup, /<button type="button" class="reason-chip__override">list<\/button>/)
-  assert.match(markup, /<span class="reason-chip__manual">manual<\/span>/)
+  assert.doesNotMatch(markup, /memory/)
+  assert.doesNotMatch(markup, /80%/)
+  assert.ok(markup.indexOf("manual: minutes") < markup.indexOf("<button"))
+  assert.doesNotMatch(markup, /reason-chip__manual/)
 })
 
 test("ReasonChip renders equality with the equals operator", () => {

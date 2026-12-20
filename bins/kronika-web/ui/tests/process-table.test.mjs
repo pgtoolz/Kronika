@@ -4,7 +4,7 @@ import test from "node:test"
 
 import { importModule, registryPlugin } from "./import-module.mjs"
 
-const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
+const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
 const { LENS_FIELDS } = helpers
 
 test("process lenses keep identity first, lens metrics next, and state last", () => {
@@ -184,10 +184,12 @@ test("process lens columns carry table tile groups", () => {
 test("the processes table derives fit and overflow from the eligible count and the viewport", async () => {
   const source = await readFile(new URL("../src/process-table.tsx", import.meta.url), "utf8")
   assert.match(source, /const viewport = useLayoutViewport\(\)/)
-  assert.match(source, /derive\(viewport, STANDARD_TEMPLATE\)/)
+  assert.match(source, /const geometry = derive\(viewport, STANDARD_TEMPLATE\)/)
   assert.match(source, /const eligibleCount = metadata\?\.eligible \?\? rows\.length/)
-  assert.match(source, /tableVariant\(eligibleCount, geometry\)/)
-  assert.match(source, /rowPx=\{variant === "fit" \? 30 : undefined\}/)
+  assert.match(source, /const variant = tableVariant\(n, geometry\)/)
+  assert.match(source, /rowPx=\{rowPx\}/)
+  assert.match(source, /export function tableAdaptive\(n: number, viewport: \{ width: number; height: number \}\)/)
+  assert.match(source, /const \{ geometry, variant, rowPx \} = tableAdaptive\(eligibleCount, viewport\)/)
   assert.match(source, /variant === "fit" \|\| variant === "overflow" \? \(/)
   assert.match(source, /measure=\{t\("reason\.rows", \{ count: eligibleCount \}\)\}/)
   assert.match(source, /threshold=\{String\(geometry\.cRoomy\)\}/)
@@ -195,4 +197,16 @@ test("the processes table derives fit and overflow from the eligible count and t
   const russian = await readFile(new URL("../i18n/ru.yaml", import.meta.url), "utf8")
   assert.match(english, /^reason\.rows: "\{count\} rows"$/m)
   assert.match(russian, /^reason\.rows: "\{count\} строк"$/m)
+})
+
+test("tableAdaptive maps real viewports and row counts to row heights", () => {
+  const roomy = helpers.tableAdaptive(7, { width: 1440, height: 900 })
+  assert.equal(roomy.variant, "fit")
+  assert.equal(roomy.rowPx, 30)
+  const crowded = helpers.tableAdaptive(263, { width: 1440, height: 900 })
+  assert.equal(crowded.variant, "groups")
+  assert.equal(crowded.rowPx, undefined)
+  const wide = helpers.tableAdaptive(10, { width: 1920, height: 1080 })
+  assert.equal(wide.variant, "fit")
+  assert.equal(wide.rowPx, 30)
 })
