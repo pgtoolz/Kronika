@@ -2,9 +2,12 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+
 import { importModule, registryPlugin } from "./import-module.mjs"
 
-const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
+const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive, RecordCards } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
 const { LENS_FIELDS } = helpers
 
 test("process lenses keep identity first, lens metrics next, and state last", () => {
@@ -189,7 +192,7 @@ test("the processes table derives fit and overflow from the eligible count and t
   assert.match(source, /const variant = tableVariant\(n, geometry\)/)
   assert.match(source, /rowPx=\{rowPx\}/)
   assert.match(source, /export function tableAdaptive\(n: number, viewport: \{ width: number; height: number \}\)/)
-  assert.match(source, /const \{ geometry, variant, rowPx \} = tableAdaptive\(eligibleCount, viewport\)/)
+  assert.match(source, /const \{ geometry, variant: autoVariant \} = tableAdaptive\(eligibleCount, viewport\)/)
   assert.match(source, /variant === "fit" \|\| variant === "overflow" \? \(/)
   assert.match(source, /measure=\{t\("reason\.rows", \{ count: eligibleCount \}\)\}/)
   assert.match(source, /threshold=\{String\(geometry\.cRoomy\)\}/)
@@ -209,4 +212,36 @@ test("tableAdaptive maps real viewports and row counts to row heights", () => {
   const wide = helpers.tableAdaptive(10, { width: 1920, height: 1080 })
   assert.equal(wide.variant, "fit")
   assert.equal(wide.rowPx, 30)
+})
+
+test("the processes table renders record cards and explains groups and overrides", async () => {
+  const source = await readFile(new URL("../src/process-table.tsx", import.meta.url), "utf8")
+  assert.match(source, /variant === "cards" \? \(/)
+  assert.match(source, /<RecordCards/)
+  assert.match(source, /data-testid="record-cards"/)
+  assert.match(source, /data-testid="record-card"/)
+  assert.match(source, /column\.field === "pid" \|\| column\.field === "command"/)
+  assert.match(source, /variant === "groups" \? \(/)
+  assert.match(source, /threshold=\{String\(geometry\.kGroup\)\}/)
+  assert.match(source, /variant=\{t\("view\.groups"\)\}/)
+  assert.match(source, /overrideLabel=\{t\("reason\.override\.table"\)\}/)
+  assert.match(source, /onOverride=\{\(\) => onViewOverride\("flat"\)\}/)
+  assert.match(source, /variant=\{t\("view\.cards"\)\}/)
+  assert.match(source, /overrideLabel=\{t\("reason\.auto"\)\}/)
+})
+
+test("record cards show one article per row with an identity head and lens columns", () => {
+  const columns = [
+    { field: "pid", label: "col.pid.label", kind: "id", render: (row) => `pid ${row.values.pid}` },
+    { field: "command", label: "col.command.label", kind: "command", render: (row) => row.values.command },
+    { field: "utime", label: "col.utime.label", kind: "number", render: (row) => row.values.utime === null ? null : `cpu ${row.values.utime}` },
+    { field: "state", label: "col.state.label", kind: "state", render: () => null },
+  ]
+  const row = (pid, utime) => ({ logicalName: "os_process", ordinal: String(pid), segmentId: "a", timestamp: 1, typeId: "1100001", values: { pid, command: `cmd${pid}`, state: "S", utime } })
+  const markup = renderToStaticMarkup(createElement(helpers.RecordCards, { columns, kept: 2, rows: [row(1, 10), row(2, null)], t: (key) => key }))
+  assert.equal(markup.match(/data-testid="record-card"/g)?.length, 2)
+  assert.match(markup, /<div class="record-card__head"><span>pid 1<\/span><span>cmd1<\/span><\/div>/)
+  assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>cpu 10<\/dd>/)
+  assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>—<\/dd>/)
+  assert.match(markup, /<dt>col\.state\.label<\/dt><dd>—<\/dd>/)
 })

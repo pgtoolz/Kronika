@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type Dispatch } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode } from "react"
 
-import { derive, STANDARD_TEMPLATE, tableVariant } from "./adaptive"
+import { derive, STANDARD_TEMPLATE, tableVariant, type TableOverride, type ViewOverrides } from "./adaptive"
 import { acceptResponse, loadSeries, type Cell, type DataRow, type Finding, type SnapshotRows } from "./api"
 import { buildMetricSamples } from "./chart"
 import { useDisplayTime } from "./display-time-context"
@@ -29,6 +29,7 @@ import { ReasonChip } from "./reason-chip"
 import { canonicalSearch } from "./search"
 import type { SearchRequestState } from "./search-request"
 import { readingAt, SeriesChart, type ChartPoint } from "./series-chart"
+import { TableFilter } from "./table-filter"
 import type { TableRequestPhase } from "./table-request"
 import { useLayoutViewport } from "./viewport"
 import { filterProcessForest } from "./process-tree"
@@ -257,6 +258,8 @@ export function ProcessTable({
   selectedKey,
   t,
   ticksPerSecond,
+  viewOverrides,
+  onViewOverride,
 }: {
   readonly contextLabel?: string | undefined
   readonly finding?: Finding | null
@@ -280,6 +283,8 @@ export function ProcessTable({
   readonly selectedKey: string | null
   readonly t: Translate
   readonly ticksPerSecond: number | null
+  readonly viewOverrides: ViewOverrides
+  readonly onViewOverride: (value: TableOverride | undefined) => void
 }) {
   const columns = useMemo<readonly EntityColumn[]>(() => LENS_FIELDS[lens].map((field) => {
     const help = processHeaderHelp(field)
@@ -307,9 +312,12 @@ export function ProcessTable({
     </button>
     : undefined
   const viewport = useLayoutViewport()
-  // S6b acts on fit and overflow only; cards, groups and empty arrive with S6c.
   const eligibleCount = metadata?.eligible ?? rows.length
-  const { geometry, variant, rowPx } = tableAdaptive(eligibleCount, viewport)
+  const { geometry, variant: autoVariant } = tableAdaptive(eligibleCount, viewport)
+  const override = viewOverrides.table
+  // An override replaces the automatic variant; "flat" opts out of cards and groups.
+  const variant = override === undefined ? autoVariant : tableVariant(eligibleCount, geometry, override)
+  const rowPx = variant === "fit" ? 30 : undefined
   const status = <>
     <strong>{t("pg.table.shown", {
       returned: new Intl.NumberFormat(locale).format(rows.length),
@@ -324,40 +332,131 @@ export function ProcessTable({
         t={t}
       />
     ) : null}
+    {variant === "groups" ? (
+      override === undefined
+        ? <ReasonChip
+          measure={t("reason.rows", { count: eligibleCount })}
+          op="gt"
+          threshold={String(geometry.kGroup)}
+          variant={t("view.groups")}
+          overrideLabel={t("reason.override.table")}
+          onOverride={() => onViewOverride("flat")}
+          t={t}
+        />
+        : <ReasonChip
+          manual
+          measure={t("reason.rows", { count: eligibleCount })}
+          op="gt"
+          threshold={String(geometry.kGroup)}
+          variant={t("view.groups")}
+          overrideLabel={t("reason.auto")}
+          onOverride={() => onViewOverride(undefined)}
+          t={t}
+        />
+    ) : null}
+    {variant === "cards" && override !== undefined ? (
+      <ReasonChip
+        manual
+        measure={t("reason.rows", { count: eligibleCount })}
+        op="le"
+        threshold={String(geometry.kCards)}
+        variant={t("view.cards")}
+        overrideLabel={t("reason.auto")}
+        onOverride={() => onViewOverride(undefined)}
+        t={t}
+      />
+    ) : null}
   </>
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <EntityTable
-    className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
-    columns={columns}
-    requestPhase={requestPhase}
-    contextLabel={contextLabel}
-    empty={t("table.empty")}
-    finding={finding}
-    findingField={findingField}
-    filterRows={lens === "tree" ? filterRows : undefined}
-    label={t("table.processes")}
-    locale={locale}
-    onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined}
-    onOrder={onOrder}
-    onContextClear={onContextClear}
-    onPattern={onPattern}
-    onSelect={onSelect}
-    order={activeOrder}
-    pattern={pattern}
-    rowKey={processKey}
-    rowLabel={(row) => processRowLabel(row, lens, t)}
-    rowPx={rowPx}
-    rows={rows}
-    searchRequest={searchRequest}
-    searchSurface="os_process"
-    serverSorted
-    selectedKey={selectedKey}
-    status={status}
-    t={t}
-    testId="process-table"
-    />
+    {variant === "cards" ? (
+      <RecordCards
+        columns={columns}
+        contextLabel={contextLabel}
+        kept={filterRows === undefined ? -1 : rows.length}
+        onContextClear={onContextClear}
+        onPattern={onPattern}
+        pattern={pattern}
+        rows={rows}
+        status={status}
+        t={t}
+      />
+    ) : (
+      <EntityTable
+      className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
+      columns={columns}
+      requestPhase={requestPhase}
+      contextLabel={contextLabel}
+      empty={t("table.empty")}
+      finding={finding}
+      findingField={findingField}
+      filterRows={lens === "tree" ? filterRows : undefined}
+      label={t("table.processes")}
+      locale={locale}
+      onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined}
+      onOrder={onOrder}
+      onContextClear={onContextClear}
+      onPattern={onPattern}
+      onSelect={onSelect}
+      order={activeOrder}
+      pattern={pattern}
+      rowKey={processKey}
+      rowLabel={(row) => processRowLabel(row, lens, t)}
+      rowPx={rowPx}
+      rows={rows}
+      searchRequest={searchRequest}
+      searchSurface="os_process"
+      serverSorted
+      selectedKey={selectedKey}
+      status={status}
+      t={t}
+      testId="process-table"
+      />
+    )}
     {paging !== undefined && <div className="lens-tabs flex-none" data-testid="table-paging">{paging}</div>}
   </div>
+}
+
+function cardValue(column: EntityColumn, row: DataRow): ReactNode {
+  const content = column.render === undefined ? null : column.render(row)
+  return content === null || content === undefined || content === "" ? "—" : content
+}
+
+function RecordCard({ columns, row, t }: Readonly<{
+  readonly columns: readonly EntityColumn[]
+  readonly row: DataRow
+  readonly t: Translate
+}>) {
+  return <article className="record-card" data-testid="record-card">
+    <div className="record-card__head">
+      {columns.filter((column) => column.field === "pid" || column.field === "command").map((column) => <span key={column.field}>{cardValue(column, row)}</span>)}
+    </div>
+    <dl>
+      {columns.filter((column) => column.field !== "pid" && column.field !== "command").map((column) => <Fragment key={column.field}>
+        <dt>{t(column.label)}</dt>
+        <dd>{cardValue(column, row)}</dd>
+      </Fragment>)}
+    </dl>
+  </article>
+}
+
+export function RecordCards({ columns, contextLabel, kept, onContextClear, onPattern, pattern, rows, status, t }: Readonly<{
+  readonly columns: readonly EntityColumn[]
+  readonly contextLabel?: string | undefined
+  readonly kept: number
+  readonly onContextClear?: (() => void) | undefined
+  readonly onPattern?: ((pattern: string) => void) | undefined
+  readonly pattern: string
+  readonly rows: readonly DataRow[]
+  readonly status?: ReactNode | undefined
+  readonly t: Translate
+}>) {
+  return <section className="entity-table relative min-w-0 overflow-hidden bg-s1 pg-stretch process-table flex min-h-0 min-w-0 flex-1 flex-col" data-testid="process-table">
+    {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{status}</div>}
+    {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter context={contextLabel} kept={kept} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={status} surface="os_process" t={t} total={rows.length} />}
+    <div className="record-cards" data-testid="record-cards">
+      {rows.map((row) => <RecordCard columns={columns} key={processKey(row)} row={row} t={t} />)}
+    </div>
+  </section>
 }
 
 export function processRowLabel(row: DataRow, lens: Lens, t: Translate): string {

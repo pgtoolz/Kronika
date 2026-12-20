@@ -32,7 +32,7 @@ const compiled = await build({
     typeId: "1005004",
   }])],
   stdin: {
-    contents: 'export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow } from "../src/events-view.tsx"; export { summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"',
+    contents: 'export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow, EventsVariantChip } from "../src/events-view.tsx"; export { summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"; export { derive, STANDARD_TEMPLATE } from "../src/adaptive.ts"',
     loader: "tsx",
     resolveDir: directory,
   },
@@ -303,4 +303,36 @@ test("Events keeps the localized incomplete notice beside a filtered zero state"
     }))
     assert.ok(selected.includes(dictionaries[index]["events.console.empty_selection"]))
   }
+})
+
+test("EventsVariantChip explains the automatic list/minutes choice and the override", () => {
+  const geometry = events.derive({ width: 1440, height: 900 }, events.STANDARD_TEMPLATE)
+  const chipT = dictionaryTranslate({
+    "reason.auto": "auto",
+    "reason.events": "{count} events",
+    "reason.manual": "manual",
+    "reason.override.events": "switch to list",
+    "view.list": "list",
+    "view.minutes": "by minute",
+  })
+  const render = (props) => renderToStaticMarkup(createElement(events.EventsVariantChip, { geometry, onOverride() {}, ...props, t: chipT }))
+  const auto = render({ count: 5 })
+  assert.match(auto, new RegExp(`5 events ≤ ${geometry.cRoomy}<\/b> → list`))
+  assert.match(auto, />by minute<\/button>/)
+  const minutes = render({ count: 20 })
+  assert.match(minutes, new RegExp(`20 events &gt; ${geometry.cRoomy}<\/b> → by minute`))
+  assert.match(minutes, />switch to list<\/button>/)
+  const manual = render({ count: 20, override: "minutes" })
+  assert.match(manual, /manual: by minute/)
+  assert.match(manual, />auto<\/button>/)
+  assert.equal(render({ count: 0 }), "")
+})
+
+test("EventsView renders the variant chip and the dictionaries explain it", async () => {
+  const source = await readFile(new URL("../src/events-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<EventsVariantChip count=\{groupCount\} geometry=\{geometry\} override=\{viewOverrides\.events\} onOverride=\{onViewOverride\} t=\{t\} \/>/)
+  const english = await readFile(new URL("../i18n/en.yaml", import.meta.url), "utf8")
+  const russian = await readFile(new URL("../i18n/ru.yaml", import.meta.url), "utf8")
+  assert.match(english, /^reason\.events: "\{count\} events"$/m)
+  assert.match(russian, /^reason\.events: "\{count\} событий"$/m)
 })

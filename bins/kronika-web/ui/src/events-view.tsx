@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 
 import { Diamond, TriangleAlert } from "lucide-react"
 
+import { derive, eventsVariant, STANDARD_TEMPLATE, type EventsVariant, type Geometry, type ViewOverrides } from "./adaptive"
 import { acceptResponse, loadEventGroups, type Finding, type HourData } from "./api"
 import { useDisplayTime } from "./display-time-context"
 import { EventTierSection, MinuteStrip, SECTION_ICONS, entryChips, entryTitle, sectionLabel, tiersOf } from "./events-console"
@@ -11,9 +12,11 @@ import { findingKey, findingMetric, findingOrder, findingSource, isEventFindingS
 import type { Translate } from "./help"
 import { globMatcher } from "./glob"
 import { compact, type Locale } from "./model"
+import { ReasonChip } from "./reason-chip"
 import { evaluateExpr, parseSearch } from "./search"
 import { TableFilter } from "./table-filter"
 import { Timeline } from "./timeline"
+import { useLayoutViewport } from "./viewport"
 
 const MARK_ROWS = 120
 // The digest tile that selects the threshold band instead of a log stream.
@@ -46,6 +49,8 @@ export function EventsView({
   selected,
   selectedLane,
   t,
+  viewOverrides,
+  onViewOverride,
 }: {
   readonly cursor: number
   readonly data: HourData
@@ -68,6 +73,8 @@ export function EventsView({
   readonly selected: Finding | null
   readonly selectedLane: string | null | undefined
   readonly t: Translate
+  readonly viewOverrides: ViewOverrides
+  readonly onViewOverride: (value: EventsVariant | undefined) => void
 }) {
   const time = useDisplayTime()
   const eventSelection = useMemo(() => eventGroupSelection(data.availableSections, hour, scope), [data.availableSections, hour, scope])
@@ -103,6 +110,10 @@ export function EventsView({
     if (scoped === null || digest === null) return scoped
     return scoped.filter((entry) => digest === "critical" ? entry.tier === "critical" : entry.section === digest)
   }, [digest, scoped])
+  const viewport = useLayoutViewport()
+  const geometry = useMemo(() => derive(viewport, STANDARD_TEMPLATE), [viewport])
+  // n_g: the count of the active digest group, or of the whole console when no tile is active.
+  const groupCount = chosen === null ? 0 : chosen.reduce((total, entry) => total + entry.count, 0)
   const visible = useMemo(() => chosen === null ? null : chosen.filter((entry) => {
     if (!parsedSearch.ok || parsedSearch.query.canonical === "") return true
     const title = entryTitle(entry, t, locale)
@@ -175,6 +186,7 @@ export function EventsView({
     <section className="mt-2" data-testid="events-console">
       <header className="flex min-h-[38px] items-center justify-between border-b border-line2 px-1.5 py-1 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-[5px]">
         <span className="text-xs font-medium text-fg2">{t("events.console")}</span>
+        <EventsVariantChip count={groupCount} geometry={geometry} override={viewOverrides.events} onOverride={onViewOverride} t={t} />
         <span aria-live="polite" className="text-xs tabular-nums text-fg3" role={events.failed ? "alert" : "status"}>{consoleCount}</span>
       </header>
       {scoped !== null && scoped.length > 0 && <EventsDigest active={digest} entries={scoped} locale={locale} marks={markGroups} onChoose={(key) => setDigest((current) => current === key ? null : key)} t={t} />}
@@ -208,6 +220,26 @@ export function EventsView({
       </div>
     </section>
   </>
+}
+
+export function EventsVariantChip({ count, geometry, override, onOverride, t }: Readonly<{
+  readonly count: number
+  readonly geometry: Geometry
+  readonly override?: EventsVariant | undefined
+  readonly onOverride: (value: EventsVariant | undefined) => void
+  readonly t: Translate
+}>) {
+  const variant = eventsVariant(count, geometry, override)
+  if (variant === "shelf") return null
+  const list = variant === "list"
+  const measure = t("reason.events", { count })
+  const threshold = String(geometry.cRoomy)
+  const op = list ? "le" : "gt"
+  const variantLabel = t(list ? "view.list" : "view.minutes")
+  if (override !== undefined) {
+    return <ReasonChip manual measure={measure} op={op} threshold={threshold} variant={variantLabel} overrideLabel={t("reason.auto")} onOverride={() => onOverride(undefined)} t={t} />
+  }
+  return <ReasonChip measure={measure} op={op} threshold={threshold} variant={variantLabel} overrideLabel={t(list ? "view.minutes" : "reason.override.events")} onOverride={() => onOverride(list ? "minutes" : "list")} t={t} />
 }
 
 export function EventsIncompleteNotice({ locale, t }: {

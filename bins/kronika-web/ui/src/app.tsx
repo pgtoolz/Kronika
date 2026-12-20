@@ -36,6 +36,7 @@ import {
   recordedEnvironmentFromContexts,
 } from "./api"
 import type { TableOrder } from "./entity-table"
+import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TilesVariant, ViewOverrides } from "./adaptive"
 import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, writeAddress, type InspectorPanel, type PgLens, type Source } from "./address"
 import { ActivityFacts } from "./detail-activity"
 import { DetailDock, PROCESS_HISTORY_FIELDS } from "./detail"
@@ -218,6 +219,11 @@ function NativeSession({ children, locale, onLocale, t }: {
     : <Login expired={session === "expired"} locale={locale} onLocale={onLocale} t={t} />
 }
 
+// view.reset=1 is a one-shot URL command: reading it clears every override.
+function withoutViewReset(overrides: ViewOverrides): ViewOverrides {
+  return overrides.reset === true ? {} : overrides
+}
+
 function App({ locale, onLocale, t }: {
   readonly locale: Locale
   readonly onLocale: (locale: Locale) => void
@@ -225,6 +231,20 @@ function App({ locale, onLocale, t }: {
 }) {
   const time = useDisplayTime()
   const opened = useRef(readAddress(window.location.search))
+  const [viewOverrides, setViewOverrides] = useState<ViewOverrides>(() => withoutViewReset(readAddress(window.location.search).viewOverrides))
+  const setViewOverride = useCallback((kind: Exclude<keyof ViewOverrides, "reset">, value: string | undefined) => {
+    setViewOverrides((current) => {
+      const next: ViewOverrides = { ...current }
+      delete next.reset
+      if (value === undefined) delete next[kind]
+      else if (kind === "table") next.table = value as TableOverride
+      else if (kind === "events") next.events = value as EventsVariant
+      else if (kind === "chart") next.chart = value as ChartVariant
+      else if (kind === "tiles") next.tiles = value as TilesVariant
+      else next.map = value as MapOverride
+      return next
+    })
+  }, [])
   const [reportRange] = useState(() => KRONIKA_REPORT ? reportVisibleRange() : null)
   const initialAt = reportVisibleAt(opened.current.at, reportRange)
   const replaceReportAddress = useRef(true)
@@ -1000,7 +1020,7 @@ function App({ locale, onLocale, t }: {
   const address = useMemo(() => writeAddress({
     at: cursor === 0 ? null : cursor,
     view: viewOf(source, pgSection),
-    viewOverrides: {},
+    viewOverrides,
     lens,
     pgLens: activeRelation
       ? activeRelationLens : source === "postgresql" && pgSection === "plans" ? planLens : statementLens,
@@ -1018,7 +1038,7 @@ function App({ locale, onLocale, t }: {
     find,
     metric: source === "host" ? systemMetric : null,
     lane: timelineLane,
-  }), [activeRelation, activeRelationLens, cursor, find, inspectorPanel, lens, order, pgSection, planLens, relationFilters, relationLevel, relationSelectedKey, selectedKey, source, statementLens, systemMetric, timelineLane])
+  }), [activeRelation, activeRelationLens, cursor, find, inspectorPanel, lens, order, pgSection, planLens, relationFilters, relationLevel, relationSelectedKey, selectedKey, source, statementLens, systemMetric, timelineLane, viewOverrides])
   const steps = useRef<string | null>(null)
   useEffect(() => {
     if (previousView.current !== baseViewKey) {
@@ -1056,6 +1076,7 @@ function App({ locale, onLocale, t }: {
       setSelectedKey(opening.row)
       setInspectorPanel(opening.panel)
       setFind(opening.find)
+      setViewOverrides(withoutViewReset(opening.viewOverrides))
       setSearchRequest(IDLE_SEARCH_REQUEST)
       clearEntityContext()
       closeExport()
@@ -1291,16 +1312,16 @@ function App({ locale, onLocale, t }: {
             counters={<ProcessSummary cursor={cursor} dispatch={dispatchProcessSummary} enabled={processReadyHour === hour && foregroundReadyKey.current === foregroundKey} hour={hour} lens={lens} locale={locale} state={processSummary} t={t} />}
           />
         </div>
-        <div className="ga-tl"><Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPreview={previewClock} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={{}} /></div>
+        <div className="ga-tl"><Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPreview={previewClock} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} /></div>
         <div className="ga-act"><ProcessesActivity refreshRevision={refreshVersion} cursor={cursor} hour={hour} locale={locale} onCursor={chooseCursor} onPattern={applyFind} t={t} ticksPerSecond={ticksPerSecond} /></div>
         <div className="ga-tbl">
           <div className="process-main grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden">
-            <ProcessTable contextLabel={lens !== "tree" && context?.logicalName === "os_process" ? context.label : undefined} densePageState={lens === "tree" ? "idle" : densePageState} finding={selectedFinding?.logicalName === "os_process" ? selectedFinding : null} findingField={selectedFinding?.logicalName === "os_process" ? fieldNameForLocator(selectedFinding) : null} lens={lens} linkedPids={linkedPids} locale={locale} metadata={lens === "tree" ? undefined : denseMetadata} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onOrder={setOrder} onPattern={applyFind} onRetry={retryDense} onSelect={selectProcess} order={requestOrder} pattern={find} requestPhase={currentTableRequest} rows={processTableRows} searchRequest={visibleSearchRequest} selectedKey={selectedKey} t={t} ticksPerSecond={ticksPerSecond} />
+            <ProcessTable contextLabel={lens !== "tree" && context?.logicalName === "os_process" ? context.label : undefined} densePageState={lens === "tree" ? "idle" : densePageState} finding={selectedFinding?.logicalName === "os_process" ? selectedFinding : null} findingField={selectedFinding?.logicalName === "os_process" ? fieldNameForLocator(selectedFinding) : null} lens={lens} linkedPids={linkedPids} locale={locale} metadata={lens === "tree" ? undefined : denseMetadata} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onOrder={setOrder} onPattern={applyFind} onRetry={retryDense} onSelect={selectProcess} order={requestOrder} pattern={find} requestPhase={currentTableRequest} rows={processTableRows} searchRequest={visibleSearchRequest} selectedKey={selectedKey} t={t} ticksPerSecond={ticksPerSecond} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("table", value)} />
           </div>
         </div>
       </div>}
       {!loading && error === null && hour !== null && visibleSource === "postgresql" && <PostgresView environment={environment} context={context} densePageState={densePageState} searchRequest={visibleSearchRequest} requestPhase={currentTableRequest} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onRetry={retryDense} onRelated={openRelated} onOrder={setOrder} onPattern={applyFind} onSelectedKey={selectDetailKey} order={order ?? undefined} pattern={find} cursor={cursor} data={data} focus={pgFocus} focusFinding={selectedFinding} historyRevision={refreshVersion} hour={hour} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPreview={previewClock} onPlanLens={(next) => { setOrder(null); setPlanLens(next) }} onRelationLens={chooseRelationLens} onRelationNavigate={navigateRelation} onRelationSelectedKey={selectRelationDetail} onSection={choosePgSection} onSelectedLane={setTimelineLane} onStatementLens={(next) => { setOrder(null); setStatementLens(next) }} planLens={planLens} relationFilters={relationFilters} relationLens={activeRelationLens} relationLevel={relationLevel} relationSelectedKey={relationSelectedKey} section={pgSection} segments={segments} selectedKey={selectedKey} selectedLane={timelineLane} statementLens={statementLens} monitorQueries={monitorQueries} onMonitorQueries={setMonitorQueries} statementScope={statementScope} t={t} />}
-      {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView environment={environment} cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPattern={applyFind} onPreview={previewClock} onReady={eventsReady} onSelectedLane={setTimelineLane} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} selectedLane={timelineLane} t={t} />}
+      {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView environment={environment} cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPattern={applyFind} onPreview={previewClock} onReady={eventsReady} onSelectedLane={setTimelineLane} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("events", value)} />}
     </section>
 
     {inspectorOpen && hour !== null && <Inspector
