@@ -90,3 +90,29 @@ test("expandable Tile exposes expanded state and translated labels", () => {
   assert.match(expanded, /<button type="button" class="tile__expand" aria-expanded="true" aria-label="Collapse">⤢<\/button>/)
   assert.match(collapsed, /<button type="button" class="tile__expand" aria-expanded="false" aria-label="Expand">⤢<\/button>/)
 })
+
+test("Tile renders headExtra between the title and actions", () => {
+  const markup = renderToStaticMarkup(createElement(Tile, {
+    kind: "activity",
+    title: "Activity",
+    headExtra: createElement("span", { "data-testid": "head-extra" }, "extra"),
+    actions: createElement("button", { "data-testid": "head-action" }, "action"),
+    t,
+  }))
+  const title = markup.indexOf('class="tile__title"')
+  const extra = markup.indexOf('data-testid="head-extra"')
+  const action = markup.indexOf('data-testid="head-action"')
+  assert.ok(title >= 0 && title < extra && extra < action, markup)
+})
+
+test("Tile applies className and label", () => {
+  const markup = renderToStaticMarkup(createElement(Tile, {
+    kind: "activity",
+    title: "Activity",
+    className: "activity-block activity-max",
+    label: "Activity label",
+    t,
+  }))
+  assert.match(markup, /class="tile tile--activity activity-block activity-max"/)
+  assert.match(markup, /aria-label="Activity label"/)
+})

@@ -12,6 +12,7 @@ import { cutsForLayouts } from "./postgres-metrics"
 import { canonicalSearch } from "./search"
 import { persistentStorage } from "./storage"
 import type { RelatedNavigation } from "./statement-navigation"
+import { Tile } from "./tile"
 
 const TOP_BLOCK = 8
 const TOP_CHOICES = [10, 25, 50, 100] as const
@@ -527,31 +528,38 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
   }
   const total = (stored: number | null) => stored === null ? "—" : formatValue(stored * valueScale, kind, locale)
 
-  return <section aria-label={t(`${keys.title}.title`)} className={`activity-block${maximized ? " activity-max" : ""}`} data-testid={`activity-${section}`}>
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-[6px]">
-      <button aria-expanded className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={onCollapse} type="button">
-        <ChevronDown aria-hidden="true" className="flex-none text-fg4" size={13} />
-        {t(`${keys.title}.title`)}
-      </button>
-      {headingContext !== null && <span aria-label={`${t("system.field.cgroup_path.label")}: ${headingContext}`} className="font-sans text-xs text-fg4" data-testid="activity-heading-context">· <span className="font-mono text-fg2">{headingContext}</span></span>}
+  return <Tile
+    className={`activity-block${maximized ? " activity-max" : ""}`}
+    kind="activity"
+    label={t(`${keys.title}.title`)}
+    testid={`activity-${section}`}
+    title={t(`${keys.title}.title`)}
+    t={t}
+    headExtra={<>
       <LabelHelp helpKey={`${keys.title}.title.help`} iconOnly labelKey={`${keys.title}.title`} t={t} />
       <div aria-label={t("activity.cut_label")} className="lens-tabs" role="group">
         {cuts.map((candidate) => <button aria-pressed={cut.id === candidate.id} data-testid={`activity-cut-${candidate.id}`} key={candidate.id} onClick={() => onCut(candidate.id)} type="button">{t(`activity.cut.${candidate.id}`)}</button>)}
       </div>
       <LabelHelp helpKey={`activity.cut.${cut.id}.help`} iconOnly labelKey={`activity.cut.${cut.id}`} t={t} />
+      {headingContext !== null && <span aria-label={`${t("system.field.cgroup_path.label")}: ${headingContext}`} className="font-sans text-xs text-fg4" data-testid="activity-heading-context">· <span className="font-mono text-fg2">{headingContext}</span></span>}
+    </>}
+    actions={<>
       <span className="font-sans text-xs text-fg4" data-testid="activity-top-count">{loading ? t("activity.loading") : t("activity.top", { top: String(view.rows.length), total: String(view.entityCount) })}</span>
-      <div className="ml-auto flex items-center gap-2">
-        {maximized && <div aria-label={t("activity.top_label")} className="lens-tabs" role="group">
-          {TOP_CHOICES.map((choice) => <button aria-pressed={top === choice} data-testid={`activity-top-${choice}`} key={choice} onClick={() => onTop(choice)} type="button">{choice}</button>)}
-        </div>}
-        <div aria-label={t("activity.scale_label")} className="lens-tabs" role="group">
-          <button aria-pressed={scale === "global"} data-testid="activity-scale-global" onClick={() => onScale("global")} type="button">{t("activity.scale.global")}</button>
-          <button aria-pressed={scale === "row"} data-testid="activity-scale-row" onClick={() => onScale("row")} type="button">{t("activity.scale.row")}</button>
-        </div>
-        <LabelHelp helpKey="activity.scale.help" iconOnly labelKey="activity.scale_label" t={t} />
-        <button aria-label={t(maximized ? "activity.restore" : "activity.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="activity-maximize" onClick={() => onMaximized(!maximized)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>
+      {maximized && <div aria-label={t("activity.top_label")} className="lens-tabs" role="group">
+        {TOP_CHOICES.map((choice) => <button aria-pressed={top === choice} data-testid={`activity-top-${choice}`} key={choice} onClick={() => onTop(choice)} type="button">{choice}</button>)}
+      </div>}
+      <div aria-label={t("activity.scale_label")} className="lens-tabs" role="group">
+        <button aria-pressed={scale === "global"} data-testid="activity-scale-global" onClick={() => onScale("global")} type="button">{t("activity.scale.global")}</button>
+        <button aria-pressed={scale === "row"} data-testid="activity-scale-row" onClick={() => onScale("row")} type="button">{t("activity.scale.row")}</button>
       </div>
-    </header>
+      <LabelHelp helpKey="activity.scale.help" iconOnly labelKey="activity.scale_label" t={t} />
+      <button aria-label={t(maximized ? "activity.restore" : "activity.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="activity-maximize" onClick={() => onMaximized(!maximized)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>
+    </>}
+  >
+    <button aria-expanded className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={onCollapse} type="button">
+      <ChevronDown aria-hidden="true" className="flex-none text-fg4" size={13} />
+      {t(`${keys.title}.title`)}
+    </button>
     {view.entityCount === 0 && <div className="px-3 py-2 font-sans text-sm text-fg4">{t("activity.empty")}</div>}
     {view.entityCount > 0 && <div className={`${maximized ? "min-h-0 flex-1 overflow-y-auto" : ""}${loading ? " animate-pulse opacity-55 transition-opacity" : ""}`} data-loading={loading || undefined}>
       {view.summary === "mean" && <div className="activity-row font-sans text-xs text-fg4" data-testid="activity-column-headings">
@@ -567,7 +575,7 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
       })}
       {view.othersCount > 0 && <ActivityRow intervals={view.intervals} cells={view.others.cells} cursor={cursor} help={<LabelHelp helpKey={`${keys.bands}.others.help`} iconOnly labelKey={`${keys.bands}.others_label`} t={t} />} hour={hour} max={rowMax(view.others.cells)} muted onCursor={onCursor} reading={atCursor(view.others.cells)} testId="activity-row-others" text={t(`${keys.bands}.others`, { count: String(view.othersCount) })} total={total(view.others.total)} />}
     </div>}
-  </section>
+  </Tile>
 }
 
 function ActivityRow({ active = false, cells, cursor, detail = null, help, hour, intervals, labelTitle, max, muted = false, onClick, onCursor, prefix = null, reading, semantic = false, testId, text, total }: {

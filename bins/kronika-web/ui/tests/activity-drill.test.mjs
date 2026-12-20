@@ -160,3 +160,12 @@ test("Statements scope widens to every statement only for explicit navigation", 
   assert.doesNotMatch(view, /transformRows=\{statementTransform\}|statusRowCount=\{monitorQueriesVisible/)
   assert.match(app, /denseRequest\.section === "pg_stat_statements" \? statementScope\.scope : undefined/)
 })
+
+test("ActivityPanel keeps its ledger controls on the activity tile", async () => {
+  const source = await readFile(new URL("../src/activity.tsx", import.meta.url), "utf8")
+  const panel = source.slice(source.indexOf("function ActivityPanel"), source.indexOf("function ActivityRow"))
+  assert.match(panel, /<Tile[\s\S]*kind="activity"/)
+  for (const testid of ["activity-toggle", "activity-cut-", "activity-scale-global", "activity-scale-row", "activity-maximize", "activity-top-count", "activity-heading-context"]) {
+    assert.ok(panel.includes(testid), testid)
+  }
+})
