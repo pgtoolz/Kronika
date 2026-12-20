@@ -124,8 +124,10 @@ test("every workspace grid template keeps a shrinkable timeline track and a tabl
   assert.ok(templates.length > 0)
   for (const tracks of templates) {
     assert.match(tracks, /minmax\(140px, 1fr\)$/)
-    assert.match(tracks, /minmax\(96px,/)
     assert.doesNotMatch(tracks, /(^| )\d+px( |$)/)
   }
+  assert.match(css, /\.s-grid--processes \{[^}]*grid-template-rows: auto minmax\(96px, calc\(var\(--h-top-row, 196px\) \+ 8px\)\) auto minmax\(140px, 1fr\);/)
   assert.match(css, /\.ga-tl \{ grid-area: tl; min-height: 0; overflow: hidden; \}/)
+  assert.match(css, /@media \(max-width: 760px\) \{[^@]*\.s-grid--processes \{ grid-template-rows: auto auto auto minmax\(140px, 1fr\); \}/)
+  assert.match(css, /@media \(max-width: 760px\) \{[^@]*\.ga-tl \{ max-height: none; overflow: visible; \}/)
 })

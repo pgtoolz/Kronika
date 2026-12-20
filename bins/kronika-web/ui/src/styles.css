@@ -1240,7 +1240,7 @@ body {
 
 .workspace { background: var(--color-chrome); }
 .s-grid { display: grid; gap: 8px; min-height: 0; min-width: 0; flex: 1; }
-.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto minmax(96px, var(--h-top-row, 196px)) auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
+.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto minmax(96px, calc(var(--h-top-row, 196px) + 8px)) auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
 .ga-sec { grid-area: sec; }
 .ga-tl { grid-area: tl; min-height: 0; overflow: hidden; }
 .ga-act { grid-area: act; }
@@ -1278,6 +1278,8 @@ body {
 .timeline-shell--tiles .timeline-rail > button { align-self: flex-end; margin: 4px 10px 6px auto; }
 @media (max-width: 760px) {
   .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .s-grid--processes { grid-template-rows: auto auto auto minmax(140px, 1fr); }
+  .ga-tl { max-height: none; overflow: visible; }
 }
 
 /* S6d: the state tile spreads its metric tabs over the whole tile height. */
