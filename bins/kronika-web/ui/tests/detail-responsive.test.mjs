@@ -117,3 +117,15 @@ test("shared shells join the timeline directly to real content", async () => {
   assert.match(host, /className="system-main mt-0 min-w-0"/)
   assert.match(postgres, /<SectionBar\s+title=\{t\("nav.postgresql"\)\}/)
 })
+
+test("every workspace grid template keeps a shrinkable timeline track and a table floor", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const templates = [...css.matchAll(/\.s-grid--[a-z]+ \{[^}]*grid-template-rows: ([^;]+);/g)].map((match) => match[1])
+  assert.ok(templates.length > 0)
+  for (const tracks of templates) {
+    assert.match(tracks, /minmax\(140px, 1fr\)$/)
+    assert.match(tracks, /minmax\(96px,/)
+    assert.doesNotMatch(tracks, /(^| )\d+px( |$)/)
+  }
+  assert.match(css, /\.ga-tl \{ grid-area: tl; min-height: 0; overflow: hidden; \}/)
+})

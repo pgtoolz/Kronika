@@ -1240,9 +1240,9 @@ body {
 
 .workspace { background: var(--color-chrome); }
 .s-grid { display: grid; gap: 8px; min-height: 0; min-width: 0; flex: 1; }
-.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
+.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto minmax(96px, var(--h-top-row, 196px)) auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
 .ga-sec { grid-area: sec; }
-.ga-tl { grid-area: tl; }
+.ga-tl { grid-area: tl; min-height: 0; overflow: hidden; }
 .ga-act { grid-area: act; }
 .ga-tbl { grid-area: tbl; display: flex; flex-direction: column; min-height: 0; }
 .section-bar { align-items: center; background: var(--color-panel); border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); display: flex; gap: 12px; height: var(--h-sec); min-width: 0; padding: 0 6px 0 12px; }
