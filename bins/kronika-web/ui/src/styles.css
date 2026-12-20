@@ -271,7 +271,7 @@
 }
 
 @utility topbar {
-  align-items: center; background: var(--color-s-sticky); border-bottom: 1px solid var(--color-line2); display: flex; flex: 0 0 40px; flex-wrap: nowrap; gap: 8px; height: 40px; min-height: 40px; overflow: hidden; padding: 0 8px; position: relative; top: 0; z-index: 50;
+  align-items: center; background: var(--color-s-sticky); border-bottom: 1px solid var(--color-line2); display: flex; flex: 0 0 auto; flex-basis: var(--h-top); flex-wrap: nowrap; gap: 8px; height: var(--h-top); min-height: var(--h-top); overflow: hidden; padding: 0 8px; position: relative; top: 0; z-index: 50;
   @media (max-width: 1000px) {
     align-content: center; display: grid; flex-basis: 68px; gap: 2px 6px; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: 32px 32px; height: 68px; min-height: 68px; padding: 1px 6px;
     & > :is(span:first-child, h1) { display: none; }
@@ -297,7 +297,7 @@
 }
 @utility source-tabs {
   align-items: center; display: flex; flex: 0 0 auto; gap: 2px;
-  & button { background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: var(--radius-xs); color: var(--color-fg3); cursor: pointer; font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 500; padding: 8px 10px 6px; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
+  & > button { background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: var(--radius-xs); color: var(--color-fg3); cursor: pointer; font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 600; height: var(--h-top); padding: 0 14px; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
   & button:not(:disabled):hover { background: var(--color-s3); color: var(--color-fg2); }
   & button:disabled { cursor: not-allowed; opacity: .48; }
   & .source-active { background: var(--color-s4); border-bottom-color: var(--color-accent); color: var(--color-accent3); }
@@ -907,7 +907,7 @@
 .detail-row,
 .timeline-shell { border-color: var(--color-line) !important; }
 
-.source-tabs .source-active { color: var(--color-fg-hi); font-weight: 600; box-shadow: inset 0 -2px var(--color-accent), 0 0 16px color-mix(in srgb, var(--color-accent) 38%, transparent); }
+.source-tabs .source-active { color: var(--color-acc); border-bottom-color: var(--color-acc); background: var(--color-panel); box-shadow: none; }
 .pg-tabs button[aria-current="page"],
 .lens-tabs > button:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]),
 .dock-tabs button[aria-pressed="true"],
@@ -1219,3 +1219,23 @@ body {
 .tile--collapsed .tile__head { border-bottom: 0; }
 .tile--collapsed .tile__body { display: none; }
 .tile :focus-visible { outline: 2px solid var(--color-acc); outline-offset: 1px; }
+
+.workspace { background: var(--color-chrome); }
+.s-grid { display: grid; gap: 8px; min-height: 0; min-width: 0; flex: 1; }
+.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
+.ga-sec { grid-area: sec; }
+.ga-tl { grid-area: tl; }
+.ga-act { grid-area: act; }
+.ga-tbl { grid-area: tbl; display: flex; flex-direction: column; min-height: 0; }
+.section-bar { align-items: center; background: var(--color-panel); border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); display: flex; gap: 12px; height: var(--h-sec); min-width: 0; padding: 0 6px 0 12px; }
+.section-bar__title { color: var(--color-fg); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.section-bar__tabs { align-items: stretch; display: flex; gap: 2px; height: 100%; min-width: 0; overflow-x: auto; }
+.section-bar__tabs > button { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--color-fg3); font-weight: 600; height: 100%; padding: 0 12px; white-space: nowrap; }
+.section-bar__tabs > button:is([aria-pressed="true"], [aria-current="page"]) { border-bottom-color: var(--color-acc); color: var(--color-fg); }
+.section-bar__counters { align-items: center; color: var(--color-fg3); display: flex; font-size: 12.5px; gap: 14px; margin-left: auto; white-space: nowrap; }
+.section-bar__counters b { color: var(--color-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .section-bar { flex-wrap: wrap; height: auto; padding: 4px 8px; }
+  .section-bar__tabs { flex: 1 0 100%; }
+  .section-bar__tabs > button { min-height: 44px; }
+}

@@ -6028,8 +6028,8 @@ test("structured search pending state and snapshot targets preserve exact newest
     await cdp.waitFor(`document.querySelectorAll('[data-testid="process-table"] .entity-row').length > 0 && document.querySelector('[data-testid="process-table"] [data-testid="table-status"] [role]') === null`, "initial Process search success", 15_000)
 
     await cdp.evaluate(`document.querySelectorAll('.source-tabs button')[2].click()`)
-    await cdp.waitFor(`document.querySelector('.pg-tabs') !== null`, "PostgreSQL surface before Activity", 15_000)
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent.includes('Activity'))).click()`)
+    await cdp.waitFor(`[...document.querySelectorAll('.section-bar__tabs button')].some((button) => button.textContent.includes('Activity'))`, "PostgreSQL surface before Activity", 15_000)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent.includes('Activity'))).click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-table"]') !== null`, "remembered Activity surface", 15_000)
     await cdp.evaluate(`document.querySelector('[data-testid="process-tab"]').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="process-tab"]')?.getAttribute('aria-current') === 'page'`, "Processes before scoped search", 15_000)

@@ -112,7 +112,8 @@ test("shared shells join the timeline directly to real content", async () => {
     readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
   ])
-  assert.match(app, /className="lensbar !mt-0 border-t-0"/)
+  assert.match(app, /<div className="ga-sec">\s*<SectionBar/)
+  assert.match(app, /<div className="s-grid s-grid--processes">/)
   assert.match(host, /className="system-main mt-0 min-w-0"/)
-  assert.match(postgres, /className="pg-tabs !mt-0/)
+  assert.match(postgres, /<SectionBar\s+title=\{t\("nav.postgresql"\)\}/)
 })

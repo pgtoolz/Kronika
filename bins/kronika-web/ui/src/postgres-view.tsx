@@ -36,6 +36,7 @@ import type { RelationGroup, RelationLens, RelationNavigation } from "./postgres
 import { SeriesChart, type ChartPoint } from "./series-chart"
 import type { SearchSurface } from "./search"
 import type { SearchRequestState } from "./search-request"
+import { SectionBar } from "./section-bar"
 import { Timeline } from "./timeline"
 import type { TableRequestPhase } from "./table-request"
 import { isKronikaMonitorStatement } from "./statement-scope"
@@ -443,14 +444,15 @@ export function PostgresView({
   }, [data.availableSections, onSection, section])
   return <>
     <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onOpenChart={onOpenChart} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={postgresTimelineLane(section)} selectedLane={selectedLane} t={t} />
-    <nav aria-label={t("pg.sections")} className="pg-tabs !mt-0 flex min-h-[35px] overflow-x-auto bg-s1">
-      {TABS.map((tab) => {
+    <SectionBar
+      title={t("nav.postgresql")}
+      tabs={<>{TABS.map((tab) => {
         const enabled = tab.id === "plans" || tab.id === "vacuum" || tab.id === "tables" || tab.id === "indexes" || tab.sections === undefined || tab.sections.some(available)
         return <button aria-current={section === tab.id ? "page" : undefined} className={tab.divide === true ? "ml-2 border-l border-line4" : undefined} disabled={!enabled} key={tab.id} onClick={() => { if (section !== tab.id) onOrder(null); onSection(tab.id) }} title={enabled ? undefined : t("pg.no_section_data")} type="button">
           <span>{t(`pg.section.${tab.id}`)}</span>
         </button>
-      })}
-    </nav>
+      })}</>}
+    />
     {section === "overview" && <PostgresOverview cursor={cursor} data={data} historyRevision={historyRevision} hour={hour} locale={locale} onCursor={onCursor} t={t} />}
     {section === "activity" && available("pg_stat_activity") && <ActivityView context={context} requestPhase={requestPhase} onContextClear={onContextClear} onCursor={onCursor} onRelated={onRelated} onOrder={onOrder} onPattern={onPattern} onSelectedKey={onSelectedKey} order={order} pattern={pattern} cursor={cursor} data={data} finding={focusFinding?.logicalName === "pg_stat_activity" ? focusFinding : null} focus={focus} historyRevision={historyRevision} locale={locale} selectedKey={selectedKey} t={t} />}
     {section === "vacuum" && <VacuumView cursor={cursor} data={data} historyRevision={historyRevision} hour={hour} locale={locale} onCursor={onCursor} onOrder={onOrder} onPattern={onPattern} onRelated={onRelated} onSelectedKey={onSelectedKey} order={order} pattern={pattern} searchRequest={searchRequest} segments={segments} selectedKey={selectedKey} t={t} />}

@@ -20,7 +20,7 @@ test("narrow controls stay bounded and coarse-pointer table help is immediately 
     readFile(new URL("../src/help.tsx", import.meta.url), "utf8"),
   ])
   assert.match(picker.match(/<div[^>]*data-testid="hour-popover"[^>]*>/s)?.[0] ?? "", /\bfixed\b/)
-  assert.match(styles, /\.lensbar \{ flex-wrap: wrap;/)
+  assert.match(styles, /\.section-bar \{ flex-wrap: wrap;/)
   assert.match(help, /coarse:\[\.entity-header-cell>&\]:opacity-100 coarse:\[\.entity-header-cell>&\]:pointer-events-auto/)
   // 36x36 around a 14px mark: the mark steps in by its own reach so the target
   // fits inside the cell instead of being clipped by the column edge.
@@ -32,7 +32,7 @@ test("narrow controls stay bounded and coarse-pointer table help is immediately 
   assert.match(entityTable, /estimateSize: \(\) => rowHeight/)
   assert.match(entityTable, /useLayoutEffect\(\(\) => virtual\.measure\(\), \[rowHeight, virtual\]\)/)
   assert.match(entityTable, /coarse:h-11/)
-  assert.match(styles, /\.lens-tabs > button, \.pg-tabs > button \{ min-height: 44px; \}/)
+  assert.match(styles, /\.section-bar__tabs > button \{ min-height: 44px; \}/)
   assert.doesNotMatch(help, /w-11/)
 })
 
