@@ -223,7 +223,7 @@ test("the processes table renders record cards and explains groups and overrides
   assert.match(source, /column\.field === "pid" \|\| column\.field === "command"/)
   assert.match(source, /variant === "groups" \? \(/)
   assert.match(source, /threshold=\{String\(geometry\.kGroup\)\}/)
-  assert.match(source, /variant=\{t\("view\.groups"\)\}/)
+  assert.match(source, /variant=\{t\("view\.groups_map"\)\}/)
   assert.match(source, /overrideLabel=\{t\("reason\.override\.table"\)\}/)
   assert.match(source, /onOverride=\{groupsChipOverride\(onViewOverride, false\)\}/)
   assert.match(source, /onOverride=\{groupsChipOverride\(onViewOverride, true\)\}/)
@@ -245,6 +245,7 @@ test("record cards show one article per row with an identity head and lens colum
   assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>cpu 10<\/dd>/)
   assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>—<\/dd>/)
   assert.match(markup, /<dt>col\.state\.label<\/dt><dd>—<\/dd>/)
+  assert.match(markup, /<div class="record-card__pair"><dt>col\.utime\.label<\/dt><dd>cpu 10<\/dd><\/div>/)
 })
 
 test("the groups chip override switches to a flat table and clears back to auto", () => {

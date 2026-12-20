@@ -156,7 +156,7 @@ function ActivityLedger({ columns, cursor, cuts, defaultCut, drill, group, headi
   }
 
   if (!open) {
-    return <section aria-label={t(`${keys.title}.title`)} className="activity-block" data-testid={`activity-${section}`}>
+    return <section aria-label={t(`${keys.title}.title`)} className="activity-block activity-block--collapsed" data-testid={`activity-${section}`}>
       <header className="flex items-center gap-1 px-2 py-[6px]">
         <button aria-expanded={false} className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={() => toggle(true)} type="button">
           <ChevronRight aria-hidden="true" className="flex-none text-fg4" size={13} />

@@ -49,6 +49,17 @@ export type TimelineRequestPhase = "pending" | "ready" | "error"
 export const TimelineRequestContext = createContext<TimelineRequestPhase>("ready")
 export const TimelineActionsContext = createContext<{ readonly disk: (point: LanePoint) => void; readonly locks: (timestamp: number) => void } | null>(null)
 
+// S6d: the state tile lays the lane strip out as a two-column grid (gap 14px),
+// so the old scrollWidth probe on the strip measured half-width cells and hid
+// the readings of every non-primary lane. Density is decided from the slot
+// width instead: two columns once the slot passes 300px, and a cell of at least
+// 120px fits the 11.5px name and the 15px reading side by side; below that the
+// narrow-screen names/picker fallback takes over.
+export function laneGridDensity(slotWidth: number): "full" | "fallback" {
+  const columns = slotWidth > 300 ? 2 : 1
+  return (slotWidth - 14) / columns >= 120 ? "full" : "fallback"
+}
+
 export function Timeline({
   cursor,
   environment,
@@ -219,6 +230,8 @@ export function Timeline({
       return
     }
     if (laneDensity === "picker") return
+    const slotWidth = laneStrip.current?.parentElement?.clientWidth ?? 0
+    if (laneGridDensity(slotWidth) === "full") return
     const labels = laneStrip.current?.querySelectorAll<HTMLElement>(".timeline-lane-name, .timeline-lane-reading") ?? []
     if ([...labels].some((label) => label.scrollWidth > label.clientWidth + 1)) setLaneDensity(laneDensity === "full" ? "names" : "picker")
   }, [cursor, laneDensity, laneKeys, locale, plotWidth, presentation, previewCursor, selected?.key, selectedReading])
@@ -316,7 +329,7 @@ export function Timeline({
   )
   if (presentation === "preview") {
     return (
-      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
+      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
         <Tile headExtra={openChart} kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>

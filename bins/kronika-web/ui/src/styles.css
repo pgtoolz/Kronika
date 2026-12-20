@@ -889,6 +889,7 @@
 }
 .panel-head svg { color: var(--color-fg4); }
 .activity-block > header { background: color-mix(in srgb, var(--color-s2) 55%, transparent); }
+.activity-block.activity-block--collapsed { background: var(--color-panel2); border-left: 2px solid var(--color-acc); border-radius: var(--radius-md); }
 
 .entity-cell,
 .entity-header-cell { border-bottom-color: transparent !important; }
@@ -1245,6 +1246,7 @@ body {
 }
 
 .timeline-shell--tiles { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 8px; height: var(--h-top-row, 196px); min-height: var(--h-top-row, 196px); }
+.timeline-shell.timeline-shell--flat { height: auto; min-height: 0; }
 .timeline-shell--tiles > .tile { min-width: 0; }
 .timeline-shell--tiles .timeline-rail { height: auto; min-height: 0; overflow: visible; border-bottom: 0; }
 .timeline-shell--tiles .timeline-lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 3px 12px; overflow: visible; }
@@ -1332,9 +1334,10 @@ body {
 .record-cards { align-content: start; display: grid; flex: 1; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 0; overflow-y: auto; padding: 8px }
 .record-card { background: var(--color-panel2); border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); padding: 8px 12px 10px; min-width: 0 }
 .record-card__head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; font-weight: 600 }
-.record-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; margin: 0; font-size: 12.5px }
-.record-card dt { color: var(--color-fg3); line-height: 22px; white-space: nowrap }
-.record-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.record-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; margin: 0 }
+.record-card__pair { min-width: 0 }
+.record-card dt { color: var(--color-fg3); font-size: 11px; line-height: 16px; white-space: nowrap }
+.record-card dd { margin: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 @media (max-width: 760px) {
   .record-cards { grid-template-columns: minmax(0, 1fr); }
   .record-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }

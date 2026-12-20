@@ -11,7 +11,7 @@ import { build } from "esbuild"
 import { importModule, registryPlugin } from "./import-module.mjs"
 
 const helpers = await importModule(
-  'export { CursorRow } from "../src/cursor-row.tsx"; export { FindingMarker, LockGraphMarker, MARKER_CLUSTER_PX, exactValue, findingShape, findingTrack, groupFindings, groupTimedMarkers, healthEvaluationAtOrBefore, healthThreshold, healthTimelineSeries, laneReading, sampleWindow, timelineDecorations, timelineNavigationTimes, timelineRecordedTimes, timelineSeriesHelpKey } from "../src/timeline.tsx"',
+  'export { CursorRow } from "../src/cursor-row.tsx"; export { FindingMarker, LockGraphMarker, MARKER_CLUSTER_PX, exactValue, findingShape, findingTrack, groupFindings, groupTimedMarkers, healthEvaluationAtOrBefore, healthThreshold, healthTimelineSeries, laneGridDensity, laneReading, sampleWindow, timelineDecorations, timelineNavigationTimes, timelineRecordedTimes, timelineSeriesHelpKey } from "../src/timeline.tsx"',
   { plugins: [registryPlugin([{ typeId: "1104001", logicalName: "os_meminfo", columns: ["ts", "mem_total", "mem_free", "mem_available"] }])] },
 )
 
@@ -611,4 +611,22 @@ test("the state tile header carries the open-chart action while the tabs fill th
   assert.ok(state >= 0 && button > head && button < headEnd)
   assert.equal((html.match(/timeline-open-chart/g) ?? []).length, 1)
   assert.match(html, /data-testid="timeline-preview-reading"/)
+})
+
+test("lane density is decided per state tile grid cell, not by the strip probe", () => {
+  // 1440 demo: the state tile slot is ~306px, two columns of ~146px cells.
+  assert.equal(helpers.laneGridDensity(306), "full")
+  assert.equal(helpers.laneGridDensity(302), "full")
+  // A single column keeps the readings down to a 134px slot; below that the
+  // narrow-screen names/picker fallback takes over.
+  assert.equal(helpers.laneGridDensity(134), "full")
+  assert.equal(helpers.laneGridDensity(133), "fallback")
+  assert.equal(helpers.laneGridDensity(0), "fallback")
+})
+
+test("the collapsed chart shrinks the tiles row", async () => {
+  const source = await readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8")
+  assert.match(source, /chartMode === "flat" \? " timeline-shell--flat" : ""/)
+  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; min-height: 0; \}/)
 })

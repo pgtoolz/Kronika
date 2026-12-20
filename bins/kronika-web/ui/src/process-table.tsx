@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode } from "react"
 
 import { derive, STANDARD_TEMPLATE, tableVariant, type TableOverride, type ViewOverrides } from "./adaptive"
 import { acceptResponse, loadSeries, type Cell, type DataRow, type Finding, type SnapshotRows } from "./api"
@@ -338,7 +338,7 @@ export function ProcessTable({
           measure={t("reason.rows", { count: eligibleCount })}
           op="gt"
           threshold={String(geometry.kGroup)}
-          variant={t("view.groups")}
+          variant={t("view.groups_map")}
           overrideLabel={t("reason.override.table")}
           onOverride={groupsChipOverride(onViewOverride, false)}
           t={t}
@@ -348,7 +348,7 @@ export function ProcessTable({
           measure={t("reason.rows", { count: eligibleCount })}
           op="gt"
           threshold={String(geometry.kGroup)}
-          variant={t("view.groups")}
+          variant={t("view.groups_map")}
           overrideLabel={t("reason.auto")}
           onOverride={groupsChipOverride(onViewOverride, true)}
           t={t}
@@ -455,10 +455,10 @@ export function RecordCard({ columns, onSelect, row, selected, t }: Readonly<{
       {columns.filter((column) => column.field === "pid" || column.field === "command").map((column) => <span key={column.field}>{cardValue(column, row)}</span>)}
     </div>
     <dl>
-      {columns.filter((column) => column.field !== "pid" && column.field !== "command").map((column) => <Fragment key={column.field}>
+      {columns.filter((column) => column.field !== "pid" && column.field !== "command").map((column) => <div className="record-card__pair" key={column.field}>
         <dt>{t(column.label)}</dt>
         <dd>{cardValue(column, row)}</dd>
-      </Fragment>)}
+      </div>)}
     </dl>
   </article>
 }
