@@ -362,7 +362,7 @@ export function ProcessTable({
         threshold={String(geometry.kCards)}
         variant={t("view.cards")}
         overrideLabel={t("reason.auto")}
-        onOverride={() => onViewOverride(undefined)}
+        onOverride={cardsChipOverride(onViewOverride)}
         t={t}
       />
     ) : null}
@@ -420,6 +420,10 @@ export function ProcessTable({
 
 export function groupsChipOverride(onViewOverride: (value: TableOverride | undefined) => void, manual: boolean): () => void {
   return () => onViewOverride(manual ? undefined : "flat")
+}
+
+export function cardsChipOverride(onViewOverride: (value: TableOverride | undefined) => void): () => void {
+  return () => onViewOverride(undefined)
 }
 
 function cardValue(column: EntityColumn, row: DataRow): ReactNode {

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { importModule, registryPlugin } from "./import-module.mjs"
 
-const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive, RecordCard, RecordCards, groupsChipOverride } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
+const helpers = await importModule('export { LENS_FIELDS, PROCESS_SUMMARY_FIELDS, PROCESS_SUMMARY_METRICS, PROCESS_USER_FIELDS, processRowLabel, processSummaryFormat, processSummaryOutput, processSummaryPoints, processSummaryReducer, processSummaryUnit, processTableDefaultOrder, processUser, processUserSearch, tableAdaptive, RecordCard, RecordCards, groupsChipOverride, cardsChipOverride } from "../src/process-table.tsx"; export { sticky, stickyOffsets } from "../src/entity-table.tsx"', { plugins: [registryPlugin([])] })
 const { LENS_FIELDS } = helpers
 
 test("process lenses keep identity first, lens metrics next, and state last", () => {
@@ -239,7 +239,7 @@ test("record cards show one article per row with an identity head and lens colum
     { field: "state", label: "col.state.label", kind: "state", render: () => null },
   ]
   const row = (pid, utime) => ({ logicalName: "os_process", ordinal: String(pid), segmentId: "a", timestamp: 1, typeId: "1100001", values: { pid, command: `cmd${pid}`, state: "S", utime } })
-  const markup = renderToStaticMarkup(createElement(helpers.RecordCards, { columns, kept: 2, rows: [row(1, 10), row(2, null)], t: (key) => key }))
+  const markup = renderToStaticMarkup(createElement(helpers.RecordCards, { columns, onSelect() {}, pattern: "", selectedKey: null, rows: [row(1, 10), row(2, null)], t: (key) => key }))
   assert.equal(markup.match(/data-testid="record-card"/g)?.length, 2)
   assert.match(markup, /<div class="record-card__head"><span>pid 1<\/span><span>cmd1<\/span><\/div>/)
   assert.match(markup, /<dt>col\.utime\.label<\/dt><dd>cpu 10<\/dd>/)
@@ -253,6 +253,13 @@ test("the groups chip override switches to a flat table and clears back to auto"
   helpers.groupsChipOverride(spy, false)()
   helpers.groupsChipOverride(spy, true)()
   assert.deepEqual(calls, ["flat", undefined])
+})
+
+test("the cards chip return-to-auto clears the table override", () => {
+  const calls = []
+  const spy = (value) => calls.push(value)
+  helpers.cardsChipOverride(spy)()
+  assert.deepEqual(calls, [undefined])
 })
 
 test("record cards select a row by click and by Enter or Space", () => {
