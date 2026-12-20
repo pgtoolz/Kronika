@@ -305,6 +305,7 @@ use.saturation.help: "Работа, которой пришлось ждать �
 use.errors: "Ошибки"
 use.errors.help: "Что ресурс потерял или отверг: отброшенные пакеты, ошибки интерфейса, процессы, убитые из-за памяти."
 use.not_measured: "Kronika этого не собирает"
+use.not_recorded: "Не записаны за этот час: {names}"
 use.resource.cpu: "CPU"
 use.resource.memory: "Память"
 use.resource.disk: "Хранилище"

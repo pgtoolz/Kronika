@@ -343,6 +343,17 @@ test("System never depends on process rows loaded by another view", async () => 
   assert.match(source, /rows\.length === 0 && activeContext === null/)
 })
 
+test("the Host ledger is a data tile and its group chips are the segmented lens control", async () => {
+  const source = await readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8")
+  // The USE table is a data tile; the request placeholder frame stays inside it.
+  assert.match(source, /<Tile className="system-main mt-0 min-w-0" kind="data" t=\{t\} title=\{t\("use\.title"\)\}>/)
+  assert.match(source, /testId="system-request-state"/)
+  // The expanded group's metric chips are the lens segmented control.
+  assert.match(source, /className="grid min-w-0 gap-\[7px\] use-expansion__chart"/)
+  assert.match(source, /className="lens-tabs max-w-full flex-wrap" role="group"/)
+  assert.match(source, /data-testid=\{`system-metric-\$\{spec\.id\}`\}/)
+})
+
 test("System entity tables keep exact meaning-first orders and rate presentation", () => {
   const fields = Object.fromEntries(helpers.SYSTEM_ENTITIES.map(({ section, columns }) => [section, columns.map(({ field }) => field)]))
   assert.deepEqual(fields.os_diskstats, ["device", "device_id", "reads", "writes", "read_bytes", "write_bytes", "read_latency_ms", "write_latency_ms", "device_busy", "average_queue", "io_in_progress", "disk_mounts", "disk_links"])

@@ -192,6 +192,15 @@
   &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
   &[aria-pressed="true"] { background: var(--color-accent-soft); box-shadow: inset 2px 0 var(--color-accent); }
 }
+@utility use-cell-readings {
+  align-items: baseline; display: flex; gap: 0 7px; min-width: 0;
+}
+@utility use-cell-value {
+  color: var(--color-fg2); font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 0;
+}
+@utility use-cell-qualifier {
+  color: var(--color-fg3); font-family: var(--font-sans); font-size: var(--text-sm); min-width: 0;
+}
 @utility activity-block {
   background: var(--color-s1);
   border: 1px solid var(--color-line2);
@@ -258,9 +267,8 @@
 .heat-6 { fill: var(--color-heat-6); }
 
 @utility use-row {
-  border-bottom: 1px solid var(--color-line); display: grid; grid-template-columns: minmax(96px, 130px) repeat(3, minmax(0, 1fr)); transition: background-color 80ms var(--ease-out);
+  border-bottom: 1px solid var(--color-line); display: grid; grid-template-columns: minmax(96px, 130px) repeat(3, minmax(0, 1fr)); min-height: var(--spacing-row); transition: background-color 80ms var(--ease-out);
   @media (max-width: 760px) { grid-template-columns: 80px repeat(3, minmax(0, 1fr)); }
-  &:last-child { border-bottom: 0; }
   &[data-expanded="true"] { background: var(--color-s4); box-shadow: inset 2px 0 var(--color-accent); }
 }
 @utility dock-tabs {
@@ -1096,11 +1104,10 @@ body {
   .use-row > .use-resource { grid-column: 1 / -1; padding-block: 5px; }
   .use-table > header > span:first-child { display: none; }
   .use-table > header { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  /* Names on one line, values on the next: a cell here is about 110px, and a
+  /* Values on one line, names on the next: a cell here is about 110px, and a
      two-series name plus its readings does not fit across. */
-  .use-cell > .use-lane { align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
-  .use-cell > .use-lane > strong { flex-basis: 100%; margin-left: 0; }
-  .use-cell strong { white-space: normal; }
+  .use-cell > .use-cell-readings { align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
+  .use-cell > .use-cell-readings > .use-cell-qualifier { flex-basis: 100%; }
   /* Wrapped, these four facts cost four lines of the table. One scrolling row
      keeps every one of them and returns the height to rows. */
   .process-workspace > .lensbar > .process-summary-inline { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; }
@@ -1288,6 +1295,13 @@ body {
 .tile--activity:not(.activity-max) .activity-row { min-height: 19px; }
 .tile--activity:not(.activity-max) .activity-strip { height: 15px; }
 .tile--activity [data-testid="activity-column-headings"] { font-size: 12px; color: var(--color-fg3); }
+
+/* S7: the Host USE ledger is a data tile; the expanded group is an inner panel
+   whose metric chips are the segmented lens control of the Processes header. */
+.use-expansion { background: var(--color-panel2); border-top: 1px solid var(--color-line-strong); border-radius: var(--radius-md); }
+.use-expansion__chart > .lens-tabs { background: var(--color-s1); border: 1px solid var(--color-line2); border-radius: var(--radius-sm); padding: 1px; }
+.use-expansion__chart > .lens-tabs > button { min-height: 26px; }
+.use-not-recorded { color: var(--color-fg3); font-size: var(--text-xs); margin: 0; padding: 5px 8px 7px 25px; }
 
 /* S5 table tile: grouped two-line headers and a header search row. */
 .entity-col-group {

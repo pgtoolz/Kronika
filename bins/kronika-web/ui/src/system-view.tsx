@@ -18,6 +18,7 @@ import { Timeline } from "./timeline"
 import type { SearchRequestState } from "./search-request"
 import type { SearchSurface } from "./search"
 import { TableRequestPlaceholder, type TableRequestPhase } from "./table-request"
+import { Tile } from "./tile"
 import { UPlotChart, type RecordedSeries } from "./uplot-chart"
 import { UseTable, isContainerResource, type LedgerKey, type UseResourceKey } from "./use-table"
 
@@ -645,7 +646,7 @@ export function SystemView({
   const primaryTimelineLane = hostTimelineLane(metric, environment)
   return <>
     <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onOpenChart={onOpenChart} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={primaryTimelineLane} selectedLane={selectedLane} t={t} />
-    <div className="system-main mt-0 min-w-0">
+    <Tile className="system-main mt-0 min-w-0" kind="data" t={t} title={t("use.title")}>
       <UseTable
         cgroupPaths={uniqueStrings(snapshot(sectionRows(data, "os_cgroup_context"), cursor).flatMap((row) => ["cpu_path", "memory_path", "io_path", "pids_path"].flatMap((field) => { const path = rawText(value(row, field)); return path === null ? [] : [path] }))).join(" · ")}
         containerScopes={environment === "container"}
@@ -663,7 +664,7 @@ export function SystemView({
         withContent={withContent}
       />
       {available.length === 0 && (requestPhase !== "ready" || withContent.size === 0) && <TableRequestPlaceholder empty={t("system.no_metrics")} phase={requestPhase} t={t} testId="system-request-state" />}
-    </div>
+    </Tile>
   </>
 }
 
@@ -756,8 +757,8 @@ function SystemGroupChart({
     return laneChartPoints(data, secondLane)
   }, [data, loadedHistory.value, secondLane])
   if (SYSTEM_METRICS.every((spec) => spec.id !== metricId)) return null
-  return <div className="grid min-w-0 gap-[7px]" data-testid={`system-group-chart-${groupKey}`}>
-    <div aria-label={t(`section.${selectedMetric.spec.group}`)} className="dock-tabs history-selector flex max-w-full flex-wrap gap-[5px] p-px" role="group">
+  return <div className="grid min-w-0 gap-[7px] use-expansion__chart" data-testid={`system-group-chart-${groupKey}`}>
+    <div aria-label={t(`section.${selectedMetric.spec.group}`)} className="lens-tabs max-w-full flex-wrap" role="group">
       {meta.chips.map((spec) => <button aria-pressed={spec.id === meta.chartChip(metricId)} data-testid={`system-metric-${spec.id}`} key={spec.id} onClick={() => onSelect(spec.id)} type="button">{t(metricTabLabel(spec))}</button>)}
     </div>
     {breakdown.length === 0

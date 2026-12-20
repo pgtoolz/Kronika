@@ -305,6 +305,7 @@ use.saturation.help: "Work that had to wait for the resource: a queue, a stall, 
 use.errors: "Errors"
 use.errors.help: "What the resource lost or refused: dropped packets, interface errors, processes killed for memory."
 use.not_measured: "Kronika does not collect this one"
+use.not_recorded: "Not recorded this hour: {names}"
 use.resource.cpu: "CPU"
 use.resource.memory: "Memory"
 use.resource.disk: "Storage"
