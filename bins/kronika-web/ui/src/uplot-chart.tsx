@@ -556,6 +556,22 @@ export function chartTimeRange(hour: number, end: number, width: number, gutter 
   return [hour, end + (end - hour) * gutter / drawable]
 }
 
+// S6d: uPlot's default splits round the first tick up to a multiple of the
+// increment from epoch zero, which never lands on a wall-clock quarter hour.
+// The hour axis splits on the 15-minute grid instead, thinned when narrow.
+export function hourAxisSplits(hour: number, rangeMin: number, rangeMax: number, minSpace: number, pixelsPerHour: number): number[] {
+  const hourUs = 3_600_000_000
+  let step = hourUs
+  for (const candidate of [900_000_000, 1_800_000_000, hourUs]) {
+    step = candidate
+    if (pixelsPerHour * (candidate / hourUs) >= minSpace) break
+  }
+  const splits: number[] = []
+  for (let tick = hour + Math.max(0, Math.ceil((rangeMin - hour) / step)) * step; tick <= rangeMax; tick += step) splits.push(tick)
+  if (splits.at(-1) !== rangeMax) splits.push(rangeMax)
+  return splits
+}
+
 export function nearestRecordedTimestamp(timestamps: readonly number[], target: number): number | null {
   const first = timestamps[0]
   if (first === undefined) return null
@@ -660,6 +676,8 @@ function chartOptions(
   onGeometry: (chart: uPlot) => void,
 ): uPlot.Options {
   const { frame, series } = runtime.current
+  // The x-axis space callback captures the live plot width before uPlot asks for splits.
+  let plotDim = width
   const styles = getComputedStyle(document.documentElement)
   const color = (name: string) => styles.getPropertyValue(name).trim()
   const mono = styles.getPropertyValue("--font-mono").trim() || "ui-monospace, monospace"
@@ -770,7 +788,7 @@ function chartOptions(
     // at 1px and would otherwise keep that hour-squeezing range after resizes.
     scales: { x: { auto: false, range: (plot) => chartTimeRange(hour, end, plot.width, compact ? 38 : 52, topology.partitions.length * (compact ? 46 : 70)), time: false }, ...scales },
     axes: [
-      { scale: "x", side: 2, size: compact ? 18 : 30, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, font: axisFont, space: (_chart, _axis, _scale, _increment, space) => Math.max(compact ? 62 : 84, space), stroke: color("--color-fg3"), grid: { show: false }, values: (_chart, splits) => splits.map((timestamp) => timestamp > end ? "" : axisTimeLabel(timestamp, runtime.current.time)) },
+      { scale: "x", side: 2, size: compact ? 18 : 30, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, font: axisFont, space: (_chart, _axis, _scale, _increment, fullDim) => { plotDim = fullDim; return compact ? 62 : 84 }, splits: (_chart, _axis, min, max, _incr, space) => hourAxisSplits(hour, min, Math.min(max, end), space, plotDim * 3_600_000_000 / Math.max(1, max - min)), stroke: color("--color-fg3"), grid: { show: false }, values: (_chart, splits) => splits.map((timestamp) => timestamp > end ? "" : axisTimeLabel(timestamp, runtime.current.time)) },
       ...topology.partitions.map(({ key, seriesIndices }, axisIndex) => {
         const initialLine = series[seriesIndices[0]!]!
         return { ...(!compact && initialLine.unit !== "" && initialLine.tickAxis !== "duration" ? { label: () => runtime.current.series[seriesIndices[0]!]?.unit ?? "" } : {}), font: axisFont, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, scale: key, side: axisIndex % 2 === 0 ? 3 : 1, size: (chart: uPlot, values: uPlot.Axis.StaticValues | null) => Math.max(compact ? 46 : 70, axisLabelWidth(chart.ctx, axisFont, values) + (compact ? 4 : 6) + 2 * (compact ? 2 : 4)), stroke: color("--color-fg3"), grid: grid ? { show: true, stroke: color("--color-line-strong"), width: 1, dash: [3, 3] } : { stroke: axisIndex === 0 ? color("--color-line") : "transparent" }, values: (_chart: uPlot, splits: number[]) => {

@@ -322,7 +322,7 @@ export function EntityTable({
           const group = columnGroup(header.column.columnDef.meta)
           const firstInGroup = group && group !== columnGroup(headers[index - 1]?.column.columnDef.meta)
           return <div aria-sort={sorted === false ? undefined : sorted === "asc" ? "ascending" : "descending"} className={sticky(header.column.columnDef.meta, true) + (firstInGroup ? GROUP_CLASS : "")} key={header.id} role="columnheader" style={{ left: pinnedLeft.get(header.column.id), width: header.getSize() }}>
-            {group && <span className="entity-col-group" aria-hidden="true">{t(group)}</span>}
+            {group && firstInGroup && <span className="entity-col-group" aria-hidden="true">{t(group)}</span>}
             <button className="entity-sort flex h-full min-w-0 flex-auto cursor-pointer items-center justify-between border-0 bg-transparent p-0 text-left text-[inherit] disabled:cursor-default [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap" disabled={!header.column.getCanSort()} onClick={serverSorted === true
               ? () => onOrder?.(nextServerOrder(order, header.column.id))
               : header.column.getToggleSortingHandler()} type="button">

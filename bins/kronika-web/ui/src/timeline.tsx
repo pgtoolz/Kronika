@@ -261,6 +261,11 @@ export function Timeline({
       {navigation !== null && <CursorRow cursor={cursor} cursorTimes={[]} onCursor={onCursor} navigation={navigation} reading="" t={t} />}
     </section>
   }
+  // S6d: the open-chart action lives in the state tile header, the rail keeps only the tabs.
+  const openChart = presentation === "preview" && onOpenChart !== undefined
+    ? <button aria-label={t("inspector.open_chart")} className="timeline-open-chart" onClick={onOpenChart} title={t("inspector.open_chart")} type="button"><span aria-hidden="true">↗</span><span>{t("inspector.chart")}</span></button>
+    : undefined
+
   const rail = (
     <div className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2">
       {presentation === "inspector"
@@ -282,10 +287,9 @@ export function Timeline({
           <span className="timeline-preview-reading min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-right text-sm tabular-nums text-fg" data-testid="timeline-preview-reading" title={selectedReading}>{selectedReading}</span>
         </div></div>}
       {diskAction?.device !== undefined && actions !== null && <button className="max-w-[120px] flex-none cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap border-0 border-l border-line2 bg-s2 px-2 font-mono text-sm text-accent3" data-testid="timeline-disk-detail" onClick={() => actions.disk(diskAction)} title={diskTitle} type="button">{diskAction.device.name ?? `${diskAction.device.major}:${diskAction.device.minor}`} ↗</button>}
-      {presentation === "preview" && onOpenChart !== undefined && <button aria-label={t("inspector.open_chart")} className="timeline-open-chart" onClick={onOpenChart} title={t("inspector.open_chart")} type="button"><span aria-hidden="true">↗</span><span>{t("inspector.chart")}</span></button>}
     </div>
   )
-  const chartProps = presentation === "preview" ? { seriesWidth: 2, axisFontSize: 12, grid: true } : {}
+  const chartProps = presentation === "preview" ? { seriesWidth: 2, axisFontSize: 11, grid: true } : {}
   const chart = (
     <UPlotChart
       {...chartProps}
@@ -313,7 +317,7 @@ export function Timeline({
   if (presentation === "preview") {
     return (
       <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
-        <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
+        <Tile headExtra={openChart} kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>
         {chartMode === "flat" ? (

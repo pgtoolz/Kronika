@@ -4,7 +4,7 @@ import test from "node:test"
 
 import { importModule } from "./import-module.mjs"
 
-const chart = await importModule('export { alignRecordedSeries, axisLabelWidth, axisTimeLabel, chartNavigationTimestamps, chartSecondsUseful, chartStatsRows, chartSummary, chartTimeRange, compactChartTime, effectiveIsolation, exactReadings, isolatedSampleIndices, navigationSampleText, nearestRecordedTimestamp, sampleText, scalePartitions, scaleRange, seriesStats, thresholdLabelBaseline } from "../src/uplot-chart.tsx"; export { createDisplayTimeFormatter } from "../src/display-time.ts"; export { compact, humanPercent } from "../src/model.ts"')
+const chart = await importModule('export { alignRecordedSeries, axisLabelWidth, axisTimeLabel, chartNavigationTimestamps, chartSecondsUseful, chartStatsRows, chartSummary, chartTimeRange, compactChartTime, effectiveIsolation, exactReadings, hourAxisSplits, isolatedSampleIndices, navigationSampleText, nearestRecordedTimestamp, sampleText, scalePartitions, scaleRange, seriesStats, thresholdLabelBaseline } from "../src/uplot-chart.tsx"; export { createDisplayTimeFormatter } from "../src/display-time.ts"; export { compact, humanPercent } from "../src/model.ts"')
 
 const format = (value) => String(value)
 const line = (id, unit, scale, points) => ({ color: "cyan", helpKey: `${id}.help`, id, label: id, labelKey: `${id}.label`, points, scale, unit, value: format })
@@ -248,6 +248,22 @@ test("the shared time scale reserves a stable right-end label gutter", () => {
   assert.ok(wideEnd > end)
   assert.ok(narrowEnd > wideEnd)
   assert.deepEqual(chart.chartTimeRange(hour, end, 1_200, 0), [hour, end])
+})
+
+test("the hour axis splits on the 15-minute grid including hour start and end", () => {
+  const hour = Date.parse("2026-08-10T15:00:00Z") * 1000
+  const end = hour + 3_600_000_000
+  // Drawable width of a 900 px chart: 900 - 70 side axes - 52 gutter.
+  const splits = chart.hourAxisSplits(hour, hour, end, 84, 900 - 70 - 52)
+  assert.deepEqual(splits, [hour, hour + 900_000_000, hour + 1_800_000_000, hour + 2_700_000_000, end])
+  for (const tick of splits) assert.equal((tick - hour) % 900_000_000, 0)
+})
+
+test("narrow hour axes thin the 15-minute grid to 30-minute steps", () => {
+  const hour = Date.parse("2026-08-10T15:00:00Z") * 1000
+  const end = hour + 3_600_000_000
+  const splits = chart.hourAxisSplits(hour, hour, end, 84, 200)
+  assert.deepEqual(splits, [hour, hour + 1_800_000_000, end])
 })
 
 test("the built-in legend stays hidden and chart titles use portal help metadata", async () => {

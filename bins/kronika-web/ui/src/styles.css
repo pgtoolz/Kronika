@@ -1260,10 +1260,18 @@ body {
 .timeline-shell--tiles .timeline-lanes .label-help { opacity: 1; }
 .timeline-shell--tiles .timeline-rail { display: flex; flex-direction: column; }
 .timeline-shell--tiles .timeline-lane-slot { flex: 1 1 auto; min-height: 0; }
-.timeline-shell--tiles .timeline-open-chart, .timeline-shell--tiles .timeline-rail > button { align-self: flex-end; margin: 4px 10px 6px auto; }
+.timeline-shell--tiles .timeline-rail > button { align-self: flex-end; margin: 4px 10px 6px auto; }
 @media (max-width: 760px) {
   .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
 }
+
+/* S6d: the state tile spreads its metric tabs over the whole tile height. */
+.tile--state .tile__body { display: flex; flex-direction: column; }
+.tile--state .timeline-rail { flex: 1; }
+.tile--state .timeline-lane-slot { display: flex; flex-direction: column; }
+.tile--state .timeline-lanes { align-content: space-evenly; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tile--state .timeline-lane-name { font-size: 11.5px; }
+.tile--state .timeline-lane-reading { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .tile--activity .lens-tabs { border: 1px solid var(--color-ctrl); border-radius: var(--radius-sm); display: inline-flex; overflow: hidden; }
 .tile--activity .lens-tabs > button { background: transparent; border: 0; border-radius: 0; color: var(--color-fg3); font-size: 12px; font-weight: 600; line-height: 24px; padding: 0 9px; }
@@ -1301,6 +1309,20 @@ body {
   right: 10px;
 }
 .entity-col-first-in-group { border-left: 1px solid var(--color-line-strong); }
+
+/* The group label is drawn once, over the group's first column, and may span
+   the following columns of the group. A pinned cell keeps the label clipped
+   inside the cell so it cannot cover the help icon of a sticky neighbour. */
+.entity-col-first-in-group > .entity-col-group {
+  left: 8px;
+  pointer-events: none;
+  position: absolute;
+  top: 2px;
+  white-space: nowrap;
+  z-index: 1;
+}
+.entity-head .entity-col-first-in-group:not(.entity-sticky) { overflow: visible; }
+.entity-head .entity-col-first-in-group.entity-sticky > .entity-col-group { position: static; }
 
 
 .reason-chip { align-items: center; background: var(--color-panel2); border: 1px solid var(--color-line-strong); border-radius: var(--radius-sm); color: var(--color-fg2); display: inline-flex; font-size: 12px; gap: 6px; height: 24px; padding: 0 8px; white-space: nowrap }
