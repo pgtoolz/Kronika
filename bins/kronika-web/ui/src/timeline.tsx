@@ -254,7 +254,7 @@ export function Timeline({
             primary={lane.key === selected.key}
             reading={lane.key === selected.key ? laneReading(lane, displayCursor, locale, t) : compactLaneReading(lane, displayCursor, locale, t)}
             fullReading={laneReading(lane, displayCursor, locale, t)}
-            sizer={widestReadings.get(lane.key)?.[lane.key === selected.key ? "full" : "compact"] ?? ""}
+            sizer={presentation === "preview" ? "" : widestReadings.get(lane.key)?.[lane.key === selected.key ? "full" : "compact"] ?? ""}
             t={t}
           />)}
         </div><div className="timeline-preview-picker min-w-0 flex-1 items-center gap-1 px-1">

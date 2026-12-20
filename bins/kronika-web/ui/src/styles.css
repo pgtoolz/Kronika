@@ -1250,6 +1250,13 @@ body {
 .timeline-shell--tiles .tile--chart .tile__body { display: flex; flex-direction: column; min-height: 0; }
 .timeline-shell--tiles .tile--chart .uplot-figure { flex: 1 1 auto; height: auto; min-height: 94px; basis: auto; }
 .timeline-shell--tiles .tile--chart .timeline-chart { flex: 1 1 auto; min-height: 0; }
+.timeline-shell--tiles .timeline-lane-label { height: auto; min-height: 23px; padding: 0 6px; gap: 6px; }
+.timeline-shell--tiles .lane-select { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
+.timeline-shell--tiles .timeline-lane-reading { margin-left: 0; }
+.timeline-shell--tiles .timeline-lanes .label-help { opacity: 1; }
+.timeline-shell--tiles .timeline-rail { display: flex; flex-direction: column; }
+.timeline-shell--tiles .timeline-lane-slot { flex: 1 1 auto; min-height: 0; }
+.timeline-shell--tiles .timeline-open-chart, .timeline-shell--tiles .timeline-rail > button { align-self: flex-end; margin: 4px 10px 6px auto; }
 @media (max-width: 760px) {
   .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
 }

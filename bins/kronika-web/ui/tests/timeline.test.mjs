@@ -427,6 +427,7 @@ test("timeline controls stay above a full-width plot without a redundant time ti
   assert.match(styles, /\.timeline-lane-slot\[data-density="names"\] \.timeline-lane-label:not\(\[data-primary="true"\]\) \.timeline-lane-reading \{ display: none; \}/)
   assert.match(source, /setLaneDensity\(laneDensity === "full" \? "names" : "picker"\)/)
   assert.match(source, /data-compact=\{compactPicker \|\| undefined\} data-density=\{laneDensity\}/)
+  assert.match(source, /sizer=\{presentation === "preview" \? "" :/)
   assert.match(styles, /\.timeline-open-chart \{[^}]*flex: 0 0 64px;[^}]*width: 64px;/s)
   assert.match(styles, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
@@ -468,13 +469,13 @@ test("automatic lanes remain automatic while explicit unavailable lanes keep the
   }
 })
 
-test("each lane reserves its widest reading of the hour so pointer travel never reflows the strip", () => {
+test("preview lane readings do not reserve a widest-reading sizer", () => {
   const lanePoints = [
     { segmentId: "s", lane: "pg_waiting", timestamp: 100, value: 3 },
     { segmentId: "s", lane: "pg_waiting", timestamp: 300, value: 1234 },
   ]
   const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints })
-  assert.match(html, /<span data-testid="lane-reading" title="3">3<\/span><span aria-hidden="true">1\.23K<\/span>/)
+  assert.match(html, /<span data-testid="lane-reading" title="3">3<\/span><span aria-hidden="true"><\/span>/)
 })
 
 test("a lane whose every value is null is not offered", () => {
