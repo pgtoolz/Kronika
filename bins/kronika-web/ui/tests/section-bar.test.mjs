@@ -52,3 +52,21 @@ test("SectionBar preserves the active tab aria attributes supplied by callers", 
   assert.match(markup, /aria-pressed="true"/)
   assert.match(markup, /aria-current="page"/)
 })
+
+test("SectionBar renders the reason node between the tabs and the counters", () => {
+  const markup = renderToStaticMarkup(createElement(SectionBar, {
+    title: "Processes",
+    tabs: createElement("button", { type: "button" }, "Tree"),
+    counters: createElement("span", null, "12 processes"),
+    reason: createElement("span", { className: "reason-chip" }, "5 rows"),
+    testid: "processes-section",
+  }, "extra child"))
+
+  const tabs = markup.indexOf("section-bar__tabs")
+  const reason = markup.indexOf("reason-chip")
+  const child = markup.indexOf("extra child")
+  const counters = markup.indexOf("section-bar__counters")
+  assert.ok(tabs >= 0 && tabs < reason)
+  assert.ok(reason < child)
+  assert.ok(child < counters)
+})

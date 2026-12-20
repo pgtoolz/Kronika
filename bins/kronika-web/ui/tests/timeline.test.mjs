@@ -454,6 +454,23 @@ test("the main timeline uses state and chart tiles while inspector keeps its lay
   assert.doesNotMatch(inspector, /timeline-shell--tiles/)
 })
 
+test("a flat selected series collapses the chart tile and keeps cursor navigation", () => {
+  const lanePoints = Array.from({ length: 10 }, (_, index) => ({ segmentId: "s", lane: "pg_waiting", timestamp: 100 + index * 100, value: 5 }))
+  const options = { selectedLane: null, primaryLane: "pg_waiting", lanePoints }
+  const flat = requestTimeline.render("ready", [], "preview", options)
+  assert.match(flat, /tile tile--chart tile--collapsed/)
+  assert.doesNotMatch(flat, /uplot-figure/)
+  assert.match(flat, /view\.flat · min = max/)
+  assert.match(flat, /data-testid="cursor-row"/)
+  const moving = requestTimeline.render("ready", [], "preview", { ...options, lanePoints: lanePoints.map((point, index) => index === 0 ? { ...point, value: 7 } : point) })
+  assert.match(moving, /tile tile--chart/)
+  assert.doesNotMatch(moving, /tile--collapsed/)
+  assert.match(moving, /uplot-figure/)
+  const forced = requestTimeline.render("ready", [], "preview", { ...options, viewOverrides: { chart: "line" } })
+  assert.match(forced, /uplot-figure/)
+  assert.doesNotMatch(forced, /tile--collapsed/)
+})
+
 
 test("automatic lanes remain automatic while explicit unavailable lanes keep their picker", () => {
   const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]

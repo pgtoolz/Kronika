@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from "react"
 
+import { derive, STANDARD_TEMPLATE, tableVariant } from "./adaptive"
 import { acceptResponse, loadSeries, type Cell, type DataRow, type Finding, type SnapshotRows } from "./api"
 import { buildMetricSamples } from "./chart"
 import { useDisplayTime } from "./display-time-context"
@@ -24,10 +25,12 @@ import {
   type Lens,
   type Locale,
 } from "./model"
+import { ReasonChip } from "./reason-chip"
 import { canonicalSearch } from "./search"
 import type { SearchRequestState } from "./search-request"
 import { readingAt, SeriesChart, type ChartPoint } from "./series-chart"
 import type { TableRequestPhase } from "./table-request"
+import { useLayoutViewport } from "./viewport"
 import { filterProcessForest } from "./process-tree"
 
 export interface Field {
@@ -297,10 +300,26 @@ export function ProcessTable({
       {densePageState === "loading" ? "…" : densePageState === "error" ? "↻" : "+"}
     </button>
     : undefined
-  const status = <strong>{t("pg.table.shown", {
-    returned: new Intl.NumberFormat(locale).format(rows.length),
-    eligible: new Intl.NumberFormat(locale).format(metadata?.eligible ?? rows.length),
-  })}</strong>
+  const viewport = useLayoutViewport()
+  const geometry = derive(viewport, STANDARD_TEMPLATE)
+  // S6b acts on fit and overflow only; cards, groups and empty arrive with S6c.
+  const eligibleCount = metadata?.eligible ?? rows.length
+  const variant = tableVariant(eligibleCount, geometry)
+  const status = <>
+    <strong>{t("pg.table.shown", {
+      returned: new Intl.NumberFormat(locale).format(rows.length),
+      eligible: new Intl.NumberFormat(locale).format(eligibleCount),
+    })}</strong>
+    {variant === "fit" || variant === "overflow" ? (
+      <ReasonChip
+        measure={t("reason.rows", { count: eligibleCount })}
+        op={variant === "fit" ? "le" : "gt"}
+        threshold={String(geometry.cRoomy)}
+        variant={t(variant === "fit" ? "view.fit" : "view.overflow")}
+        t={t}
+      />
+    ) : null}
+  </>
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <EntityTable
     className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
@@ -322,6 +341,7 @@ export function ProcessTable({
     pattern={pattern}
     rowKey={processKey}
     rowLabel={(row) => processRowLabel(row, lens, t)}
+    rowPx={variant === "fit" ? 30 : undefined}
     rows={rows}
     searchRequest={searchRequest}
     searchSurface="os_process"

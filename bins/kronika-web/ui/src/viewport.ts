@@ -22,6 +22,8 @@
  * app shell it would reflow the dashboard on every scroll/zoom frame.
  */
 
+import { useEffect, useState } from "react"
+
 export interface VisibleArea {
   readonly height: number
   readonly left: number
@@ -212,4 +214,19 @@ export function installViewportCss(): () => void {
   }
   update()
   return observeViewport(update)
+}
+
+/** The layout viewport size as React state, refreshed on viewport changes. */
+export function useLayoutViewport(): LayoutViewport {
+  const [size, setSize] = useState<LayoutViewport>(readViewportSize)
+  useEffect(() => observeViewport(() => {
+    const next = readViewportSize()
+    setSize((current) => current.height === next.height && current.width === next.width ? current : next)
+  }), [])
+  return size
+}
+
+function readViewportSize(): LayoutViewport {
+  const layout = layoutViewport() ?? visualViewportMetrics()
+  return { height: layout?.height ?? 0, width: layout?.width ?? 0 }
 }

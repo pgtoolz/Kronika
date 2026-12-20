@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { chartVariant, type ViewOverrides } from "./adaptive"
 import { fieldNameForLocator, type DataRow, type Finding, type LanePoint } from "./api"
 import { buildMetricSamples } from "./chart"
 import { CursorRow } from "./cursor-row"
@@ -66,6 +67,7 @@ export function Timeline({
   presentation = "preview",
   selectedLane: controlledLane,
   t,
+  viewOverrides,
 }: {
   readonly cursor: number
   readonly environment: "machine" | "container" | null
@@ -84,6 +86,7 @@ export function Timeline({
   readonly presentation?: TimelinePresentation | undefined
   readonly selectedLane?: string | null | undefined
   readonly t: Translate
+  readonly viewOverrides?: ViewOverrides | undefined
 }) {
   const time = useDisplayTime()
   const requestPhase = useContext(TimelineRequestContext)
@@ -265,6 +268,23 @@ export function Timeline({
       {presentation === "preview" && onOpenChart !== undefined && <button aria-label={t("inspector.open_chart")} className="timeline-open-chart" onClick={onOpenChart} title={t("inspector.open_chart")} type="button"><span aria-hidden="true">↗</span><span>{t("inspector.chart")}</span></button>}
     </div>
   )
+  // The selected lane's recorded series decide the chart tile shape: a flat
+  // series (min = max) collapses to one line instead of drawing an empty plot.
+  const chartStats = useMemo(() => {
+    let points = 0
+    let max: number | null = null
+    let min: number | null = null
+    for (const line of recorded) {
+      for (const point of line.points) {
+        points += 1
+        if (point.value === null) continue
+        if (min === null || point.value < min) min = point.value
+        if (max === null || point.value > max) max = point.value
+      }
+    }
+    return { max, min, points }
+  }, [recorded])
+  const chartMode = chartVariant(chartStats, viewOverrides?.chart)
   const chartProps = presentation === "preview" ? { seriesWidth: 2, axisFontSize: 12, grid: true } : {}
   const chart = (
     <UPlotChart
@@ -296,10 +316,17 @@ export function Timeline({
         <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>
-        <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t} actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
-          {chart}
-          {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
-        </Tile>
+        {chartMode === "flat" ? (
+          <>
+            <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} sub={`${t("view.flat")} · min = max`} collapsed testid="tile-chart" t={t} />
+            <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />
+          </>
+        ) : (
+          <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t} actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
+            {chart}
+            {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
+          </Tile>
+        )}
       </section>
     )
   }
