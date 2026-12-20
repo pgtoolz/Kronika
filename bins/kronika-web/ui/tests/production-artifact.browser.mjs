@@ -2516,10 +2516,10 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     await cdp.evaluate(`document.querySelector('[data-testid="statement-lens-per_call"]').click()`)
     await cdp.waitFor(`document.querySelector('[data-summary-fact="execution_per_call"]') !== null`, "the local statement lens context")
     assert.equal(postgresSummaryRequests().length, 2)
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent === "Tables")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent === "Tables")).click()`)
     await cdp.waitFor(`document.querySelector('[data-summary-fact="scan_methods"]') !== null`, "the table context")
     assert.equal(postgresSummaryRequests().length, 2)
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent === "Databases")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent === "Databases")).click()`)
     await cdp.waitFor(`document.querySelector('[data-summary-fact="rollbacks"] strong')?.textContent === "20%"`, "the database context")
     assert.equal(postgresSummaryRequests().length, 2)
     await cdp.evaluate(`document.querySelector('[data-testid="hour-timeline"] input.chart-navigator').focus()`)
@@ -2533,7 +2533,7 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     await cdp.evaluate(`document.querySelector('button[title="Refresh"]').click()`)
     await waitForRequests(() => postgresSummaryRequests().length === 3)
     assert.equal(postgresSummaryRequests().length, 3)
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent === "Statements")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent === "Statements")).click()`)
     await cdp.waitFor(`document.querySelectorAll('[data-testid="pg-statements-table"] .entity-row').length >= 1`, "the restored Statements path")
 
     await cdp.waitFor(`document.querySelector('[data-testid="activity-toggle"]')?.getAttribute("aria-expanded") === "false"`, "the collapsed activity ledger")
@@ -2591,7 +2591,7 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     assert.equal(requests.filter(({ path }) => path.includes("/snapshot")).length, statementSnapshotsBeforeActivity)
     assert.equal(requests.filter(({ path, query }) => path.includes("/snapshot") && new URLSearchParams(query).get("first_match") === "1").length, 0)
 
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent === "Plans")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent === "Plans")).click()`)
     await cdp.waitFor(`document.querySelectorAll('[data-testid="pg-plans-table"] .entity-row').length === 1`, "the Plans table behind Activity", 15_000)
     await cdp.waitFor(`document.querySelector('[data-testid="activity-pg_store_plans"] [data-testid="activity-toggle"]')?.getAttribute("aria-expanded") === "false"`, "the collapsed Plan Activity ledger")
     const planSnapshotsBeforeActivity = requests.filter(({ path }) => path.includes("/snapshot")).length
@@ -2608,7 +2608,7 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     await cdp.evaluate(`document.querySelector('[data-testid="locale-en"]').click()`)
     await cdp.waitFor(`document.documentElement.lang === "en"`, "the English Plan Activity previews")
     assert.equal(requests.filter(({ path }) => path.includes("/snapshot")).length, planSnapshotsBeforeActivity)
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent === "Statements")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent === "Statements")).click()`)
     await cdp.waitFor(`document.querySelectorAll('[data-testid="pg-statements-table"] .entity-row').length >= 1`, "the Statements table after Plan Activity")
     const browserMode = await cdp.evaluate(`(() => ({
       at: new URL(location.href).searchParams.get("at"),
@@ -3189,7 +3189,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     assert.match(rendered.row, /4242/)
     assert.match(rendered.row, /select artifact_wire_contract/)
     assert.equal(rendered.missing, null)
-    await assertCompactTimelineContained(cdp, ".workspace > .pg-tabs", "PostgreSQL")
+    await assertCompactTimelineContained(cdp, ".workspace > .section-bar", "PostgreSQL")
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 768, mobile: false, width: 1366 })
     assert.ok(requests.some(({ path }) => path === `/api/segments/${SEGMENT}/snapshot`))
     const firstApi = requests.findIndex(({ path }) => path.startsWith("/api/"))
@@ -3367,11 +3367,11 @@ test("the production artifact preserves wire keys and exact finding page state",
     await switchZone(cdp, "browser")
     await cdp.waitFor(`document.documentElement.lang === "en" && ${ZONE_VALUE} === "browser" && ${ZONE_LABEL} === "Browser time" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("01:30:00")`, "the local-time restore")
 
-    await cdp.evaluate(`([...document.querySelectorAll(".pg-tabs button")].find((button) => button.textContent === "Tables")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll(".section-bar__tabs button")].find((button) => button.textContent === "Tables")).click()`)
     await cdp.waitFor(`document.querySelectorAll('[data-testid="pg-tables-table"] .entity-row').length === 1`, "the relation wire row")
     const postgresJoinGap = await cdp.evaluate(`(() => {
       const timeline = document.querySelector('.timeline-shell').getBoundingClientRect()
-      const controls = document.querySelector('.workspace > .pg-tabs').getBoundingClientRect()
+      const controls = document.querySelector('.workspace > .section-bar').getBoundingClientRect()
       return controls.top - timeline.bottom
     })()`)
     assert.ok(postgresJoinGap <= 1, `PostgreSQL major-region gap ${postgresJoinGap}px`)
@@ -3942,7 +3942,7 @@ test("the production artifact preserves wire keys and exact finding page state",
       assert.ok(placement.paging.top >= placement.table.bottom - 1, `${width}px paging below table: ${JSON.stringify(placement)}`)
     }
 
-    await cdp.evaluate(`document.querySelector('.inspector-close').click(); ([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent.includes('Plans'))).click()`)
+    await cdp.evaluate(`document.querySelector('.inspector-close').click(); ([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent.includes('Plans'))).click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-plans-table"] .entity-row') !== null`, "the Vadv Plans row")
     const planTable = await cdp.evaluate(`(() => ({
       headers: [...document.querySelectorAll('[data-testid="pg-plans-table"] [role="columnheader"]')].map((header) => header.textContent),
@@ -4084,7 +4084,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     await cdp.evaluate(`history.back()`)
     await cdp.waitFor(`new URL(location.href).searchParams.get("view") === "pg.plans"`, "browser back to Plans")
 
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent.includes('Activity'))).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent.includes('Activity'))).click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-table"] .entity-row') !== null`, "Activity rows for related navigation")
     await cdp.evaluate(`document.querySelector('[data-testid="pg-activity-table"] .entity-row').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-related-statements"]')?.disabled === false`, "Activity related Statements action")
@@ -4100,7 +4100,7 @@ test("the production artifact preserves wire keys and exact finding page state",
 
     await cdp.evaluate(`document.querySelector('[data-testid="process-tab"]').click()`)
     await cdp.waitFor(`new URL(location.href).searchParams.get("view") === null && document.querySelector('[data-testid="hour-timeline"]') !== null`, "Processes timeline")
-    await assertCompactTimelineContained(cdp, ".workspace > .lensbar", "Processes")
+    await assertCompactTimelineContained(cdp, ".workspace .ga-act", "Processes")
 
     const hostClick = await cdp.evaluate(`(() => {
       const button = [...document.querySelectorAll(".source-tabs button")].find((candidate) => candidate.textContent === "Host")
@@ -5167,10 +5167,10 @@ test.skip("legacy chart visibility preference is replaced by the permanent previ
     await cdp.waitFor(`[...document.querySelectorAll('[data-testid="process-table"] .entity-row')].some((row) => row.textContent.includes("2686712"))`, "captured-user row after quantitative search")
     const processJoinGap = await cdp.evaluate(`(() => {
       const timeline = document.querySelector('.timeline-shell').getBoundingClientRect()
-      const controls = document.querySelector('.process-workspace > .lensbar').getBoundingClientRect()
+      const controls = document.querySelector('.process-workspace .ga-act').getBoundingClientRect()
       return controls.top - timeline.bottom
     })()`)
-    assert.ok(processJoinGap <= 1, `Process major-region gap ${processJoinGap}px`)
+    assert.ok(processJoinGap >= 7 && processJoinGap <= 9, `Process major-region gap ${processJoinGap}px`)
     const capturedUsers = await cdp.evaluate(`(() => {
       const table = document.querySelector('[data-testid="process-table"]')
       const headers = [...table.querySelectorAll('[role="columnheader"]')].map((cell) => cell.querySelector('.entity-sort span')?.textContent.trim() ?? '')
@@ -5237,7 +5237,7 @@ test.skip("legacy chart visibility preference is replaced by the permanent previ
     await cdp.waitFor(`document.querySelector('.system-main') !== null`, "Host before same-hour summary remount")
     const hostJoinGap = await cdp.evaluate(`(() => {
       const timeline = document.querySelector('.timeline-shell').getBoundingClientRect()
-      const primary = document.querySelector('.workspace > .lensbar, .workspace > .system-main').getBoundingClientRect()
+      const primary = document.querySelector('.workspace .section-bar, .workspace > .system-main').getBoundingClientRect()
       return primary.top - timeline.bottom
     })()`)
     assert.ok(hostJoinGap <= 1, `Host major-region gap ${hostJoinGap}px`)
@@ -5445,7 +5445,7 @@ test.skip("legacy chart visibility preference is replaced by the permanent previ
     await cdp.waitFor(`document.querySelector('[data-testid="pg-detail"]') === null`, "hidden Activity detail close")
     await cdp.evaluate(`document.querySelector('[data-testid="charts-toggle"]').click()`)
     await cdp.waitFor(`document.querySelector('.timeline-shell') !== null`, "activity charts restored")
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent === "Tables")).click()`)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent === "Tables")).click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-tables-table"] .entity-row') !== null`, "the relation table", 15_000)
     const relationHistoryBefore = historyRequests("pg_stat_user_tables").length
     await cdp.evaluate(`(() => {
@@ -5567,7 +5567,7 @@ test("PostgreSQL is unavailable without current telemetry and returns for a stor
     await cdp.waitFor(`document.querySelector('.system-main') !== null && new URL(location.href).searchParams.get('view') === "host"`, "the Host fallback for a PostgreSQL deep link", 15_000)
     const unavailable = await cdp.evaluate(`(() => ({
       tabs: [...document.querySelectorAll('.source-tabs button')].map((button) => button.textContent.trim()),
-      pgPanels: document.querySelectorAll('.pg-tabs, .pg-overview, [data-testid^="pg-"]').length,
+      pgPanels: document.querySelectorAll('.section-bar__tabs, .pg-overview, [data-testid^="pg-"]').length,
       pgHealth: document.querySelector('[data-primary]')?.textContent.includes('PostgreSQL') ?? false,
     }))()`)
     assert.deepEqual(unavailable, { tabs: ["Host", "Processes", "Events"], pgHealth: false, pgPanels: 0 })
@@ -5605,7 +5605,7 @@ test("PostgreSQL is unavailable without current telemetry and returns for a stor
     assert.equal(await cdp.evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true)
     historical = true
     await cdp.send("Page.navigate", { url: `${origin}/?at=${AT}&view=pg.overview` })
-    await cdp.waitFor(`document.querySelector('.pg-tabs') !== null && document.querySelectorAll('.source-tabs button')[2]?.getAttribute('aria-current') === "page"`, "the stored PostgreSQL hour", 15_000)
+    await cdp.waitFor(`document.querySelector('.section-bar__tabs') !== null && document.querySelectorAll('.source-tabs button')[2]?.getAttribute('aria-current') === "page"`, "the stored PostgreSQL hour", 15_000)
     assert.equal(await cdp.evaluate(`document.querySelectorAll('.source-tabs button')[2].disabled`), false)
     assert.deepEqual(page.errors, [])
     assert.deepEqual(page.external, [])
@@ -7254,14 +7254,14 @@ test("forensic workstation keeps exact preview and one responsive Inspector", { 
         // one and every fact is still reachable.
         const summary = await cdp.evaluate(`(() => {
           const summary = document.querySelector('.process-summary-inline')
-          const stamp = document.querySelector('.lensbar > .snapshot-time')
+          const stamp = document.querySelector('.section-bar > .snapshot-time')
           const facts = [...summary.children]
           return {
             duplicateStamp: stamp !== null && getComputedStyle(stamp).display !== 'none',
             facts: facts.length,
             head: document.querySelector('[data-testid="process-table"] .entity-head').getBoundingClientRect().top,
             height: summary.getBoundingClientRect().height,
-            lensbar: document.querySelector('.lensbar').getBoundingClientRect().height,
+            sectionBar: document.querySelector('.section-bar').getBoundingClientRect().height,
             reachable: summary.scrollWidth <= summary.clientWidth || summary.scrollWidth <= summary.clientWidth + summary.scrollLeftMax || getComputedStyle(summary).overflowX === 'auto',
           }
         })()`)
@@ -7436,12 +7436,12 @@ test("forensic workstation keeps exact preview and one responsive Inspector", { 
       const row = [...table.querySelectorAll('.entity-row')].find((candidate) => candidate.textContent.includes('2686712'))
       const cells = [...row.querySelectorAll('[role="cell"]')]
       const startValue = cells[names.indexOf('START')].querySelector('span')
-      const tabs = document.querySelector('.process-workspace > .lensbar > .lens-tabs').getBoundingClientRect()
+      const activity = document.querySelector('.process-workspace .ga-act').getBoundingClientRect()
       const summary = document.querySelector('.process-summary-inline')
-      const summaryRect = summary.getBoundingClientRect()
+      const table = document.querySelector('.process-workspace .ga-tbl').getBoundingClientRect()
       return {
         divider: getComputedStyle(summary).borderLeftWidth,
-        gap: summaryRect.left - tabs.right,
+        gap: table.top - activity.bottom,
         pidWidth: pid.getBoundingClientRect().width,
         commandWidth: command.getBoundingClientRect().width,
         stateWidth: state.getBoundingClientRect().width,
@@ -7458,7 +7458,7 @@ test("forensic workstation keeps exact preview and one responsive Inspector", { 
     // ps prints the clock inside the shown day and the civil date before it.
     assert.match(treeGeometry.start.text, /^(?:\d{2}:\d{2}|\d{2}\.\d{2}\.\d{4})$/)
     assert.equal(treeGeometry.divider, "0px", JSON.stringify(treeGeometry))
-    assert.ok(treeGeometry.gap >= 7 && treeGeometry.gap <= 11, JSON.stringify(treeGeometry))
+    assert.ok(treeGeometry.gap >= 7 && treeGeometry.gap <= 9, JSON.stringify(treeGeometry))
     await cdp.evaluate(`(() => {
       const input = document.querySelector('[data-testid="table-filter"]')
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'user:postgres')
@@ -7522,12 +7522,12 @@ test("forensic workstation keeps exact preview and one responsive Inspector", { 
     await cdp.waitFor(`document.querySelector('[data-testid="system-group-chart-disk"] .uplot-figure') !== null`, "the inline Disk chart")
     assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="inspector"]') === null`), true)
     await cdp.evaluate(`document.querySelectorAll('.source-tabs button')[2].click()`)
-    await cdp.waitFor(`document.querySelectorAll('.pg-tabs button').length > 1`, "PostgreSQL tabs")
-    await cdp.evaluate(`document.querySelectorAll('.pg-tabs button')[1].click()`)
+    await cdp.waitFor(`document.querySelectorAll('.section-bar__tabs button').length > 1`, "PostgreSQL tabs")
+    await cdp.evaluate(`document.querySelectorAll('.section-bar__tabs button')[1].click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-table"] .entity-row') !== null`, "PostgreSQL Activity table")
     // The recorded vacuum lives on its own tab: one episode row whose phase
     // chip carries the fixed risk of its phase name.
-    await cdp.evaluate(`[...document.querySelectorAll('.pg-tabs button')].find((tab) => tab.textContent === 'Vacuum').click()`)
+    await cdp.evaluate(`[...document.querySelectorAll('.section-bar__tabs button')].find((tab) => tab.textContent === 'Vacuum').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-vacuum-table"] .entity-row') !== null`, "PostgreSQL Vacuum table")
     const vacuumRow = await cdp.evaluate(`(() => {
       const chip = [...document.querySelectorAll('[data-testid="pg-vacuum-table"] .vacuum-chip')].find((node) => ["ordinary", "heavy", "dangerous"].includes(node.getAttribute('data-risk')))
@@ -7548,7 +7548,7 @@ test("forensic workstation keeps exact preview and one responsive Inspector", { 
     await cdp.waitFor(`document.querySelector('[data-testid="pg-detail"]') !== null`, "PostgreSQL Vacuum detail")
     const detailText = await cdp.evaluate(`document.querySelector('[data-testid="pg-detail"]').textContent`)
     assert.doesNotMatch(detailText, /OID/)
-    await cdp.evaluate(`[...document.querySelectorAll('.pg-tabs button')].find((tab) => tab.textContent === 'Activity').click()`)
+    await cdp.evaluate(`[...document.querySelectorAll('.section-bar__tabs button')].find((tab) => tab.textContent === 'Activity').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-table"] .entity-row') !== null`, "PostgreSQL Activity table again")
     await cdp.evaluate(`(() => {
       const input = document.querySelector('[data-testid="table-filter"]')
@@ -8936,8 +8936,8 @@ test("narrow controls stay contained and help never changes selection", { timeou
     await cdp.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))`)
 
     await cdp.evaluate(`document.querySelectorAll('.source-tabs button')[2].click()`)
-    await cdp.waitFor(`document.querySelector('.pg-tabs') !== null`, "the PostgreSQL tabs", 15_000)
-    await cdp.evaluate(`([...document.querySelectorAll('.pg-tabs button')].find((button) => button.textContent.includes('Activity')) ?? document.querySelectorAll('.pg-tabs button')[1]).click()`)
+    await cdp.waitFor(`document.querySelector('.section-bar__tabs') !== null`, "the PostgreSQL tabs", 15_000)
+    await cdp.evaluate(`([...document.querySelectorAll('.section-bar__tabs button')].find((button) => button.textContent.includes('Activity')) ?? document.querySelectorAll('.section-bar__tabs button')[1]).click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-table"] .entity-header-cell > .label-help .help-dot') !== null`, "the Activity header help", 15_000)
     const headerHelp = await cdp.evaluate(`(() => {
       const button = document.querySelector('[data-testid="pg-activity-table"] .entity-header-cell > .label-help .help-dot')
