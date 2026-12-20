@@ -533,7 +533,10 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
     kind="activity"
     label={t(`${keys.title}.title`)}
     testid={`activity-${section}`}
-    title={t(`${keys.title}.title`)}
+    title={<button aria-expanded className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={onCollapse} type="button">
+      <ChevronDown aria-hidden="true" className="flex-none text-fg4" size={13} />
+      {t(`${keys.title}.title`)}
+    </button>}
     t={t}
     headExtra={<>
       <LabelHelp helpKey={`${keys.title}.title.help`} iconOnly labelKey={`${keys.title}.title`} t={t} />
@@ -556,10 +559,6 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
       <button aria-label={t(maximized ? "activity.restore" : "activity.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="activity-maximize" onClick={() => onMaximized(!maximized)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>
     </>}
   >
-    <button aria-expanded className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={onCollapse} type="button">
-      <ChevronDown aria-hidden="true" className="flex-none text-fg4" size={13} />
-      {t(`${keys.title}.title`)}
-    </button>
     {view.entityCount === 0 && <div className="px-3 py-2 font-sans text-sm text-fg4">{t("activity.empty")}</div>}
     {view.entityCount > 0 && <div className={`${maximized ? "min-h-0 flex-1 overflow-y-auto" : ""}${loading ? " animate-pulse opacity-55 transition-opacity" : ""}`} data-loading={loading || undefined}>
       {view.summary === "mean" && <div className="activity-row font-sans text-xs text-fg4" data-testid="activity-column-headings">

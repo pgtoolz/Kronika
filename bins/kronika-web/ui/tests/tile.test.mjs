@@ -116,3 +116,16 @@ test("Tile applies className and label", () => {
   assert.match(markup, /class="tile tile--activity activity-block activity-max"/)
   assert.match(markup, /aria-label="Activity label"/)
 })
+
+test("Tile renders a ReactNode title inside the labelled title span", () => {
+  const markup = renderToStaticMarkup(createElement(Tile, {
+    kind: "activity",
+    title: createElement("button", { "data-testid": "title-toggle", "aria-expanded": true }, "Activity"),
+    t,
+  }))
+  const titleId = markup.match(/<span class="tile__title" id="([^"]+)"/)?.[1]
+  const labelledBy = markup.match(/aria-labelledby="([^"]+)"/)?.[1]
+  assert.ok(titleId)
+  assert.equal(labelledBy, titleId)
+  assert.match(markup, /<span class="tile__title" id="[^"]+"><button(?=[^>]*data-testid="title-toggle")(?=[^>]*aria-expanded="true")[^>]*>Activity<\/button><\/span>/)
+})

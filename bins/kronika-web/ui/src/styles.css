@@ -878,7 +878,7 @@
    repaints fixed background attachments while the bars collapse. */
 .panel-head,
 .use-scope,
-.activity-block > header button:first-child {
+.activity-block:not(.tile) > header button:first-child {
   border-left: 0;
   border-bottom-color: transparent;
   color: var(--color-fg3);

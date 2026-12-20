@@ -163,9 +163,17 @@ test("Statements scope widens to every statement only for explicit navigation", 
 
 test("ActivityPanel keeps its ledger controls on the activity tile", async () => {
   const source = await readFile(new URL("../src/activity.tsx", import.meta.url), "utf8")
+  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
   const panel = source.slice(source.indexOf("function ActivityPanel"), source.indexOf("function ActivityRow"))
   assert.match(panel, /<Tile[\s\S]*kind="activity"/)
+  assert.match(panel, /title=\{<button(?=[^>]*aria-expanded)(?=[^>]*data-testid="activity-toggle")[^>]*>/)
+  assert.equal(panel.match(/data-testid="activity-toggle"/g)?.length, 1)
+  assert.match(panel, /<button aria-pressed=\{cut\.id === candidate\.id\}[^>]*data-testid=\{`activity-cut-/)
+  assert.match(panel, /<button aria-pressed=\{scale === "global"\} data-testid="activity-scale-global"/)
+  assert.match(panel, /<button aria-pressed=\{scale === "row"\} data-testid="activity-scale-row"/)
+  assert.match(panel, /<button[^>]*aria-pressed=\{maximized\}[^>]*data-testid="activity-maximize"/)
   for (const testid of ["activity-toggle", "activity-cut-", "activity-scale-global", "activity-scale-row", "activity-maximize", "activity-top-count", "activity-heading-context"]) {
     assert.ok(panel.includes(testid), testid)
   }
+  assert.match(styles, /\.activity-block:not\(\.tile\) > header button:first-child/)
 })
