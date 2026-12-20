@@ -638,6 +638,10 @@ export function axisLabelWidth(context: Pick<CanvasRenderingContext2D, "font" | 
   return Math.ceil(width)
 }
 
+export function thresholdLabelBaseline(boundary: number, top: number): number {
+  return Math.max(top + 12, boundary - 4)
+}
+
 function chartOptions(
   topology: ChartTopology,
   runtime: { readonly current: ChartRuntimeState },
@@ -679,6 +683,10 @@ function chartOptions(
         context.fillRect(chart.bbox.left, Math.min(boundary, zero), chart.bbox.width, Math.abs(zero - boundary))
         if (grid && !compact) {
           const label = series[seriesIndex]?.value(threshold.below, runtime.current.locale) ?? String(threshold.below)
+          context.save()
+          context.beginPath()
+          context.rect(chart.bbox.left, chart.bbox.top, chart.bbox.width, chart.bbox.height)
+          context.clip()
           context.strokeStyle = color("--color-acc2")
           context.lineWidth = uPlot.pxRatio
           context.setLineDash([4 * uPlot.pxRatio, 3 * uPlot.pxRatio])
@@ -691,7 +699,8 @@ function chartOptions(
           context.fillStyle = color("--color-acc2")
           context.textAlign = "right"
           context.textBaseline = "bottom"
-          context.fillText(label, chart.bbox.left + chart.bbox.width - 6, boundary - 4)
+          context.fillText(label, chart.bbox.left + chart.bbox.width - 6, thresholdLabelBaseline(boundary, chart.bbox.top))
+          context.restore()
         }
 
       }

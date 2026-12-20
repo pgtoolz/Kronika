@@ -4,7 +4,7 @@ import test from "node:test"
 
 import { importModule } from "./import-module.mjs"
 
-const chart = await importModule('export { alignRecordedSeries, axisLabelWidth, axisTimeLabel, chartNavigationTimestamps, chartSecondsUseful, chartStatsRows, chartSummary, chartTimeRange, compactChartTime, effectiveIsolation, exactReadings, isolatedSampleIndices, navigationSampleText, nearestRecordedTimestamp, sampleText, scalePartitions, scaleRange, seriesStats } from "../src/uplot-chart.tsx"; export { createDisplayTimeFormatter } from "../src/display-time.ts"; export { compact, humanPercent } from "../src/model.ts"')
+const chart = await importModule('export { alignRecordedSeries, axisLabelWidth, axisTimeLabel, chartNavigationTimestamps, chartSecondsUseful, chartStatsRows, chartSummary, chartTimeRange, compactChartTime, effectiveIsolation, exactReadings, isolatedSampleIndices, navigationSampleText, nearestRecordedTimestamp, sampleText, scalePartitions, scaleRange, seriesStats, thresholdLabelBaseline } from "../src/uplot-chart.tsx"; export { createDisplayTimeFormatter } from "../src/display-time.ts"; export { compact, humanPercent } from "../src/model.ts"')
 
 const format = (value) => String(value)
 const line = (id, unit, scale, points) => ({ color: "cyan", helpKey: `${id}.help`, id, label: id, labelKey: `${id}.label`, points, scale, unit, value: format })
@@ -225,6 +225,12 @@ test("chart tile options opt into a strong y grid and larger axes without changi
   assert.match(source, /axisFontSize \?\? \(compact \? 10 : 11\)/)
   assert.ok(source.includes("seriesWidth, axisFontSize, grid,"))
   assert.match(source, /grid: grid \? \{ show: true, stroke: color\("--color-line-strong"\), width: 1, dash: \[3, 3\] \}/)
+})
+
+test("threshold label baseline stays inside the plot", () => {
+  const top = 20
+  assert.equal(chart.thresholdLabelBaseline(top + 2, top), top + 12)
+  assert.equal(chart.thresholdLabelBaseline(top + 180, top), top + 176)
 })
 
 test("same-topology chart data updates the existing plot in place", async () => {

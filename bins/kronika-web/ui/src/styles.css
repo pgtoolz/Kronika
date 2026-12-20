@@ -1247,7 +1247,9 @@ body {
 .timeline-shell--tiles .timeline-lane-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; line-height: 23px; border-bottom: 1px solid var(--color-line-strong); min-width: 0; }
 .timeline-shell--tiles .timeline-lane-label[data-primary="true"] .timeline-lane-name { color: var(--color-acc); font-weight: 600; }
 .timeline-shell--tiles .timeline-lane-reading { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--color-fg); font-weight: 600; flex: 0 1 auto; }
-.timeline-shell--tiles .tile--chart .timeline-chart { flex: 1; min-height: 0; }
+.timeline-shell--tiles .tile--chart .tile__body { display: flex; flex-direction: column; min-height: 0; }
+.timeline-shell--tiles .tile--chart .uplot-figure { flex: 1 1 auto; height: auto; min-height: 94px; basis: auto; }
+.timeline-shell--tiles .tile--chart .timeline-chart { flex: 1 1 auto; min-height: 0; }
 @media (max-width: 760px) {
   .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
 }

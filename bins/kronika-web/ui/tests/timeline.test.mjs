@@ -431,6 +431,7 @@ test("timeline controls stay above a full-width plot without a redundant time ti
   assert.match(styles, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
   assert.match(source, /seriesWidth: 2, axisFontSize: 12, grid: true/)
+  assert.match(styles, /\.timeline-shell--tiles \.tile--chart \.tile__body \{ display: flex;/)
   assert.doesNotMatch(styles, /timeline-shell[^}]*uplot-host \{ min-height:/)
   // The lane strip renders above the plot; comparing by a class name that no
   // longer exists made this pass on two -1s.
