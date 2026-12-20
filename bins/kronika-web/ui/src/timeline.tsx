@@ -238,6 +238,23 @@ export function Timeline({
       time={time.timestamp}
     />
   })}</>
+  // The selected lane's recorded series decide the chart tile shape: a flat
+  // series (min = max) collapses to one line instead of drawing an empty plot.
+  const chartStats = useMemo(() => {
+    let points = 0
+    let max: number | null = null
+    let min: number | null = null
+    for (const line of recorded) {
+      for (const point of line.points) {
+        if (point.value === null) continue
+        points += 1
+        if (min === null || point.value < min) min = point.value
+        if (max === null || point.value > max) max = point.value
+      }
+    }
+    return { max, min, points }
+  }, [recorded])
+  const chartMode = chartVariant(chartStats, viewOverrides?.chart)
   if (selected === undefined) {
     return <section aria-busy={requestPhase === "pending"} className="flex h-[124px] min-h-[124px] flex-col items-center justify-center border-y border-line2 bg-s1 text-sm text-fg4" data-presentation={presentation} data-testid={`timeline-${requestPhase === "ready" ? "empty" : requestPhase}`}>
       <span role={requestPhase === "error" ? "alert" : requestPhase === "pending" ? "status" : undefined}>{t(requestPhase === "pending" ? "status.loading" : requestPhase === "error" ? "status.error" : findings.length === 0 ? emptyHourStatusKey(hour) : "status.no_data")}</span>
@@ -268,23 +285,6 @@ export function Timeline({
       {presentation === "preview" && onOpenChart !== undefined && <button aria-label={t("inspector.open_chart")} className="timeline-open-chart" onClick={onOpenChart} title={t("inspector.open_chart")} type="button"><span aria-hidden="true">↗</span><span>{t("inspector.chart")}</span></button>}
     </div>
   )
-  // The selected lane's recorded series decide the chart tile shape: a flat
-  // series (min = max) collapses to one line instead of drawing an empty plot.
-  const chartStats = useMemo(() => {
-    let points = 0
-    let max: number | null = null
-    let min: number | null = null
-    for (const line of recorded) {
-      for (const point of line.points) {
-        if (point.value === null) continue
-        points += 1
-        if (min === null || point.value < min) min = point.value
-        if (max === null || point.value > max) max = point.value
-      }
-    }
-    return { max, min, points }
-  }, [recorded])
-  const chartMode = chartVariant(chartStats, viewOverrides?.chart)
   const chartProps = presentation === "preview" ? { seriesWidth: 2, axisFontSize: 12, grid: true } : {}
   const chart = (
     <UPlotChart

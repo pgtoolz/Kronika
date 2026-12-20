@@ -405,6 +405,7 @@ test("the renderer is exclusively the shared uPlot adapter", async () => {
   assert.match(source, /<UPlotChart/)
   assert.doesNotMatch(source, /SeriesLine|svgPath|timelineRuns|preserveAspectRatio/)
   assert.ok(source.indexOf("if (selected === undefined)") > source.indexOf("const threshold = useMemo"))
+  assert.ok(source.indexOf("const chartStats = useMemo") < source.indexOf("if (selected === undefined)"))
 })
 
 test("timeline controls stay above a full-width plot without a redundant time title", async () => {
