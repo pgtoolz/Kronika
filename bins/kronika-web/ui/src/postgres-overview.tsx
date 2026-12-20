@@ -22,6 +22,7 @@ import {
 import { SeriesChart, readingAt, type ChartPoint } from "./series-chart"
 import { SparkCell } from "./spark-cell"
 import { sparkScaleMax } from "./spark"
+import { Tile } from "./tile"
 
 const HOUR_US = 3_600_000_000
 const IO_IDENTITY = ["backend_type", "object", "context"]
@@ -137,7 +138,7 @@ function VitalsBody({ cursor, data, hour, locale, onCursor, status, streams, t }
       : <p className="table-empty flex items-baseline" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none mr-[7px] h-[11px] w-[11px] align-[-1px]" />{t("table.loading")}</p>
   }
   const shown = bands.map((band) => ({ ...band, rows: band.rows.filter((row) => row.points.length > 0) })).filter((band) => band.rows.length > 0)
-  return <div className={status === "loading" ? "animate-pulse opacity-55" : ""}>
+  return <div className={`flex flex-col gap-1.5${status === "loading" ? " animate-pulse opacity-55" : ""}`}>
     <Passport cursor={cursor} locale={locale} onCursor={onCursor} streams={streams} t={t} />
     {shown.length === 0 && <p className="table-empty" role="status">{t("pg.vitals.empty")}</p>}
     {shown.map((band) => <Band band={band} cursor={cursor} hour={hour} key={band.key} locale={locale} onCursor={onCursor} t={t} />)}
@@ -155,21 +156,21 @@ function Band({ band, cursor, hour, locale, onCursor, t }: {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const end = hour + HOUR_US
   const Icon = band.icon
-  return <section data-testid={`vitals-band-${band.key}`}>
-    <header className="flex items-center gap-2 border-b border-line2 bg-s2 px-[9px] py-[6px]">
-      <Icon aria-hidden="true" className="text-fg3" size={13} />
-      <span className="text-xs font-medium text-fg2">{t(`pg.vitals.band.${band.key}`)}</span>
-    </header>
+  return <Tile
+    kind="data"
+    t={t}
+    testid={`vitals-band-${band.key}`}
+    title={<span className="flex items-center gap-2"><Icon aria-hidden="true" className="text-fg3" size={13} />{t(`pg.vitals.band.${band.key}`)}</span>}>
     {band.rows.map((row) => {
       const open = expanded.has(row.key)
       const max = Math.max(
         sparkScaleMax(row.kind, [row.points, ...(row.second === undefined ? [] : [row.second])]),
         row.limit ?? 0,
       )
-      return <div className="border-b border-line" data-testid={`vital-${row.key}`} key={row.key}>
+      return <div data-testid={`vital-${row.key}`} key={row.key}>
         <button
           aria-expanded={open}
-          className="grid w-full cursor-pointer grid-cols-[minmax(150px,210px)_minmax(110px,auto)_minmax(0,1fr)_minmax(84px,auto)] items-center gap-2.5 border-0 bg-transparent px-[9px] py-[6px] text-left transition-colors hover:bg-s3 aria-expanded:bg-s2 max-[760px]:grid-cols-[minmax(0,1fr)_auto]"
+          className="vital-row w-full cursor-pointer border-0 bg-transparent px-[9px] text-left transition-colors hover:bg-s3 aria-expanded:bg-s2"
           onClick={() => setExpanded((current) => {
             const next = new Set(current)
             if (next.has(row.key)) next.delete(row.key)
@@ -178,10 +179,10 @@ function Band({ band, cursor, hour, locale, onCursor, t }: {
           })}
           type="button"
         >
-          <span className="flex min-w-0 items-center gap-1 text-xs text-fg2"><LabelHelp helpKey={`pg.vitals.row.${row.key}.help`} labelKey={`pg.vitals.row.${row.key}`} t={t} /></span>
+          <span className="flex min-w-0 items-center gap-1 text-xs text-fg3"><LabelHelp helpKey={`pg.vitals.row.${row.key}.help`} labelKey={`pg.vitals.row.${row.key}`} t={t} /></span>
           <strong className="whitespace-nowrap font-mono text-[13px] font-semibold tabular-nums text-fg">{row.headline}</strong>
-          <span className="min-w-0 max-[760px]:hidden"><SparkCell cursor={cursor} end={end} hour={hour} limit={row.limit} max={max} points={row.points} second={row.second} /></span>
-          <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-fg3 max-[760px]:hidden">{row.reading(cursor)}</span>
+          <span className="min-w-0"><SparkCell cursor={cursor} end={end} hour={hour} limit={row.limit} max={max} points={row.points} second={row.second} strokeWidth={2} /></span>
+          <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-fg3">{row.reading(cursor)}</span>
         </button>
         {open && <div className="border-t border-line2 bg-s2 px-[9px] py-[7px]">
           <SeriesChart
@@ -206,7 +207,7 @@ function Band({ band, cursor, hour, locale, onCursor, t }: {
         </div>}
       </div>
     })}
-  </section>
+  </Tile>
 }
 
 function Passport({ cursor, locale, onCursor, streams, t }: {
@@ -235,26 +236,32 @@ function Passport({ cursor, locale, onCursor, streams, t }: {
     chip("track_io_timing", at("track_io_timing")),
   ].filter((shown) => shown !== null)
   if (chips.length === 0 && changes.length === 0 && restarts.length === 0) return null
-  return <div className="border-b border-line2 px-1.5 py-2" data-testid="vitals-passport">
-    <div className="flex flex-wrap items-center gap-1.5">
-      {chips}
-      {restarts.map((row) => <button className="flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-bad/40 bg-bad/10 px-2 py-1 text-xs text-bad" key={`${row.segmentId}:${row.ordinal}`} onClick={() => onCursor(row.timestamp)} type="button">
-        {t(`events.lifecycle.${["crash", "shutdown", "ready"][Number(row.values.kind ?? 2)] ?? "ready"}`)}
-        <strong className="font-mono tabular-nums">{time.timestamp(row.timestamp)}</strong>
-      </button>)}
-      {changes.length > 0 && <button aria-expanded={changesOpen} className="flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-warn/40 bg-warn/10 px-2 py-1 text-xs text-warn" data-testid="vitals-setting-changes" onClick={() => setChangesOpen((current) => !current)} type="button">
-        {t("pg.vitals.settings_changed", { count: changes.length })}
-        {changesOpen ? <ChevronDown aria-hidden="true" size={12} /> : <ChevronRight aria-hidden="true" size={12} />}
-      </button>}
+  return <Tile
+    kind="info"
+    t={t}
+    testid="vitals-passport"
+    title={t("pg.vitals.passport")}>
+    <div className="px-1.5 py-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {chips}
+        {restarts.map((row) => <button className="flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-bad/40 bg-bad/10 px-2 py-1 text-xs text-bad" key={`${row.segmentId}:${row.ordinal}`} onClick={() => onCursor(row.timestamp)} type="button">
+          {t(`events.lifecycle.${["crash", "shutdown", "ready"][Number(row.values.kind ?? 2)] ?? "ready"}`)}
+          <strong className="font-mono tabular-nums">{time.timestamp(row.timestamp)}</strong>
+        </button>)}
+        {changes.length > 0 && <button aria-expanded={changesOpen} className="flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-warn/40 bg-warn/10 px-2 py-1 text-xs text-warn" data-testid="vitals-setting-changes" onClick={() => setChangesOpen((current) => !current)} type="button">
+          {t("pg.vitals.settings_changed", { count: changes.length })}
+          {changesOpen ? <ChevronDown aria-hidden="true" size={12} /> : <ChevronRight aria-hidden="true" size={12} />}
+        </button>}
+      </div>
+      {changesOpen && changes.length > 0 && <div className="mt-1.5 grid gap-px overflow-hidden rounded-[var(--radius-sm)] border border-line2 bg-s1">
+        {changes.map((change) => <button className="grid cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-2.5 px-2 py-1 text-left transition-colors hover:bg-s3" key={`${change.timestamp}:${change.name}`} onClick={() => onCursor(change.timestamp)} type="button">
+          <time className="whitespace-nowrap font-mono text-xs tabular-nums text-fg3">{time.timestamp(change.timestamp)}</time>
+          <span className="font-mono text-xs text-fg">{change.name}</span>
+          <span className="truncate font-mono text-xs text-fg2">{change.from ?? "—"} → {change.to ?? "—"}</span>
+        </button>)}
+      </div>}
     </div>
-    {changesOpen && changes.length > 0 && <div className="mt-1.5 grid gap-px overflow-hidden rounded-[var(--radius-sm)] border border-line2 bg-s1">
-      {changes.map((change) => <button className="grid cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-2.5 px-2 py-1 text-left transition-colors hover:bg-s3" key={`${change.timestamp}:${change.name}`} onClick={() => onCursor(change.timestamp)} type="button">
-        <time className="whitespace-nowrap font-mono text-xs tabular-nums text-fg3">{time.timestamp(change.timestamp)}</time>
-        <span className="font-mono text-xs text-fg">{change.name}</span>
-        <span className="truncate font-mono text-xs text-fg2">{change.from ?? "—"} → {change.to ?? "—"}</span>
-      </button>)}
-    </div>}
-  </div>
+  </Tile>
 }
 
 function buildBands(streams: VitalStreams, lanePoints: readonly LanePoint[], locale: Locale, t: Translate): readonly VitalBand[] {

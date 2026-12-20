@@ -156,34 +156,54 @@ function ActivityLedger({ columns, cursor, cuts, defaultCut, drill, group, headi
   }
 
   if (!open) {
-    return <section aria-label={t(`${keys.title}.title`)} className="activity-block activity-block--collapsed" data-testid={`activity-${section}`}>
-      <header className="flex items-center gap-1 px-2 py-[6px]">
-        <button aria-expanded={false} className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={() => toggle(true)} type="button">
-          <ChevronRight aria-hidden="true" className="flex-none text-fg4" size={13} />
-          {t(`${keys.title}.title`)}
-        </button>
-        <LabelHelp helpKey={`${keys.title}.title.help`} iconOnly labelKey={`${keys.title}.title`} t={t} />
-      </header>
-    </section>
+    return <Tile
+      className="activity-block"
+      kind="activity"
+      label={t(`${keys.title}.title`)}
+      testid={`activity-${section}`}
+      title={<button aria-expanded={false} className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={() => toggle(true)} type="button">
+        <ChevronRight aria-hidden="true" className="flex-none text-fg4" size={13} />
+        {t(`${keys.title}.title`)}
+      </button>}
+      t={t}
+      headExtra={<LabelHelp helpKey={`${keys.title}.title.help`} iconOnly labelKey={`${keys.title}.title`} t={t} />}
+    />
   }
   if (state.error && state.view === null) {
-    return <section aria-label={t(`${keys.title}.title`)} className="activity-block" data-testid={`activity-${section}`}>
+    return <Tile
+      className="activity-block"
+      kind="activity"
+      label={t(`${keys.title}.title`)}
+      testid={`activity-${section}`}
+      title={<button aria-expanded={open} className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={() => toggle(false)} type="button">
+        <ChevronDown aria-hidden="true" className="flex-none text-fg4" size={13} />
+        {t(`${keys.title}.title`)}
+      </button>}
+      t={t}
+    >
       <div className="flex items-center gap-3 px-3 py-2 font-sans text-sm text-fg3">
         <span>{t("activity.error")}</span>
         <button className="cursor-pointer border-0 bg-transparent p-0 font-sans text-sm text-accent3 underline decoration-dotted underline-offset-2" onClick={() => setRevision((current) => current + 1)} type="button">{t("activity.retry")}</button>
       </div>
-    </section>
+    </Tile>
   }
   if (view === null) {
-    return <section aria-label={t(`${keys.title}.title`)} className="activity-block" data-testid={`activity-${section}`}>
-      <header className="flex items-center gap-2 border-b border-line px-3 py-[6px]">
-        <h2 className="m-0 font-sans text-sm font-medium text-fg2">{t(`${keys.title}.title`)}</h2>
-        <span className="font-sans text-xs text-fg4">{t("activity.loading")}</span>
-      </header>
+    return <Tile
+      className="activity-block"
+      kind="activity"
+      label={t(`${keys.title}.title`)}
+      testid={`activity-${section}`}
+      title={<button aria-expanded={open} className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-sm font-medium text-fg2" data-testid="activity-toggle" onClick={() => toggle(false)} type="button">
+        <ChevronDown aria-hidden="true" className="flex-none text-fg4" size={13} />
+        {t(`${keys.title}.title`)}
+      </button>}
+      t={t}
+      headExtra={<span className="font-sans text-xs text-fg4">{t("activity.loading")}</span>}
+    >
       <div aria-hidden="true" className="px-3 py-2">
         {Array.from({ length: 4 }, (_, index) => <div className="mb-[6px] h-[18px] animate-pulse rounded-[3px] bg-s3 last:mb-0" key={index} />)}
       </div>
-    </section>
+    </Tile>
   }
 
   const panel = <ActivityPanel

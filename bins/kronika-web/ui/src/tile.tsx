@@ -3,7 +3,7 @@ import { useId, type ReactNode } from "react"
 import type { Translate } from "./help"
 
 interface Props {
-  kind: "state" | "chart" | "activity" | "events" | "table" | "data" | "detail"
+  kind: "state" | "chart" | "activity" | "events" | "table" | "data" | "detail" | "info"
   title: string | ReactNode
   sub?: string
   value?: string

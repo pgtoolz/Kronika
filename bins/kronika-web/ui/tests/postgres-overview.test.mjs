@@ -70,3 +70,23 @@ test("Overview retains vacuum worker counts when all PostgreSQL sources share th
   }))
   assert.deepEqual(vacuumWorkers(activity, database, vacuum).points.map(({ value }) => value), [1, 1, 0])
 })
+
+test("Overview bands render as data tiles whose rows share the fixed vital grid", async () => {
+  const source = await readFile(new URL("../src/postgres-overview.tsx", import.meta.url), "utf8")
+  assert.match(source, /<Tile\n\s+kind="data"\n\s+t=\{t\}\n\s+testid=\{`vitals-band-\$\{band\.key\}`\}/)
+  assert.match(source, /data-testid=\{`vital-\$\{row\.key\}`\}/)
+  assert.match(source, /className="vital-row w-full cursor-pointer border-0 bg-transparent px-\[9px\] text-left transition-colors hover:bg-s3 aria-expanded:bg-s2"/)
+  assert.match(source, /<SparkCell cursor=\{cursor\} end=\{end\} hour=\{hour\} limit=\{row\.limit\} max=\{max\} points=\{row\.points\} second=\{row\.second\} strokeWidth=\{2\} \/>/)
+})
+
+test("Overview passport renders as an info tile keeping its chips", async () => {
+  const source = await readFile(new URL("../src/postgres-overview.tsx", import.meta.url), "utf8")
+  assert.match(source, /<Tile\n\s+kind="info"\n\s+t=\{t\}\n\s+testid="vitals-passport"\n\s+title=\{t\("pg\.vitals\.passport"\)\}/)
+  assert.match(source, /data-testid="vitals-setting-changes"/)
+})
+
+test("Vital rows lay out on the fixed four-column grid with a two-line narrow fallback", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  assert.match(css, /\.vital-row \{ align-items: center; border-bottom: 1px solid var\(--color-line\); display: grid; gap: 0 12px; grid-template-columns: minmax\(140px, min-content\) minmax\(72px, auto\) minmax\(160px, 280px\) 72px; min-height: 30px; \}/)
+  assert.match(css, /@media \(max-width: 760px\) \{ \.vital-row \{ grid-template-columns: minmax\(0, 1fr\) auto; \} \}/)
+})

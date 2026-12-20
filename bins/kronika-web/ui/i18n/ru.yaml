@@ -1664,6 +1664,7 @@ events.detail.no_text: "В этой записи нет сохранённых �
 events.detail.text_truncated: "Сохранённый текст обрезан; исходная длина — {length} байт."
 pg.vitals.error: "Не удалось прочитать секции PostgreSQL за этот час."
 pg.vitals.empty: "За выбранный час нет данных PostgreSQL"
+pg.vitals.passport: "Паспорт сервера"
 pg.vitals.band.admission: "Connections and concurrency"
 pg.vitals.band.transactions: "Transaction work"
 pg.vitals.band.pressure: "Errors and temporary data"

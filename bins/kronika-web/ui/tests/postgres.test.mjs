@@ -697,3 +697,14 @@ test("database totals omit PostgreSQL's shared-object statistics row", () => {
   const database = { ...row("1003001", { datid: 16_384 }), logicalName: "pg_stat_database" }
   assert.equal(helpers.postgresDatabaseCount([shared, database]), 1)
 })
+
+test("PostgreSQL lens bars are tile header rows with segmented tabs and right-aligned counters", async () => {
+  const source = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<div className="tile-head pg-lens-head">/)
+  assert.match(source, /className="lens-tabs max-\[760px\]:w-full[^"]*" role="group" aria-label=\{t\("pg\.lens\.label"\)\}/)
+  assert.match(source, /aria-pressed=\{active === choice\} data-testid=\{`\$\{prefix\}-lens-\$\{choice\}`\}/)
+  assert.match(source, /<div className="ml-auto flex min-w-0 items-center">\{summary\}/)
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  assert.match(css, /\.tile-head \{[^}]*background: var\(--color-head\);[^}]*min-height: var\(--h-th\);[^}]*\}/)
+  assert.match(css, /\.pg-lens-head \.lens-tabs > button \{ min-height: 26px; \}/)
+})
