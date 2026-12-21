@@ -17,8 +17,8 @@ export function TimezoneSelect({ mode, setMode, t }: {
   return (
     <Select.Root<DisplayTimeZone> onValueChange={(value) => { if (value !== null) setMode(value) }} value={mode}>
       <Select.Trigger aria-label={t("timezone.switch")} className="timezone-select flex h-7 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border-0 bg-transparent px-2 text-xs font-medium text-fg3 transition-colors hover:bg-s3 hover:text-fg" data-testid="timezone-select" data-value={mode}>
-        <Globe aria-hidden="true" size={13} />
-        <Select.Value className="overflow-hidden text-ellipsis whitespace-nowrap" data-testid="timezone-value">{() => t(`timezone.${mode}`)}</Select.Value>
+        
+        <Select.Value className="overflow-hidden text-ellipsis whitespace-nowrap" data-testid="timezone-value">{() => t(`timezone.${mode}.short`)}</Select.Value>
         <Select.Icon aria-hidden="true" className="flex text-fg4"><ChevronDown size={12} /></Select.Icon>
       </Select.Trigger>
       <Select.Portal>

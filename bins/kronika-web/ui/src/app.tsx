@@ -1264,8 +1264,12 @@ function App({ locale, onLocale, t }: {
         <button aria-current={visibleSource === "events" ? "page" : undefined} className={visibleSource === "events" ? "source-active" : undefined} onClick={() => { navigateSearchSurface("events"); setEventScope(null); setSelectedFinding(null); setInspectorPanel(null); setSource("events") }} title={eventsPresent ? undefined : t("nav.no_data")} type="button">{t("nav.events")}</button>
       </nav>
 
+      <span aria-hidden="true" className="top-sep" />
+      <span className="top-label max-[760px]:hidden">{t("top.record")}</span>
       <HourPicker availableHours={availableHours} changeHour={changeHour} hour={hour} locale={locale} t={t} visibleRange={reportRange} />
+      <span aria-hidden="true" className="top-sep max-[760px]:hidden" />
       <div className="cursor-time max-[760px]:order-9">
+        <span className="top-label max-[760px]:hidden">{t("top.cursor")}</span>
         <span data-testid="cursor-time" ref={cursorClock}>{cursor === 0 ? "—" : time.clock(cursor)}</span>
         {cursorState === "loading" && <span className="ml-2.5 flex flex-none items-center gap-1.5 font-sans text-xs text-fg3" data-testid="cursor-behind" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none" />{t("status.updating")}</span>}
         {!loading && cursorState === "missing" && <span className="cursor-missing ml-2 font-sans text-xs text-warn" data-testid="cursor-behind">{t("status.error")}</span>}

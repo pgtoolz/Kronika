@@ -376,8 +376,12 @@ export function groupMarks(marks: readonly Finding[], hour: number, t: Translate
       findings: findings.slice().sort((left, right) => findingOrder(right, left)),
       minutes,
     }]
-  }).sort((left, right) => right.findings.length - left.findings.length || left.key.localeCompare(right.key))
+  }).sort((left, right) => severity(left.kind) - severity(right.kind) || right.findings.length - left.findings.length || left.key.localeCompare(right.key))
 }
+
+// Known-bad first, then spikes, then plain events; counts break ties.
+const SEVERITY: Readonly<Record<Finding["kind"], number>> = { known_bad: 0, spike: 1, event: 2 }
+const severity = (kind: Finding["kind"]): number => SEVERITY[kind] ?? 9
 
 export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFinding, onToggle, t }: {
   readonly expanded: boolean

@@ -152,7 +152,9 @@ export function findingMetric(finding: Finding, t: Translate): FindingMetric {
   if (semantic !== null) {
     return metric(semantic, `pg.field.${semantic}.label`, `pg.field.${semantic}.help`, t, semantic === "mean_exec_ms_per_call" ? "milliseconds_per_call" : "number", null)
   }
-  return metric(physical, physical ?? "events.metric.unavailable", "events.metric.unavailable.help", t, unitFor(physical), null)
+  // A column the registry does not name still gets a readable label: the section, then the raw column.
+  if (physical === null) return metric(null, `section.${finding.logicalName}`, "events.metric.unavailable.help", t, "number", null)
+  return metric(physical, physical, "events.metric.unavailable.help", t, unitFor(physical), null)
 }
 
 
@@ -160,7 +162,10 @@ export function findingMetric(finding: Finding, t: Translate): FindingMetric {
 
 
 function metric(field: string | null, labelKey: string, helpKey: string, t: Translate, unit: FindingMetric["unit"], boundary: string | null): FindingMetric {
-  return { field, helpKey, label: t(labelKey), labelKey, unit, boundary }
+  const text = t(labelKey)
+  // Raw column keys (no dictionary entry) read as «section · column» instead of a bare identifier.
+  const label = text === labelKey && labelKey.includes("_") ? `${t("events.metric.column")} ${labelKey}` : text
+  return { field, helpKey, label, labelKey, unit, boundary }
 }
 
 function unitFor(field: string | null): FindingMetric["unit"] {
