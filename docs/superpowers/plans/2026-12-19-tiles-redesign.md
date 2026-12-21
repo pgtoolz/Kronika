@@ -217,10 +217,10 @@ Commands (from the worktree, after `make ui-install`):
 - [x] **S7 Host.** Commits 346580e, fd18fa8. As built (deviation from `SparkTile` rows): USE table as a data tile, readable cells (value · qualifier · 2 px sparkline), segmented metric chips in the expanded group, «Not recorded this hour: …» line instead of silently hidden resources (`partitionResources`).
 - [x] **S8 PostgreSQL pages (a, b).** Commits 1c6e4d7, 939350d, 64e9056, f1d2b66: overview bands → tiles with aligned label/value/sparkline/reading grid, passport tile, lens bars as tile heads, activity ledgers as tiles in every state, Events marks/console tiles, Vacuum/Locks search bands, ReasonChip without live-region role, 44 px touch targets for lens buttons. Deferred: `ParamsTile`, `MarksTile`, `BarsTile`, Locks/Vacuum tree variant.
 - [ ] **S9 `ShelfTile`** — deferred to a follow-up PR (the Host not-recorded line and the collapsed activity tile cover the recorded/unrecorded case).
-- [ ] **S10 `DetailColumn`.** Inspector as right column ≥1280 px; Esc returns events; dock below 1280 px.
-- [ ] **S11 `HourRibbon`.** 24 cells with recorded minutes, current hour outline, date text removed.
-- [ ] **S12 Narrow templates.** ≤1024 two columns; ≤760 one column; `MobileControls` → shelf entries.
-- [ ] **S13 Finish.** Rebuild artifact (`make ui-build`), `make check`, `make ui-browser-check`, update `docs/images/*.png`, changelog entries (EN/RU), PR description with before/after screenshots on the fixture demo (`node scripts/build.mjs --fixture-output`).
+- [x] **S10 `DetailColumn`.** As built (e6a8955, 96c492e, 86c12b7): the inspector was already a right flex column (360 px) with a bottom dock on phones, so the step became its tile treatment (violet edge) plus a real fix — detail labels sat inside hover-only `.label-help` and were invisible on desktop (also on main); now label + iconOnly help.
+- [ ] **S11 `HourRibbon`** — not built: the approved mockups carry no ribbon; the chart itself shows recorded ranges as bands and a threshold-crossing strip (`threshold-strip`) under it (96c492e).
+- [x] **S12 Narrow templates.** As built (86c12b7): ≤1024 one-column workspace grid and the events tile hidden; ≤760 the workspace scrolls with stacked timeline tiles (state, chart at 168 px), one-column lanes, 60 vh table with its own scroll; S6f table floor 140 px and shrinkable timeline for short viewports.
+- [x] **S13 Finish.** Commits after S12: 244b8eb, docs/changelog.  Rebuild artifact (`make ui-build`), `make check`, `make ui-browser-check`, update `docs/images/*.png`, changelog entries (EN/RU), PR description with before/after screenshots on the fixture demo (`node scripts/build.mjs --fixture-output`).
 
 ## 12. Risks and mitigations
 

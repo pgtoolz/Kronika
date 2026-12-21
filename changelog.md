@@ -2,6 +2,15 @@
 
 [Русская версия](changelog.ru.md)
 
+## Unreleased
+
+### Web interface
+
+- The recorded hour opens as tiles: every zone has a header, a tone and a coloured edge. The timeline leads with the selected lane's reading, the chart with an hour axis and a threshold-crossing strip, and an events tile that lists the hour's marks.
+- Host shows spark tiles per resource (metric · now · min · max · mean · line) and an honest «Not recorded this hour» tile; PostgreSQL overview rows gain min · max · mean next to the sparkline.
+- Tables: 26 px rows, one column-group label per group, record cards for a handful of rows, a reason chip that explains every automatic layout choice, and `view.*` URL overrides (`view.table=cards|flat`, `view.chart=flat`, `view.events=minutes|list`, `view.map=groups|objects`, `view.reset=1`).
+- The process activity map opens by itself when the table overflows into groups; the inspector detail labels are visible without hover; lens buttons keep 44 px touch targets; phones scroll the workspace with stacked tiles.
+
 ## [1.2.4](https://github.com/pgtoolz/Kronika/releases/tag/v1.2.4)
 
 - Fixed sorting in PostgreSQL Activity.
