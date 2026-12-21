@@ -619,7 +619,7 @@ test("the first Process table does not wait for lanes, summary, or enrichment", 
     assert.ok(firstScreen.rows > 10, JSON.stringify(firstScreen))
     assert.equal(firstScreen.wholeSkeleton, false, JSON.stringify(firstScreen))
     assert.match(firstScreen.summary, /Loading/)
-    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('.timeline-preview').getBoundingClientRect().height`) - 124) <= .5)
+    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('.timeline-preview').getBoundingClientRect().height`) - 196) <= .5)
 
     const snapshotRequests = requests.filter(({ path }) => path.includes("/snapshot"))
     assert.equal(snapshotRequests.some(({ query }) => new URLSearchParams(query).getAll("section").includes("os_meminfo")), false)
@@ -2322,7 +2322,7 @@ test("the first Events table settles before timeline lanes start", { timeout: 60
     held.events = null
     await cdp.waitFor(`document.querySelector('[data-testid="event-entry-title"]') !== null`, "the first Events table", 15_000)
     await lanesRequest
-    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('[data-testid="timeline-empty"], .timeline-preview').getBoundingClientRect().height`) - 124) <= .5)
+    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('[data-testid="timeline-empty"], .timeline-preview').getBoundingClientRect().height`) - 196) <= .5)
 
     ndjson(held.lanes, [{ record: "error", error: "stale" }])
     held.lanes = null
@@ -5021,7 +5021,7 @@ test("tablespace rollups keep exact history, URL drill, Back, search, and narrow
     assert.equal(layout.overflow, false)
     assert.equal(layout.selectors.length, 6)
     assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="inspector-chart"] [data-testid="timeline-metric-select"]') === null`), true)
-    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('.timeline-preview').getBoundingClientRect().height`) - 124) <= .5)
+    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('.timeline-preview').getBoundingClientRect().height`) - 196) <= .5)
     assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="pg-relation-detail"] .chart-expand, [role="dialog"].uplot-expanded') === null`), true)
     await cdp.evaluate(`document.querySelectorAll('.inspector-tabs button')[0].click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="inspector"][data-panel="detail"]') !== null`, "the aggregate Detail restored")
@@ -6399,7 +6399,7 @@ test("production System projections show exact CPU memory and device readings", 
     await cdp.evaluate(`document.querySelectorAll('.inspector-tabs button')[1].click()`)
     await cdp.waitFor(`document.querySelector('.inspector-chart-slot [data-testid="system-os_diskstats-history"]') !== null`, "the device history Chart")
     assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="inspector-chart"] [data-testid="timeline-metric-select"]') === null`), true)
-    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('.timeline-preview').getBoundingClientRect().height`) - 124) <= .5)
+    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('.timeline-preview').getBoundingClientRect().height`) - 196) <= .5)
     await cdp.evaluate(`([...document.querySelectorAll('[data-testid="system-os_diskstats-history"] .system-history-selector button')].find((button) => button.textContent.includes('Read latency'))).click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="system-os_diskstats-history"] .chart-current')?.textContent === "5 ms"`, "the selected read-latency value", 15_000)
     await hoverContractChart(cdp, "system-os_diskstats-history")
