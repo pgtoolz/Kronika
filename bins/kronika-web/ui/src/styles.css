@@ -1518,8 +1518,27 @@ button:disabled, select:disabled { cursor: default; }
   .tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) .chart-clock time { display: none; }
 }
 .tile--chart .u-cursor-x { border-color: var(--color-fg3); }
-.tile--chart .marker-cluster-badge { background: transparent; border: 0; box-shadow: none; color: var(--color-fg3); }
-.tile--chart .marker-cluster-badge strong { font-size: 11px; font-weight: 500; }
+.marker-cluster-badge { display: flex; width: 100%; justify-content: center; }
+.marker-cluster-badge > span { container-type: inline-size; display: flex; flex: 1; max-width: 42px; align-items: center; justify-content: center; gap: 2px; }
+.marker-cluster-badge svg { width: 8px; height: 8px; }
+.marker-cluster-badge strong { font: 500 11px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--color-fg); }
+@container (width < 32px) {
+  .marker-cluster-badge svg { display: none; }
+  .marker-cluster-badge [data-kind=event] strong { color: var(--color-event); }
+  .marker-cluster-badge [data-kind=known_bad] strong { color: var(--color-bad); }
+  .marker-cluster-badge [data-kind=spike] strong { color: var(--color-warn); }
+}
+@container (width < 26px) {
+  .marker-cluster-badge [data-long] svg { display: block; }
+  .marker-cluster-badge [data-long] strong { display: none; }
+}
+@container (width < 18px) {
+  .marker-cluster-badge strong { font-size: 10px; }
+}
+@container (width < 13.5px) {
+  .marker-cluster-badge svg { display: block; }
+  .marker-cluster-badge strong { display: none; }
+}
 .timeline-shell--tiles .tile { border-left: 1px solid var(--color-line-strong); }
 .timeline-shell--tiles .tile__head { height: 32px; font-size: 14px; font-weight: 600; }
 .timeline-shell--tiles .tile__sub { font-weight: 400; font-size: 12px; }

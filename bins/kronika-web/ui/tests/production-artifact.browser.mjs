@@ -86,12 +86,17 @@ async function pasteClipboard(cdp) {
 
 test("shared timeline and SQL dock stay in place across views", { timeout: 60_000 }, async () => {
   const html = gunzipSync(await readFile(ARTIFACT))
+  const records = timelineRecords()
+  const spike = records.find(({ record }) => record === "finding")
+  for (const [i, offset] of [-2, -1, 1, 2].entries()) {
+    records.push({ ...spike, row_ordinal: String(200 + i), ts: String(AT + offset) })
+  }
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1")
     if (url.pathname === "/") { response.writeHead(200, { "Content-Type": "text/html" }); response.end(html); return }
     if (url.pathname === "/auth/session") { response.writeHead(204); response.end(); return }
     if (url.pathname === "/api/instance-label") return answerInstanceLabel(response)
-    if (url.pathname === "/api/hour") return ndjson(response, timelineRecords())
+    if (url.pathname === "/api/hour") return ndjson(response, records)
     if (url.pathname.endsWith("/snapshot")) return ndjson(response,
       url.searchParams.getAll("section").includes("pg_stat_statements") ? statementRecords(true) : snapshotRecords())
     ndjson(response, [])
@@ -130,6 +135,8 @@ test("shared timeline and SQL dock stay in place across views", { timeout: 60_00
     })()`
     const before = await cdp.evaluate(header)
     assert.equal(before[4], 196)
+    const counts = () => cdp.evaluate(`[...document.querySelectorAll('.workspace > .timeline-shell [data-marker-count]')].map(b => Number(b.dataset.markerCount))`)
+    assert.deepEqual(await counts(), [2, 3], "separate events a microsecond apart across the half-hour")
     await cdp.evaluate(`[...document.querySelectorAll(".section-bar__tabs button")].find(b => b.textContent === "Statements").click()`)
     assert.deepEqual(await openRow("statements"), activity)
     assert.deepEqual(await cdp.evaluate(header), before)
@@ -137,6 +144,7 @@ test("shared timeline and SQL dock stay in place across views", { timeout: 60_00
     await cdp.waitFor(`document.querySelector('[data-dock="right"] .session-grid') !== null`, "right dock")
     await cdp.evaluate(`[...document.querySelectorAll(".section-bar__tabs button")].find(b => b.textContent === "Activity").click()`)
     assert.equal((await openRow("activity"))[0], "right")
+    assert.deepEqual(await counts(), [2, 3], "narrowing the plot must not regroup events")
     assert.deepEqual(page.errors, [])
   } finally {
     socket?.close()
