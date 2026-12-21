@@ -839,8 +839,11 @@ export function chartOptions(
         stroke: color(chartColor(line.color)),
         width: line.pointsOnly === true ? 0 : seriesWidth ?? (compact ? 1.5 : 2),
         ...(singleSeries && line.pointsOnly !== true ? { fill: (chart: uPlot) => areaFill(chart, color(chartColor(line.color))) } : {}),
+        // Health goes unknown for a few samples whenever the PostgreSQL sample runs late; the
+        // OS metrics underneath never stopped. Bridge gaps up to 40 s, keep real outages visible.
+        ...(line.pointsOnly === true ? {} : { spanGaps: (_line: uPlot.Series, from: number, to: number) => (runtime.current.frame.timestamps[to] ?? 0) - (runtime.current.frame.timestamps[from] ?? 0) <= 40_000_000 }),
         points: { ...(line.pointsOnly === true ? {} : { filter: () => [...(runtime.current.frame.isolated.get(index + 1) ?? [])] }), show: true, size: 5 },
-      })),
+      }) as unknown as uPlot.Series),
     ],
   }
 }
