@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode } from "react"
 
-import { derive, STANDARD_TEMPLATE, tableVariant, type TableOverride, type ViewOverrides } from "./adaptive"
+import { derive, STANDARD_TEMPLATE, tableVariant, type TableOverride, type TableVariant, type ViewOverrides } from "./adaptive"
 import { acceptResponse, loadSeries, type Cell, type DataRow, type Finding, type SnapshotRows } from "./api"
 import { buildMetricSamples } from "./chart"
 import { useDisplayTime } from "./display-time-context"
@@ -260,6 +260,7 @@ export function ProcessTable({
   ticksPerSecond,
   viewOverrides,
   onViewOverride,
+  onVariant,
 }: {
   readonly contextLabel?: string | undefined
   readonly finding?: Finding | null
@@ -285,6 +286,7 @@ export function ProcessTable({
   readonly ticksPerSecond: number | null
   readonly viewOverrides: ViewOverrides
   readonly onViewOverride: (value: TableOverride | undefined) => void
+  readonly onVariant?: ((variant: TableVariant) => void) | undefined
 }) {
   const columns = useMemo<readonly EntityColumn[]>(() => LENS_FIELDS[lens].map((field) => {
     const help = processHeaderHelp(field)
@@ -317,6 +319,7 @@ export function ProcessTable({
   const override = viewOverrides.table
   // An override replaces the automatic variant; "flat" opts out of cards and groups.
   const variant = override === undefined ? autoVariant : tableVariant(eligibleCount, geometry, override)
+  useEffect(() => { onVariant?.(variant) }, [onVariant, variant])
   const rowPx = variant === "fit" ? 30 : undefined
   const status = <>
     <strong>{t("pg.table.shown", {
@@ -386,6 +389,7 @@ export function ProcessTable({
       <EntityTable
       className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
       columns={columns}
+      leading={<span className="tile-title" data-testid="table-title">{t("table.processes")} · {t("reason.rows", { count: rows.length })}</span>}
       requestPhase={requestPhase}
       contextLabel={contextLabel}
       empty={t("table.empty")}

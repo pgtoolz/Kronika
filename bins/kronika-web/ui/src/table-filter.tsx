@@ -9,6 +9,7 @@ import { parseSearch, searchFields, type SearchClause, type SearchError, type Se
 export function TableFilter({
   accessory,
   context,
+  leading,
   kept,
   onContextClear,
   onPattern,
@@ -21,6 +22,7 @@ export function TableFilter({
 }: {
   readonly accessory?: ReactNode | undefined
   readonly context?: string | undefined
+  readonly leading?: ReactNode | undefined
   readonly kept: number
   readonly onContextClear?: (() => void) | undefined
   readonly onPattern?: ((pattern: string) => void) | undefined
@@ -61,6 +63,7 @@ export function TableFilter({
   }
   return <div className="border-b border-line2 bg-s2 px-[7px] py-1 text-fg3" data-search-surface={surface}>
     <div className="flex min-h-[28px] min-w-0 flex-wrap items-center gap-1.5">
+      {leading}
       {context !== undefined && <span className="inline-flex max-w-[58%] items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[var(--radius-xs)] bg-accent-soft pl-1.5 text-xs text-fg coarse:min-h-11" data-testid="entity-context-filter">
         <strong className="overflow-hidden text-ellipsis font-semibold">{context}</strong>
         <button className="inline-flex min-w-0 cursor-pointer items-center gap-[3px] self-stretch border-0 border-l border-accent2 bg-transparent px-[5px] text-fg2 coarse:min-w-11" onClick={onContextClear} type="button"><X aria-hidden="true" size={11} />{t("filter.show_all")}</button>

@@ -343,7 +343,7 @@ function DigestStrip({ bad, minutes }: { readonly bad: boolean; readonly minutes
 // A threshold crossing repeats for as long as the value stays across, so one
 // hour of a busy host is dozens of identical rows. They group the way log
 // events do: one entry per crossed metric, with the hour's shape under it.
-interface MarkGroup {
+export interface MarkGroup {
   readonly key: string
   readonly kind: Finding["kind"]
   readonly metric: FindingMetric

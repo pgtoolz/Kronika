@@ -1211,10 +1211,32 @@ body {
 
 .tile, .process-main { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: var(--radius-md); min-height: 0; min-width: 0; overflow: hidden; }
 .tile { display: flex; flex-direction: column; }
+.tile-title { color: var(--color-fg2); font-size: 12px; font-weight: 600; padding: 0 8px 0 4px; white-space: nowrap; }
+@media (max-width: 760px) { .tile-title { display: none; } }
 .tile--state { border-left-color: var(--color-ok); }
+.tile--events { border-left-color: var(--color-bad); }
+/* The events tile sits right of the chart from 1025 px; below that the page keeps the two-column timeline. */
+.timeline-shell.timeline-shell--events { grid-template-columns: 330px minmax(0, 1fr) 300px; }
+.timeline-events { min-height: 0; }
+.timeline-events .tile__body { overflow-y: auto; padding: 0; }
+.tile-list { list-style: none; margin: 0; padding: 0 4px; }
+.tile-list__row { align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--color-line); color: inherit; cursor: pointer; display: grid; font: inherit; gap: 0 6px; grid-template-columns: 38px 14px minmax(0, 1fr) auto; min-height: 26px; padding: 0 8px; text-align: left; width: 100%; }
+.tile-list__row:hover { background: var(--color-s3); }
+.tile-list__time { color: var(--color-fg3); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tile-list__badge { align-items: center; color: var(--color-fg3); display: inline-flex; font-size: 11px; justify-content: center; line-height: 1; }
+.tile-list__badge[data-kind="known_bad"] { color: var(--color-bad); }
+.tile-list__badge[data-kind="spike"] { color: var(--color-warn); }
+.tile-list__badge[data-kind="event"] { color: var(--color-event); }
+.tile-list__label { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-list__source { display: none; }
+.tile-list__count { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.tile-empty { color: var(--color-fg3); font-size: 12px; margin: 0; padding: 8px 12px; }
+@media (max-width: 1024px) {
+  .timeline-shell.timeline-shell--events { grid-template-columns: 330px minmax(0, 1fr); }
+  .timeline-events { display: none; }
+}
 .tile--chart { border-left-color: var(--color-acc); }
 .tile--activity { border-left-color: var(--color-acc2); }
-.tile--events { border-left-color: var(--color-bad); }
 .tile--events .tile-row { border-bottom: 1px solid var(--color-line); min-height: 26px; }
 .tile--table, .tile--data { border-left-color: var(--color-ctrl); }
 .tile--detail { border-left-color: var(--color-violet); }
@@ -1281,6 +1303,7 @@ body {
 .timeline-shell--tiles .timeline-rail > button { align-self: flex-end; margin: 4px 10px 6px auto; }
 @media (max-width: 760px) {
   .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .timeline-shell.timeline-shell--events { grid-template-columns: minmax(0, 1fr); }
   .s-grid--processes { grid-template-rows: auto auto auto minmax(140px, 1fr); }
   .ga-tl { max-height: none; overflow: visible; }
 }
@@ -1289,10 +1312,19 @@ body {
 .tile--state .tile__body { display: flex; flex-direction: column; }
 .tile--state .timeline-rail { flex: 1; }
 .tile--state .timeline-lane-slot { display: flex; flex-direction: column; }
-.tile--state .timeline-lanes { align-content: space-evenly; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The state tile leads with the selected lane (hero) and lists the other lanes as label · reading rows. */
+.tile-hero { border-bottom: 1px solid var(--color-line); display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 7px; }
+.tile-hero__value { color: var(--color-fg); font-family: var(--font-mono); font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-hero__sub { color: var(--color-fg3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-hero[data-tone="good"] .tile-hero__value { color: var(--color-ok); }
+.tile-hero[data-tone="warning"] .tile-hero__value { color: var(--color-warn); }
+.tile-hero[data-tone="critical"] .tile-hero__value { color: var(--color-bad); }
+.tile--state .timeline-lanes { align-content: start; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px 12px 6px; }
 .tile--state .timeline-lanes[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
-.tile--state .timeline-lane-name { font-size: 11.5px; }
-.tile--state .timeline-lane-reading { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.tile--state .timeline-lane-label { background: transparent; border-radius: 0; box-shadow: none; height: 24px; }
+.tile--state .timeline-lane-label:hover { background: transparent; }
+.tile--state .timeline-lane-name { font-size: 12px; font-weight: 400; }
+.tile--state .timeline-lane-reading { color: var(--color-fg); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .tile--activity .lens-tabs { border: 1px solid var(--color-ctrl); border-radius: var(--radius-sm); display: inline-flex; overflow: hidden; }
 .tile--activity .lens-tabs > button { background: transparent; border: 0; border-radius: 0; color: var(--color-fg3); font-size: 12px; font-weight: 600; line-height: 24px; padding: 0 9px; }

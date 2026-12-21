@@ -1651,6 +1651,7 @@ events.grouped.lifecycle: "Одна строка на запись жизнен�
 events.field.holding_pids: "Holder PIDs"
 events.marks: "Отметки метрик"
 events.marks.count: "Показатели: {groups} · Срабатывания: {count}"
+events.marks.none: "Отметок за этот час нет"
 events.marks.more: "Ещё {count} отметок"
 events.strip: "Появления по минутам; клик двигает курсор"
 events.more_groups: "Показать ещё {count} групп"

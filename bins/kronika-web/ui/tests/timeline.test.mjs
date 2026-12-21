@@ -643,3 +643,20 @@ test("the collapsed chart shrinks the tiles row", async () => {
   const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
   assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; min-height: 0; \}/)
 })
+
+test("the state tile leads with the selected lane and the events tile sits right of the chart", async () => {
+  const lanePoints = [
+    { segmentId: "s", lane: "health", timestamp: 100, value: 89 },
+    { segmentId: "s", lane: "pg_running", timestamp: 100, value: 4 },
+  ]
+  // Threshold marks need the registry for their source labels (events-view tests cover groupMarks).
+  const health = (value) => [{ logicalName: "health", ordinal: "0", segmentId: "a", timestamp: 103, typeId: "0", values: { os_health: value, overall_health: value, postgres_health: value } }]
+  const html = requestTimeline.render("ready", health(89), "preview", { selectedLane: null, primaryLane: "health", lanePoints })
+  assert.match(html, /<div class="tile-hero" data-tone="good"><strong class="tile-hero__value" data-testid="tile-hero-value">/)
+  assert.match(html, /data-testid="tile-events"/)
+  assert.match(html, /tile-empty" role="status">events\.marks\.none</)
+  const warning = requestTimeline.render("ready", health(60), "preview", { selectedLane: null, primaryLane: "health", lanePoints: [] })
+  assert.match(warning, /data-tone="warning"/)
+  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  assert.match(styles, /\.timeline-shell\.timeline-shell--events \{ grid-template-columns: 330px minmax\(0, 1fr\) 300px; \}/)
+})

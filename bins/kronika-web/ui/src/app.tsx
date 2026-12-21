@@ -36,7 +36,7 @@ import {
   recordedEnvironmentFromContexts,
 } from "./api"
 import type { TableOrder } from "./entity-table"
-import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TilesVariant, ViewOverrides } from "./adaptive"
+import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TableVariant, TilesVariant, ViewOverrides } from "./adaptive"
 import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type PgLens, type Source } from "./address"
 import { ActivityFacts } from "./detail-activity"
 import { DetailDock, PROCESS_HISTORY_FIELDS } from "./detail"
@@ -226,6 +226,8 @@ function App({ locale, onLocale, t }: {
 }) {
   const time = useDisplayTime()
   const opened = useRef(readAddress(window.location.search))
+  // The activity map opens by itself when the table overflows into the groups variant (the user's own toggle wins).
+  const [processTableVariant, setProcessTableVariant] = useState<TableVariant | null>(null)
   const [viewOverrides, setViewOverrides] = useState<ViewOverrides>(() => withoutViewReset(readAddress(window.location.search).viewOverrides))
   const setViewOverride = useCallback((kind: Exclude<keyof ViewOverrides, "reset">, value: string | undefined) => {
     setViewOverrides((current) => {
@@ -1308,10 +1310,10 @@ function App({ locale, onLocale, t }: {
           />
         </div>
         <div className="ga-tl"><Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPreview={previewClock} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} /></div>
-        <div className="ga-act"><ProcessesActivity refreshRevision={refreshVersion} cursor={cursor} hour={hour} locale={locale} onCursor={chooseCursor} onPattern={applyFind} t={t} ticksPerSecond={ticksPerSecond} /></div>
+        <div className="ga-act"><ProcessesActivity defaultOpen={processTableVariant === "groups"} refreshRevision={refreshVersion} cursor={cursor} hour={hour} locale={locale} onCursor={chooseCursor} onPattern={applyFind} t={t} ticksPerSecond={ticksPerSecond} /></div>
         <div className="ga-tbl">
           <div className="process-main grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden">
-            <ProcessTable contextLabel={lens !== "tree" && context?.logicalName === "os_process" ? context.label : undefined} densePageState={lens === "tree" ? "idle" : densePageState} finding={selectedFinding?.logicalName === "os_process" ? selectedFinding : null} findingField={selectedFinding?.logicalName === "os_process" ? fieldNameForLocator(selectedFinding) : null} lens={lens} linkedPids={linkedPids} locale={locale} metadata={lens === "tree" ? undefined : denseMetadata} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onOrder={setOrder} onPattern={applyFind} onRetry={retryDense} onSelect={selectProcess} order={requestOrder} pattern={find} requestPhase={currentTableRequest} rows={processTableRows} searchRequest={visibleSearchRequest} selectedKey={selectedKey} t={t} ticksPerSecond={ticksPerSecond} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("table", value)} />
+            <ProcessTable onVariant={setProcessTableVariant} contextLabel={lens !== "tree" && context?.logicalName === "os_process" ? context.label : undefined} densePageState={lens === "tree" ? "idle" : densePageState} finding={selectedFinding?.logicalName === "os_process" ? selectedFinding : null} findingField={selectedFinding?.logicalName === "os_process" ? fieldNameForLocator(selectedFinding) : null} lens={lens} linkedPids={linkedPids} locale={locale} metadata={lens === "tree" ? undefined : denseMetadata} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onOrder={setOrder} onPattern={applyFind} onRetry={retryDense} onSelect={selectProcess} order={requestOrder} pattern={find} requestPhase={currentTableRequest} rows={processTableRows} searchRequest={visibleSearchRequest} selectedKey={selectedKey} t={t} ticksPerSecond={ticksPerSecond} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("table", value)} />
           </div>
         </div>
       </div>}

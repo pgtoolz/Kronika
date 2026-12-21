@@ -65,11 +65,13 @@ function useHeatmapView(
   return state
 }
 
-function loadActivityOpen(storageKey: string): boolean {
+// null: the user never toggled this ledger, so the page's adaptive default decides.
+function loadActivityOpen(storageKey: string): boolean | null {
   try {
-    return persistentStorage.getItem(storageKey) === "1"
+    const stored = persistentStorage.getItem(storageKey)
+    return stored === null ? null : stored === "1"
   } catch {
-    return false
+    return null
   }
 }
 
@@ -87,11 +89,12 @@ interface RowLabel {
   readonly prefix: string | null
 }
 
-function ActivityLedger({ columns, cursor, cuts, defaultCut, drill, group, headingContext, hour, refreshRevision, keys, label, locale, onCursor, scales, scope = "all", section, storageKey, t }: {
+function ActivityLedger({ columns, cursor, cuts, defaultCut, defaultOpen = false, drill, group, headingContext, hour, refreshRevision, keys, label, locale, onCursor, scales, scope = "all", section, storageKey, t }: {
   readonly columns: number
   readonly cursor: number
   readonly cuts: readonly ActivityCut[]
   readonly defaultCut: string
+  readonly defaultOpen?: boolean | undefined
   readonly drill?: ((row: HeatmapViewRow) => void) | undefined
   readonly group?: readonly string[] | undefined
   readonly headingContext?: ((view: HeatmapView) => string | null) | undefined
@@ -107,7 +110,8 @@ function ActivityLedger({ columns, cursor, cuts, defaultCut, drill, group, headi
   readonly storageKey: string
   readonly t: Translate
 }) {
-  const [open, setOpen] = useState(() => loadActivityOpen(storageKey))
+  const [storedOpen, setStoredOpen] = useState<boolean | null>(() => loadActivityOpen(storageKey))
+  const open = storedOpen ?? defaultOpen
   const [cutId, setCutId] = useState(defaultCut)
   const [scale, setScale] = useState<ScaleMode>("global")
   const [top, setTop] = useState<number>(DEFAULT_TOP)
@@ -150,7 +154,7 @@ function ActivityLedger({ columns, cursor, cuts, defaultCut, drill, group, headi
   }, [maximized])
 
   const toggle = (next: boolean) => {
-    setOpen(next)
+    setStoredOpen(next)
     storeActivityOpen(storageKey, next)
     if (!next) setMaximized(false)
   }
@@ -394,7 +398,8 @@ export function RelationsActivity({ blockSize, cursor, hour, refreshRevision, la
   return <ActivityLedger refreshRevision={refreshRevision} columns={12} cursor={cursor} cuts={cutsForLayouts(indexes ? INDEX_CUTS : TABLE_CUTS, layouts)} defaultCut={indexes ? "idx_scan" : "writes"} drill={drill} group={group} hour={hour} keys={indexes ? INDEX_KEYS : TABLE_KEYS} label={label} locale={locale} onCursor={onCursor} scales={{ blockSize, clockTicks: null }} section={section} storageKey={`kronika.activity-open.${indexes ? "indexes" : "tables"}`} t={t} />
 }
 
-export function ProcessesActivity({ cursor, hour, refreshRevision, locale, onCursor, onPattern, t, ticksPerSecond }: {
+export function ProcessesActivity({ cursor, defaultOpen, hour, refreshRevision, locale, onCursor, onPattern, t, ticksPerSecond }: {
+  readonly defaultOpen?: boolean | undefined
   readonly cursor: number
   readonly hour: number
   readonly refreshRevision: number
@@ -412,7 +417,7 @@ export function ProcessesActivity({ cursor, hour, refreshRevision, locale, onCur
     text: row.identity[0] ?? "—",
     prefix: row.members === null || row.members < 2 ? null : t("activity.members", { count: row.members }),
   })
-  return <ActivityLedger refreshRevision={refreshRevision} columns={60} cursor={cursor} cuts={PROCESS_CUTS} defaultCut="cpu" drill={drill} group={PROCESS_GROUP} hour={hour} keys={PROCESS_KEYS} label={label} locale={locale} onCursor={onCursor} scales={{ blockSize: null, clockTicks: ticksPerSecond }} section="os_process" storageKey="kronika.activity-open.processes" t={t} />
+  return <ActivityLedger refreshRevision={refreshRevision} columns={60} cursor={cursor} cuts={PROCESS_CUTS} defaultCut="cpu" defaultOpen={defaultOpen} drill={drill} group={PROCESS_GROUP} hour={hour} keys={PROCESS_KEYS} label={label} locale={locale} onCursor={onCursor} scales={{ blockSize: null, clockTicks: ticksPerSecond }} section="os_process" storageKey="kronika.activity-open.processes" t={t} />
 }
 
 export function DatabasesActivity({ blockSize, cursor, hour, refreshRevision, layouts, locale, onCursor, onPattern, t }: {

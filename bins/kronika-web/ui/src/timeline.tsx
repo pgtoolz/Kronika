@@ -15,6 +15,7 @@ import { asNumber, compact, humanBytes, humanCores, humanDuration, humanPercent,
 import { emptyHourStatusKey } from "./refresh"
 import { sampleAtOrBefore, uncollectedStart } from "./series-chart"
 import { UPlotChart, type ChartDecoration, type RecordedSeries } from "./uplot-chart"
+import { groupMarks } from "./events-view"
 import { Tile } from "./tile"
 
 export const MARKER_CLUSTER_PX = 88
@@ -218,6 +219,10 @@ export function Timeline({
   const queuePoint = sampleAtOrBefore(lanePoints.filter((point) => point.lane === "disk_queue"), displayCursor)
   const queueReading = diskPoint?.device === undefined ? "" : ` · ${t("use.lane.disk_queue")} ${queuePoint?.timestamp === diskPoint.timestamp && queuePoint.value !== null ? compact(queuePoint.value, locale) : "—"}`
   const selectedReading = (selected === undefined ? "—" : laneReading(selected, displayCursor, locale, t)) + queueReading
+  // The state tile leads with the selected lane's reading; health colours it by its own thresholds.
+  const heroPoint = selected === undefined ? null : sampleAtOrBefore(selected.series[0]?.points ?? [], displayCursor)?.value ?? null
+  const markGroups = useMemo(() => groupMarks(findings, hour, t), [findings, hour, t])
+  const heroTone = selected?.key !== "health" || heroPoint === null ? undefined : heroPoint >= 80 ? "good" : heroPoint >= 50 ? "warning" : "critical"
   const diskTitle = diskPoint?.device === undefined ? "" : `${selectedReading} · ${diskPoint.device.major}:${diskPoint.device.minor}`
   const laneStrip = useRef<HTMLDivElement>(null)
   // S6e: data-columns must survive a render, so the measured slot width lives
@@ -296,7 +301,7 @@ export function Timeline({
     <div className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2">
       {presentation === "inspector"
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
-        : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}><div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
+        : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}>{presentation === "preview" && !compactPicker && selected !== undefined && <div className="tile-hero" data-tone={heroTone}><strong className="tile-hero__value" data-testid="tile-hero-value">{selectedReading}</strong><span className="tile-hero__sub">{t(`lane.${selected.key}.label`)}</span></div>}<div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
           {choices.map((lane) => <LaneLabel
             help={`lane.${lane.key}.help`}
             key={lane.key}
@@ -342,7 +347,7 @@ export function Timeline({
   )
   if (presentation === "preview") {
     return (
-      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
+      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
         <Tile headExtra={openChart} kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>
@@ -357,6 +362,19 @@ export function Timeline({
             {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
           </Tile>
         )}
+        <Tile className="timeline-events" kind="events" sub={t("events.marks.count", { groups: markGroups.length, count: findings.length })} testid="tile-events" title={t("tile.events")} t={t}>
+          {markGroups.length === 0
+            ? <p className="tile-empty" role="status">{t("events.marks.none")}</p>
+            : <ul className="tile-list">{markGroups.map((group) => <li key={group.key}>
+                <button className="tile-list__row" onClick={() => { const first = group.findings[0]; if (first !== undefined) onFinding(first, group.findings) }} type="button">
+                  <time className="tile-list__time">{time.timestamp(group.findings[0]?.timestamp ?? cursor)}</time>
+                  <span aria-hidden="true" className="tile-list__badge" data-kind={group.kind}>{group.kind === "spike" ? "▲" : group.kind === "event" ? "◆" : "!"}</span>
+                  <span className="tile-list__label">{group.metric.label}</span>
+                  <span className="tile-list__source">{group.source}</span>
+                  <strong className="tile-list__count">×{group.findings.length}</strong>
+                </button>
+              </li>)}</ul>}
+        </Tile>
       </section>
     )
   }
