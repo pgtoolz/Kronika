@@ -684,7 +684,7 @@
 
 .inspector {
   background: var(--color-s2);
-  border-left: 1px solid var(--color-line3);
+  border-left: 2px solid var(--color-violet);
   display: flex;
   flex: 0 0 var(--inspector-width);
   flex-direction: column;
@@ -1321,9 +1321,16 @@ body {
 .timeline-shell--tiles .timeline-rail > button { align-self: flex-end; margin: 4px 10px 6px auto; }
 @media (max-width: 760px) {
   .timeline-shell--tiles { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .timeline-shell--tiles .tile--chart .tile__body { height: 168px; min-height: 168px; }
+  @media (max-width: 599px) { .timeline-shell--tiles .tile--chart .tile__body { height: auto; min-height: 0; } }
+  .timeline-shell--tiles .tile--state .timeline-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .timeline-shell.timeline-shell--events { grid-template-columns: minmax(0, 1fr); }
-  .s-grid--processes { grid-template-rows: auto auto auto minmax(140px, 1fr); }
-  .ga-tl { max-height: none; overflow: visible; }
+  .s-grid--processes { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(140px, 1fr); height: auto; min-height: 100%; }
+  .ga-tl { margin: 0; max-height: none; min-width: 0; overflow: visible; }
+  .timeline-shell { min-width: 0; width: 100%; }
+  /* Phones scroll the page: stacked timeline tiles, activity map, then a table with its own 60 vh scroll. */
+  .workspace { overflow-y: auto; }
+  .ga-tbl { flex: 0 0 auto; height: 60vh; min-height: 140px; }
 }
 
 /* S6d: the state tile spreads its metric tabs over the whole tile height. */

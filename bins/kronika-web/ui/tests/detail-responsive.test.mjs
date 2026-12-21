@@ -128,6 +128,9 @@ test("every workspace grid template keeps a shrinkable timeline track and a tabl
   }
   assert.match(css, /\.s-grid--processes \{[^}]*grid-template-rows: auto minmax\(96px, calc\(var\(--h-top-row, 196px\) \+ 8px\)\) auto minmax\(140px, 1fr\);/)
   assert.match(css, /\.ga-tl \{ grid-area: tl; min-height: 0; overflow: hidden; \}/)
-  assert.match(css, /@media \(max-width: 760px\) \{[^@]*\.s-grid--processes \{ grid-template-rows: auto auto auto minmax\(140px, 1fr\); \}/)
-  assert.match(css, /@media \(max-width: 760px\) \{[^@]*\.ga-tl \{ max-height: none; overflow: visible; \}/)
+  // Phones: the grid grows with its content (the workspace scrolls) with one column and the same table floor.
+  const phoneBlock = css.slice(css.lastIndexOf("@media (max-width: 760px) {", css.indexOf(".s-grid--processes { flex: 0 0 auto;")))
+  assert.match(phoneBlock, /\.s-grid--processes \{ flex: 0 0 auto; grid-template-columns: minmax\(0, 1fr\); grid-template-rows: auto auto auto minmax\(140px, 1fr\); height: auto; min-height: 100%; \}/)
+  assert.match(phoneBlock, /\.ga-tl \{ margin: 0; max-height: none; min-width: 0; overflow: visible; \}/)
+  assert.match(phoneBlock, /\.workspace \{ overflow-y: auto; \}/)
 })
