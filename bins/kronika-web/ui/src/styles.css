@@ -1743,6 +1743,14 @@ button:disabled, select:disabled { cursor: default; }
 .table-interval { font-variant-numeric: tabular-nums; color: var(--color-fg2); }
 .table-order { padding-left: 12px; border-left: 1px solid var(--color-line-strong); }
 [data-testid="table-status"]:has(.table-order) { flex-wrap: wrap; flex-shrink: 1; white-space: normal; }
+/* Keep the calculation interval and order's space while search replaces them with progress. */
+[data-search-surface="pg_stat_statements"] { container: statement-filter / inline-size; }
+@container statement-filter (max-width: 860px) {
+  [data-testid="table-status"] { flex-basis: 100%; min-height: 2lh; white-space: normal; }
+}
+@container statement-filter (max-width: 480px) {
+  [data-testid="table-status"] { min-height: 4lh; }
+}
 .relation-controls { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--color-panel); }
 .relation-controls > .lensbar:last-child { flex: 1 1 auto; }
 @media (max-width: 760px) { .relation-controls > .lensbar { width: 100%; } }

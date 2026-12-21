@@ -6,6 +6,7 @@ import { copyText } from "./clipboard"
 import { DatabasesActivity, PlansActivity, RelationsActivity, StatementsActivity } from "./activity"
 import type { DataRow, Finding, HourData, LaneContext, SegmentBound, SnapshotRows, StatementScope } from "./api"
 import { buildMetricSamples } from "./chart"
+import { useCursorNavigation } from "./cursor-navigation"
 import { contextMatches, contextualRows, type EntityContext } from "./entity-context"
 import { DetailList, DetailRow } from "./detail-list"
 import { createDisplayTimeFormatter, type DisplayTimeFormatter } from "./display-time"
@@ -1105,6 +1106,15 @@ function PgEntityView({
       : filterTableRows(rows, visibleColumns, pattern ?? "", dense, section),
     [dense, pattern, rows, section, visibleColumns],
   )
+  const navigation = useCursorNavigation()
+  const noMatch = section === "pg_stat_statements" && displayedRows.length === 0
+    && pattern?.trim() && metadata?.from != null && metadata.to !== null
+    ? <>
+        <span>{t("pg.table.interval_no_match", time.range(metadata.from, metadata.to))}</span>
+        {navigation !== null && <button className="cursor-pointer rounded-[var(--radius-xs)] border-0 bg-accent/10 px-2 py-1 text-xs font-medium text-accent disabled:opacity-50" data-testid="statement-next-snapshot" disabled={navigation.pending} onClick={() => navigation.step("next")} type="button">{t("pg.table.next_snapshot")} →</button>}
+        {navigation?.missing === "next" && <span role="status">{t("pg.table.no_next_snapshot")}</span>}
+      </>
+    : undefined
   const lockWait = section === "pg_locks" ? data.lanePoints.filter((point) => point.lane === "pg_lock_waiting" && point.timestamp <= cursor).reduce<import("./api").LanePoint | null>((latest, point) => latest === null || point.timestamp > latest.timestamp ? point : latest, null) : null
   const recordedGraphAt = section === "pg_locks" && ranked.length > 0 ? Math.max(...ranked.map((row) => row.timestamp)) : null
   const snapshotStatus = section === "pg_locks"
@@ -1121,7 +1131,7 @@ function PgEntityView({
   const status = historyField === null ? snapshotStatus : <>{snapshotStatus}<span>{t("system.history")}</span></>
   return <div className={`pg-entity-layout mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)]${contentSized ? "" : " pg-entity-fill"}`} data-content-sized={contentSized || undefined} data-pg-section={sectionName(section)} data-testid="pg-entity-layout">
     <div className={`pg-entity-main min-w-0${contentSized ? "" : " pg-stretch"}`}>
-      <EntityTable accessory={accessory} className={section === "pg_stat_statements" ? "[&_.entity-cell]:text-sm" : undefined} columns={visibleColumns} contentSized={contentSized} contextLabel={activeContext?.label} empty={t(section === "pg_locks" && recordedGraphAt === null && (lockWait?.value ?? 0) > 0 ? "pg.locks.not_recorded" : "table.no_rows")} filterRows={section === "pg_locks" ? filterLockForest : undefined} requestPhase={requestPhase} finding={finding} findingField={finding === null || finding === undefined ? null : fieldNameForLocator(finding)} label={t(`pg.section.${sectionName(section)}`)} locale={locale} onContextClear={onContextClear} onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined} onOrder={onOrder} onPattern={onPattern} onSelect={(row) => { setSelected(row); onSelectedKey?.(rowKey(row)) }} order={activeOrder} pattern={pattern} rowLabel={section === "pg_locks" ? (row) => lockRowLabel(row, t) : undefined} searchRequest={searchRequest} searchSurface={section} serverSorted={dense} rows={rows} selectedKey={selectedRowKey} status={status} t={t} testId={`pg-${sectionName(section)}-table`} />
+      <EntityTable accessory={accessory} className={section === "pg_stat_statements" ? "[&_.entity-cell]:text-sm" : undefined} columns={visibleColumns} contentSized={contentSized} contextLabel={activeContext?.label} empty={t(section === "pg_locks" && recordedGraphAt === null && (lockWait?.value ?? 0) > 0 ? "pg.locks.not_recorded" : "table.no_rows")} noMatch={noMatch} filterRows={section === "pg_locks" ? filterLockForest : undefined} requestPhase={requestPhase} finding={finding} findingField={finding === null || finding === undefined ? null : fieldNameForLocator(finding)} label={t(`pg.section.${sectionName(section)}`)} locale={locale} onContextClear={onContextClear} onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined} onOrder={onOrder} onPattern={onPattern} onSelect={(row) => { setSelected(row); onSelectedKey?.(rowKey(row)) }} order={activeOrder} pattern={pattern} rowLabel={section === "pg_locks" ? (row) => lockRowLabel(row, t) : undefined} searchRequest={searchRequest} searchSurface={section} serverSorted={dense} rows={rows} selectedKey={selectedRowKey} status={status} t={t} testId={`pg-${sectionName(section)}-table`} />
       {paging !== undefined && <div className="lens-tabs max-[760px]:w-full max-[760px]:[&>button]:min-w-0 max-[760px]:[&>button]:flex-1 max-[760px]:[&>button]:px-1" data-testid="table-paging">{paging}</div>}
     </div>
     {selected !== null && <InspectorPortal identity={`postgres:${section}:${rowKey(selected)}`} onClose={() => { setSelected(null); onSelectedKey?.(null) }} title={section === "pg_stat_activity" ? `${t("pg.activity.session")} · PID ${identifier(value(selected, "pid"))}` : section === "pg_stat_statements" ? t("pg.section.statements") : detailTitle(selected, section, t)}><PgDetail allRows={allRows} contexts={data.laneContexts} columns={visibleDetailColumns} cursor={cursor} historyField={selectedHistoryField} historyRevision={historyRevision} hour={Math.floor(cursor / 3_600_000_000) * 3_600_000_000} locale={locale} onCursor={onCursor} onRelated={onRelated} row={selected} section={section} segments={segments ?? NO_SEGMENTS} t={t} /></InspectorPortal>}

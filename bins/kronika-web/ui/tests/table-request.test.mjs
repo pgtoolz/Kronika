@@ -131,10 +131,10 @@ test("compact request placeholders reserve one frame and show empty copy only wh
 test("a content-sized empty table keeps one compact frame while loading", () => {
   const pending = table("pending")
   const ready = table("ready")
-  const height = (markup) => markup.match(/aria-label="Processes"[^>]*style="height:([^"]+)"/)?.[1]
+  const size = (markup) => markup.match(/aria-label="Processes"[^>]*style="([^"]+)"/)?.[1]
 
-  assert.equal(height(pending), "72px")
-  assert.equal(height(ready), "72px")
+  assert.match(size(pending), /height:72px/)
+  assert.match(size(ready), /height:auto;min-height:72px/)
   assert.match(pending, /data-testid="table-skeleton"/)
   assert.doesNotMatch(pending, /No process data at the selected time/)
   assert.match(ready, /No process data at the selected time/)

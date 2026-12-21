@@ -154,6 +154,7 @@ export function EntityTable({
   contentSized = false,
   contextLabel,
   empty,
+  noMatch,
   finding,
   findingField,
   filterRows,
@@ -187,6 +188,7 @@ export function EntityTable({
   readonly contentSized?: boolean | undefined
   readonly contextLabel?: string | undefined
   readonly empty: string
+  readonly noMatch?: ReactNode
   readonly finding?: Finding | null | undefined
   readonly findingField?: string | null | undefined
   readonly filterRows?: ((rows: readonly DataRow[], pattern: string) => readonly DataRow[]) | undefined
@@ -387,7 +389,9 @@ export function EntityTable({
     observer.observe(root)
     return () => observer.disconnect()
   }, [contentSized, rendered.length, width])
-  const contentHeight = contentSized ? (rendered.length === 0 ? 72 : Math.min(310, headHeight + rendered.length * rowHeight)) + horizontalRailHeight : undefined
+  const contentSize = !contentSized ? undefined
+    : rendered.length === 0 && requestPhase !== "pending" ? { height: "auto", minHeight: 72 }
+    : { height: (rendered.length === 0 ? 72 : Math.min(310, headHeight + rendered.length * rowHeight)) + horizontalRailHeight, minHeight: 0 }
   const virtualHeight = virtual.getTotalSize()
   const searchPending = searchRequest.phase === "pending"
   const searchMessage = searchRequest.phase === "pending" || searchRequest.phase === "error"
@@ -416,8 +420,8 @@ export function EntityTable({
     {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{activeMessage ?? status}</div>}
     {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter accessory={<>{sessionNav}{accessory}{columnControls}</>} context={contextLabel} leading={leading} grouped={searchGrouped} kept={serverSorted === true && filterRows === undefined ? -1 : data.length} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={activeMessage ?? status} surface={searchSurface ?? "os_process"} t={t} total={rows.length} />}
     {standaloneMessage && <div className="pointer-events-none absolute left-2 right-2 top-[calc(var(--spacing-head)+4px)] z-40 flex min-h-[24px] items-center rounded-[var(--radius-xs)] border border-line2 bg-s1/95 px-2 py-1 text-xs text-fg3 shadow-sm">{activeMessage}</div>}
-    <div aria-busy={busy} aria-label={label} className={`entity-scroll relative h-[min(310px,36vh)] min-h-[154px] [scroll-padding-inline-end:8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [.process-table_&]:h-auto [.process-table_&]:min-h-0 [.process-table_&]:flex-1 [.pg-entity-layout_&]:h-[min(560px,calc(100dvh-475px))] [.pg-entity-layout_&]:min-h-[100px] [.pg-table-shell_.pg-entity-layout_&]:h-auto [.pg-table-shell_.pg-entity-layout_&]:min-h-0 [.pg-table-shell_.pg-entity-layout_&]:flex-1${contentSized ? " !min-h-0 box-content overflow-x-auto overflow-y-hidden" : " overflow-auto"}`} data-scroll-axis={contentSized ? "horizontal" : "both"} ref={parent} role="table" style={contentHeight === undefined ? undefined : { height: contentHeight }} tabIndex={0}>
-      <div className="entity-head sticky top-0 z-30 flex h-head min-w-full bg-s2 pr-2 coarse:h-11 [&_[role=columnheader]]:select-none" ref={head} role="row" style={{ width: contentWidth }}>
+    <div aria-busy={busy} aria-label={label} className={`entity-scroll relative h-[min(310px,36vh)] min-h-[154px] [scroll-padding-inline-end:8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [.process-table_&]:h-auto [.process-table_&]:min-h-0 [.process-table_&]:flex-1 [.pg-entity-layout_&]:h-[min(560px,calc(100dvh-475px))] [.pg-entity-layout_&]:min-h-[100px] [.pg-table-shell_.pg-entity-layout_&]:h-auto [.pg-table-shell_.pg-entity-layout_&]:min-h-0 [.pg-table-shell_.pg-entity-layout_&]:flex-1${contentSized ? " box-content overflow-x-auto overflow-y-hidden" : " overflow-auto"}`} data-scroll-axis={contentSized ? "horizontal" : "both"} ref={parent} role="table" style={contentSize} tabIndex={0}>
+      <div className="entity-head sticky top-0 z-30 flex h-head min-w-full bg-s2 pr-2 empty:hidden coarse:h-11 [&_[role=columnheader]]:select-none" ref={head} role="row" style={{ width: contentWidth }}>
         {headers.map((header, index) => {
           const sorted = header.column.getIsSorted()
           const group = columnGroup(header.column.columnDef.meta)
@@ -450,7 +454,12 @@ export function EntityTable({
               ? <div aria-hidden="true" className="table-empty" />
               : request.phase === "error"
                 ? <div aria-hidden="true" className="table-empty" />
-                : <p className="table-empty flex items-center gap-2.5">{pattern === "" ? empty : <>{t("filter.none")}{onPattern !== undefined && <button className="cursor-pointer rounded-[var(--radius-xs)] border-0 bg-s3 px-2 py-1 text-xs font-medium text-accent3 transition-colors hover:bg-s4" data-testid="table-clear-filter" onClick={() => onPattern("")} type="button">{t("filter.clear")}</button>}</>}</p>
+                : <div className="table-empty flex flex-wrap items-center gap-2.5 !p-3">
+                    {pattern === "" ? empty : <>
+                      {noMatch ?? t("filter.none")}
+                      {onPattern !== undefined && <button className="cursor-pointer rounded-[var(--radius-xs)] border-0 bg-s3 px-2 py-1 text-xs font-medium text-accent3 transition-colors hover:bg-s4" data-testid="table-clear-filter" onClick={() => onPattern("")} type="button">{t("filter.clear")}</button>}
+                    </>}
+                  </div>
         : <div className="relative" data-testid="virtual-body" style={{ height: virtualHeight, width: contentWidth }}>
           {virtual.getVirtualItems().map((item) => {
             const row = rendered[item.index]

@@ -246,6 +246,7 @@ function App({ locale, onLocale, t }: {
   const [cursor, setCursor] = useState(0)
   const neighborRequest = useRef<AbortController | null>(null)
   const [neighborPending, setNeighborPending] = useState(false)
+  const [neighborMissing, setNeighborMissing] = useState<SnapshotDirection | null>(null)
   const cursorClock = useRef<HTMLSpanElement>(null)
   const cursorClockPreview = useRef<number | null>(null)
   const cursorClockValue = useRef({ cursor, time })
@@ -620,6 +621,7 @@ function App({ locale, onLocale, t }: {
     neighborRequest.current?.abort()
     neighborRequest.current = null
     setNeighborPending(false)
+    setNeighborMissing(null)
     return () => neighborRequest.current?.abort()
   }, [neighborKey])
   const stepCursor = useCallback((direction: SnapshotDirection) => {
@@ -628,11 +630,16 @@ function App({ locale, onLocale, t }: {
     const controller = new AbortController()
     neighborRequest.current = controller
     setNeighborPending(true)
+    setNeighborMissing(null)
     previewClock(null)
     const bounds = reportRange === null ? undefined : { from: reportRange.from, to: reportRange.toExclusive - 1 }
     const stale = () => controller.signal.aborted || neighborOwner.current !== neighborKey
     void loadSnapshotNeighbor(neighborSections, cursor, direction, controller.signal, bounds).then(async (neighbor) => {
-      if (stale() || neighbor === null) return
+      if (stale()) return
+      if (neighbor === null) {
+        setNeighborMissing(direction)
+        return
+      }
       const neighborHour = floorHour(neighbor.at)
       const known = segmentsRef.current.find((segment) => segment.id === neighbor.segmentId)
       if (neighborHour !== hour || known === undefined || known.maxTs < neighbor.at
@@ -669,7 +676,7 @@ function App({ locale, onLocale, t }: {
       setNeighborPending(false)
     })
   }, [cursor, hour, loading, neighborKey, previewClock, refreshing, reportRange])
-  const cursorNavigation = useMemo(() => ({ pending: neighborPending, step: stepCursor }), [neighborPending, stepCursor])
+  const cursorNavigation = useMemo(() => ({ missing: neighborMissing, pending: neighborPending, step: stepCursor }), [neighborMissing, neighborPending, stepCursor])
   const snapshotGeneration = useRef(0)
   const densePage = useRef<{
     failed: string | undefined

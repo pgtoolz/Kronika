@@ -3015,6 +3015,15 @@ test("Statements scope widens for an explicit search and returns to the workload
     if (url.pathname === `/api/segments/${SEGMENT}/snapshot`) {
       if (!url.searchParams.getAll("section").includes("pg_stat_statements")) return ndjson(response, snapshotRecords())
       // The server answers the scope it was asked for: the workload page hides the collector's row and counts it.
+      if (url.searchParams.get("search") === "query_id:9007199254740993") {
+        const at = Number(url.searchParams.get("at"))
+        const count = at === AFTER_AT ? 1 : 0
+        return ndjson(response, statementRecords(true, count).map((record) => {
+          if (record.record === "snapshot_page") return { ...record, from: String(at - 5_000_000), to: String(at) }
+          if (record.record !== "row") return record
+          return { ...record, timestamp: String(at), values: [String(at), "9007199254740993", ...record.values.slice(2)] }
+        }))
+      }
       const workload = url.searchParams.get("scope") === "workload"
       return ndjson(response, statementRecords(true, workload ? 1 : 2, false, workload ? 1 : 2).map((record) => record.record === "snapshot_page"
         ? { ...record, excluded: workload ? "1" : "0" }
@@ -3087,6 +3096,21 @@ test("Statements scope widens for an explicit search and returns to the workload
     await cdp.waitFor(`new URL(location.href).searchParams.get("find") === null && document.querySelectorAll('[data-testid="pg-statements-table"] .entity-row').length === 1`, "the restored workload page", 15_000)
     assert.deepEqual(await scopeState(), { checked: false, locked: false, forced: null, count: "hidden: 1", rows: 1, ledger: true })
     assert.equal(statementScopes().at(-1), "workload")
+
+    const find = "query_id:9007199254740993"
+    await cdp.send("Page.navigate", { url: `${origin}/?at=${AT}&view=pg.statements&find=${encodeURIComponent(find)}&lane=cpu_stall` })
+    await cdp.waitFor(`document.querySelector('[data-testid="statement-next-snapshot"]') !== null`, "empty statement interval", 15_000)
+    assert.equal(await cdp.evaluate(`(() => {
+      const table = document.querySelector('[data-testid="pg-statements-table"]')
+      const scroll = table.querySelector('.entity-scroll')
+      const clear = table.querySelector('[data-testid="table-clear-filter"]').getBoundingClientRect()
+      return scroll.scrollHeight <= scroll.clientHeight && clear.bottom <= scroll.getBoundingClientRect().bottom
+    })()`), true)
+    assert.equal(await cdp.evaluate('new URL(location.href).searchParams.get("at")'), String(AT))
+    await cdp.evaluate(`document.querySelector('[data-testid="statement-next-snapshot"]').click()`)
+    await cdp.waitFor(`new URL(location.href).searchParams.get("at") === "${AFTER_AT}" && document.querySelector('[data-testid="pg-statements-table"] .entity-row') !== null`, "next statement snapshot", 15_000)
+    assert.equal(await cdp.evaluate('new URL(location.href).searchParams.get("find")'), find)
+    assert.equal(await cdp.evaluate('new URL(location.href).searchParams.get("lane")'), "cpu_stall")
     assert.deepEqual(page.errors, [])
     assert.deepEqual(page.external, [])
   } finally {
