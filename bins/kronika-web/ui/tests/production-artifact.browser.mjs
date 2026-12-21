@@ -150,14 +150,10 @@ test("hour refresh updates open Activity ledgers without moving an explicit curs
       window.clearTimeout = (id) => window.__refreshTimers.delete(id) || clear(id)
       window.__tick = () => { const pending = [...window.__refreshTimers.values()]; window.__refreshTimers.clear(); pending.forEach(run => run()) }
     })()` })
-    // The map would open by itself (the table overflows into groups); open it after the first load settles instead.
-    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { localStorage.setItem("kronika.activity-open.processes", "0") } catch {}' })
     await cdp.send("Page.navigate", { url: `${origin}/?at=${AT}` })
     const cells = (count) => cdp.waitFor(`document.querySelectorAll('[data-testid="activity-row-totals"] svg rect').length === ${count}`, `updated ${count} heatmap cells`)
-    const ready = () => cdp.waitFor(`document.querySelector('[data-testid="refresh-action"]')?.disabled === false`, "ready for refresh")
+    const ready = () => cdp.waitFor(`document.querySelector('[data-testid="refresh-action"]')?.disabled === false`, "ready for refresh", 6000).catch(async (error) => { console.error('READY-DEBUG btnDisabled=' + await cdp.evaluate(`document.querySelector('[data-testid="refresh-action"]')?.disabled`) + ' timers=' + await cdp.evaluate(`window.__refreshTimers?.size`)); throw error })
     const refresh = async () => { await ready(); await cdp.evaluate(`document.querySelector('[data-testid="refresh-action"]').click()`) }
-    await ready(); await settleLayout(cdp)
-    await cdp.evaluate(`document.querySelector('[data-testid="activity-toggle"]').click()`)
     await cells(1)
     await ready()
     const total = () => cdp.evaluate(`document.querySelector('[data-testid="activity-row-totals"] strong').innerText`)
