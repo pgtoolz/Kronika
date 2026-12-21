@@ -74,6 +74,21 @@ interface VitalRow {
   readonly chart?: ((value: number | null, locale: Locale) => string) | undefined
 }
 
+// min · max · mean over the recorded points, formatted like the row's own numbers.
+export function vitalStats(row: { readonly points: readonly ChartPoint[]; readonly kind: VitalRow["kind"]; readonly chart?: ((value: number | null, locale: Locale) => string) | undefined }, locale: Locale): string {
+  let min = Number.POSITIVE_INFINITY, max = Number.NEGATIVE_INFINITY, sum = 0, count = 0
+  for (const point of row.points) {
+    if (point.value === null) continue
+    if (point.value < min) min = point.value
+    if (point.value > max) max = point.value
+    sum += point.value
+    count += 1
+  }
+  if (count === 0) return "—"
+  const format = (number: number) => row.chart === undefined ? vitalNumber(row.kind, number, locale) : row.chart(number, locale)
+  return `${format(min)} · ${format(max)} · ${format(sum / count)}`
+}
+
 interface VitalBand {
   readonly key: string
   readonly icon: typeof Activity
@@ -184,6 +199,7 @@ function Band({ band, cursor, hour, locale, onCursor, t }: {
             <LabelHelp helpKey={`pg.vitals.row.${row.key}.help`} iconOnly labelKey={`pg.vitals.row.${row.key}`} t={t} />
           </span>
           <strong className="whitespace-nowrap font-mono text-[13px] font-semibold tabular-nums text-fg">{row.headline}</strong>
+          <span className="vital-stats whitespace-nowrap font-mono text-xs tabular-nums text-fg3" title={t("pg.vitals.stats.help")}>{vitalStats(row, locale)}</span>
           <span className="min-w-0"><SparkCell cursor={cursor} end={end} hour={hour} limit={row.limit} max={max} points={row.points} second={row.second} strokeWidth={2} /></span>
           <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-fg3">{row.reading(cursor)}</span>
         </button>

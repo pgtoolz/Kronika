@@ -359,6 +359,7 @@ export function Timeline({
         ) : (
           <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t} actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
             {chart}
+            {presentation === "preview" && <ThresholdStrip cursor={displayCursor} groups={markGroups} hour={hour} t={t} />}
             {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
           </Tile>
         )}
@@ -449,6 +450,20 @@ function toRecordedSeries(lane: TimelineLane, locale: Locale, t: Translate): rea
     unit,
     value: (number: number, place: Locale) => format(number, lane.key, place),
   }))
+}
+
+// Threshold crossings per minute under the chart: one bar per recorded minute, the cursor marked.
+export function ThresholdStrip({ cursor, groups, hour, t }: { readonly cursor: number; readonly groups: readonly { readonly minutes: readonly number[] }[]; readonly hour: number; readonly t: Translate }) {
+  const minutes = Array.from({ length: 60 }, () => 0)
+  for (const group of groups) group.minutes.forEach((count, minute) => { minutes[minute] = (minutes[minute] ?? 0) + count })
+  const total = minutes.reduce((sum, count) => sum + count, 0)
+  const max = Math.max(1, ...minutes)
+  const cursorX = ((cursor - hour) / 3_600_000_000) * 100
+  return <div className="threshold-strip" data-testid="threshold-strip" title={t("chart.marks_per_minute")}>
+    <span className="threshold-strip__label">{t("chart.marks_per_minute")}</span>
+    <span className="threshold-strip__bars">{minutes.map((count, minute) => <span aria-hidden="true" className="threshold-strip__bar" key={minute} style={{ height: `${count === 0 ? 0 : Math.max(12, (count / max) * 100)}%`, left: `${minute * (100 / 60)}%` }} />)}<span aria-hidden="true" className="threshold-strip__cursor" style={{ left: `${cursorX}%` }} /></span>
+    <strong className="threshold-strip__total">{total}</strong>
+  </div>
 }
 
 function LaneLabel({ label, help, fullReading, onSelect, primary, reading, sizer, t }: { readonly label: string; readonly help: string; readonly fullReading: string; readonly onSelect: () => void; readonly primary: boolean; readonly reading: string; readonly sizer: string; readonly t: Translate }) {

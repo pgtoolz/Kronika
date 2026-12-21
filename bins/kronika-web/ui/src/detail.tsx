@@ -226,7 +226,8 @@ function formatProcessChartValue(
 }
 
 function DetailField({ help, label, t, value: output, valueRole }: { readonly help: string; readonly label: string; readonly t: Translate; readonly value: ReactNode; readonly valueRole: DetailValueRole }) {
-  return <DetailRow term={<LabelHelp helpKey={help} labelKey={label} t={t} />} valueRole={valueRole}>{output}</DetailRow>
+  // The label stays visible without hover; only the help dot follows the hover rule.
+  return <DetailRow term={<><span className="detail-dt-label">{t(label)}</span><LabelHelp helpKey={help} iconOnly labelKey={label} t={t} /></>} valueRole={valueRole}>{output}</DetailRow>
 }
 
 function Timestamp({ cell, raw, t }: { readonly cell?: Cell; readonly raw?: number; readonly t: Translate }) {

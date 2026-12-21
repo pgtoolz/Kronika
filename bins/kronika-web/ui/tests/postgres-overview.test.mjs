@@ -87,9 +87,9 @@ test("Overview passport renders as an info tile keeping its chips", async () => 
   assert.match(source, /data-testid="vitals-setting-changes"/)
 })
 
-test("Vital rows lay out on the fixed four-column grid with a two-line narrow fallback", async () => {
+test("Vital rows lay out on the fixed five-column grid (label · value · stats · sparkline · reading) with a two-line narrow fallback", async () => {
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
-  assert.match(css, /\.vital-row \{ align-items: center; border-bottom: 1px solid var\(--color-line\); column-gap: 12px; display: grid; grid-template-columns: 220px max-content minmax\(160px, 1fr\) 72px; min-height: 30px; \}/)
+  assert.match(css, /\.vital-row \{ align-items: center; border-bottom: 1px solid var\(--color-line\); column-gap: 12px; display: grid; grid-template-columns: 220px max-content max-content minmax\(120px, 1fr\) 72px; min-height: 30px; \}/)
   assert.match(css, /\.vital-label \{ color: var\(--color-fg3\); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/)
   assert.match(css, /\.vital-row:hover \.label-help,/)
   assert.match(css, /@media \(max-width: 760px\) \{ \.vital-row \{ grid-template-columns: minmax\(0, 1fr\) auto; \} \}/)
