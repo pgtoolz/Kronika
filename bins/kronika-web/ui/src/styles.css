@@ -1235,6 +1235,19 @@ body {
 .threshold-strip__bar { background: var(--color-warn); bottom: 0; opacity: .85; position: absolute; }
 .threshold-strip__cursor { background: var(--color-fg3); bottom: -2px; position: absolute; top: -2px; width: 1px; }
 .threshold-strip__total { color: var(--color-fg3); font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.pg-side-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+.bars-tile .tile__body { padding: 2px 4px 4px; }
+.bar-row { align-items: center; border-bottom: 1px solid var(--color-line); display: grid; gap: 0 10px; grid-template-columns: minmax(70px, max-content) minmax(0, 1fr) 48px; min-height: 24px; padding: 0 8px; }
+.bar-row__label { color: var(--color-fg2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row__track { background: var(--color-s3); border-radius: 2px; display: block; height: 8px; overflow: hidden; }
+.bar-row__track > i { background: var(--color-acc); border-radius: 2px; display: block; height: 100%; }
+.bar-row__count { color: var(--color-fg); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.mark-row { align-items: center; border-bottom: 1px solid var(--color-line); display: grid; gap: 0 10px; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr) 48px; min-height: 24px; padding: 0 8px; }
+.mark-row__label { color: var(--color-fg2); font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark-row__bars { display: block; height: 14px; position: relative; }
+.mark-row__bars > i { background: var(--color-warn); bottom: 0; opacity: .85; position: absolute; width: 1.5%; }
+.mark-row__count { color: var(--color-fg); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+@media (max-width: 1024px) { .pg-side-grid { grid-template-columns: minmax(0, 1fr); } }
 .tile--state { border-left-color: var(--color-ok); }
 .tile--events { border-left-color: var(--color-bad); }
 /* The events tile sits right of the chart from 1025 px; below that the page keeps the two-column timeline. */

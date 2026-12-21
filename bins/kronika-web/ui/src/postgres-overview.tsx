@@ -1,11 +1,11 @@
 import { Activity, ChevronDown, ChevronRight, Gauge, HardDrive, Hourglass, Layers, ShieldAlert } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { loadSeries, type DataRow, type HourData, type LanePoint } from "./api"
+import { loadSeries, sectionRows, type DataRow, type Finding, type HourData, type LanePoint } from "./api"
 import { useDisplayTime } from "./display-time-context"
 import { LabelHelp, type Translate } from "./help"
 import { useHistoryRequest } from "./history-request"
-import { asNumber, compact, humanBytes, humanDuration, humanPercent, value, type Locale } from "./model"
+import { asNumber, compact, humanBytes, humanDuration, humanPercent, snapshot, value, type Locale } from "./model"
 import {
   anchoredSeries,
   counterGroups,
@@ -22,6 +22,7 @@ import {
 import { SeriesChart, readingAt, type ChartPoint } from "./series-chart"
 import { SparkCell } from "./spark-cell"
 import { sparkScaleMax } from "./spark"
+import { MINUTE_COLUMNS } from "./events-groups"
 import { Tile } from "./tile"
 
 const HOUR_US = 3_600_000_000
@@ -104,6 +105,7 @@ export function PostgresOverview({ cursor, data, historyRevision, hour, locale, 
   readonly onCursor: (timestamp: number) => void
   readonly t: Translate
 }) {
+  const time = useDisplayTime()
   const present = useMemo(() => Object.entries(STREAM_FIELDS)
     .filter(([, [section]]) => data.availableSections.includes(section))
     .map(([key]) => key)
@@ -133,7 +135,69 @@ export function PostgresOverview({ cursor, data, historyRevision, hour, locale, 
   if (present === "") return null
   return <section className="mt-2" data-testid="postgres-vitals">
     <VitalsBody cursor={cursor} data={data} hour={hour} locale={locale} onCursor={onCursor} status={streams.status} streams={streams.value} t={t} />
+    <div className="pg-side-grid" data-testid="pg-overview-side">
+      <BarsTile entries={countBy(snapshot(sectionRows(data, "pg_stat_activity"), cursor), "datname")} sub={time.clock(cursor)} testid="pg-bars-datname" title={t("pg.overview.databases")} t={t} />
+      <BarsTile entries={countBy(snapshot(sectionRows(data, "pg_stat_activity"), cursor), "application_name")} sub={time.clock(cursor)} testid="pg-bars-application" title={t("pg.overview.applications")} t={t} />
+      <MarksTile findings={data.findings} hour={hour} testid="pg-marks" title={t("pg.overview.marks")} t={t} />
+    </div>
   </section>
+}
+
+// «By databases» / «By applications»: sessions of the activity snapshot at the cursor, counted per key.
+export function countBy(rows: readonly DataRow[], key: string): readonly { readonly label: string; readonly count: number }[] {
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    const raw = value(row, key)
+    const label = raw === null || raw === undefined || raw === "" ? "—" : String(raw)
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  return [...counts.entries()].map(([label, count]) => ({ label, count })).sort((left, right) => right.count - left.count || left.label.localeCompare(right.label))
+}
+
+export function BarsTile({ entries, sub, testid, title, t }: { readonly entries: readonly { readonly label: string; readonly count: number }[]; readonly sub: string; readonly testid: string; readonly title: string; readonly t: Translate }) {
+  const max = Math.max(1, ...entries.map(({ count }) => count))
+  const shown = entries.slice(0, 8)
+  const others = entries.slice(8).reduce((sum, { count }) => sum + count, 0)
+  return <Tile className="bars-tile" kind="data" {...(entries.length === 0 ? {} : { sub })} testid={testid} title={title} t={t}>
+    {entries.length === 0
+      ? <p className="tile-empty" role="status">{t("pg.overview.no_activity")}</p>
+      : <div className="tile-list">{shown.map(({ label, count }) => <div className="bar-row" key={label}>
+          <span className="bar-row__label" title={label}>{label}</span>
+          <span aria-hidden="true" className="bar-row__track"><i style={{ width: `${Math.max(3, (count / max) * 100)}%` }} /></span>
+          <strong className="bar-row__count">{count}</strong>
+        </div>)}
+        {others > 0 && <div className="bar-row"><span className="bar-row__label">{t("pg.overview.others", { count: String(entries.length - 8) })}</span><span aria-hidden="true" className="bar-row__track"><i style={{ width: `${Math.max(3, (others / max) * 100)}%` }} /></span><strong className="bar-row__count">{others}</strong></div>}
+      </div>}
+  </Tile>
+}
+
+// «Threshold marks»: one row per crossed metric with the hour's shape under it, like the Events page.
+export function MarksTile({ findings, hour, testid, title, t }: { readonly findings: readonly Finding[]; readonly hour: number; readonly testid: string; readonly title: string; readonly t: Translate }) {
+  const groups = useMemo(() => {
+    const byMetric = new Map<string, { label: string; minutes: number[]; count: number; first: number; last: number }>()
+    for (const finding of findings) {
+      if (finding.kind === "event") continue
+      const label = finding.logicalName
+      const minute = Math.floor((finding.timestamp - hour) / 60_000_000)
+      const entry = byMetric.get(label) ?? { label, minutes: Array.from({ length: MINUTE_COLUMNS }, () => 0), count: 0, first: finding.timestamp, last: finding.timestamp }
+      if (minute >= 0 && minute < MINUTE_COLUMNS) entry.minutes[minute] = (entry.minutes[minute] ?? 0) + 1
+      entry.count += 1
+      entry.first = Math.min(entry.first, finding.timestamp)
+      entry.last = Math.max(entry.last, finding.timestamp)
+      byMetric.set(label, entry)
+    }
+    return [...byMetric.values()].sort((left, right) => right.count - left.count)
+  }, [findings, hour])
+  const max = Math.max(1, ...groups.flatMap(({ minutes }) => minutes))
+  return <Tile className="bars-tile" kind="events" sub={t("events.marks.count", { groups: groups.length, count: findings.length })} testid={testid} title={title} t={t}>
+    {groups.length === 0
+      ? <p className="tile-empty" role="status">{t("events.marks.none")}</p>
+      : groups.map((group) => <div className="mark-row" key={group.label}>
+          <span className="mark-row__label" title={group.label}>{group.label}</span>
+          <span aria-hidden="true" className="mark-row__bars">{group.minutes.map((count, minute) => count === 0 ? null : <i key={minute} style={{ height: `${Math.max(15, (count / max) * 100)}%`, left: `${(minute / MINUTE_COLUMNS) * 100}%` }} />)}</span>
+          <strong className="mark-row__count">×{group.count}</strong>
+        </div>)}
+  </Tile>
 }
 
 function VitalsBody({ cursor, data, hour, locale, onCursor, status, streams, t }: {
