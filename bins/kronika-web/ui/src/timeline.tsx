@@ -354,6 +354,8 @@ export function Timeline({
       variant={presentation}
     />
   )
+  // Both chart tile forms (plot and collapsed flat line) carry the lane picker and the series legend.
+  const chartHeadExtra = <><label className="tile-lane-picker"><span aria-hidden="true">{t("tile.lane")}</span><select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label><span className="tile__legend" data-testid="tile-series-legend">{(heroParts ?? []).filter((part, index, all) => all.length === 1 || part.field !== all[0]?.field || index === 0).map((part) => <span className="tile__legend-item" key={part.field}><i aria-hidden="true" className="tile__dash" data-color={part.color} />{part.label} <b>{part.value}</b></span>)}</span></>
   if (presentation === "preview") {
     return (
       <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
@@ -362,11 +364,11 @@ export function Timeline({
         </Tile>
         {chartMode === "flat" ? (
           <>
-            <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} sub={`${t("view.flat")} · min = max`} collapsed testid="tile-chart" t={t} />
+            <Tile kind="chart" title={t(`lane.${selected.key}.label`)} value={selectedReading} sub={`${t("view.flat")} · min = max`} collapsed headExtra={chartHeadExtra} testid="tile-chart" t={t} />
             <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />
           </>
         ) : (
-          <Tile kind="chart" title={t(`lane.${selected.key}.label`)} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t} headExtra={<><label className="tile-lane-picker"><span aria-hidden="true">{t("tile.lane")}</span><select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label><span className="tile__legend" data-testid="tile-series-legend">{(heroParts ?? []).filter((part, index, all) => all.length === 1 || part.field !== all[0]?.field || index === 0).map((part) => <span className="tile__legend-item" key={part.field}><i aria-hidden="true" className="tile__dash" data-color={part.color} />{part.label} <b>{part.value}</b></span>)}</span></>} actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
+          <Tile kind="chart" title={t(`lane.${selected.key}.label`)} headExtra={chartHeadExtra} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t}  actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
             {chart}
             {presentation === "preview" && <ThresholdStrip cursor={displayCursor} groups={markGroups} hour={hour} range={axisWindow} t={t} />}
             {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
