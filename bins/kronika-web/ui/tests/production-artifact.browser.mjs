@@ -2501,9 +2501,10 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 720, mobile: false, width: 320 })
     await settleLayout(cdp)
     const mobileSummary = await cdp.evaluate(`(() => {
-      const bar = document.querySelector('.pg-table-workspace > .lensbar')
-      const summary = bar.querySelector(':scope > .process-summary-inline').getBoundingClientRect()
-      const legend = bar.querySelector(':scope > .process-summary-inline').nextElementSibling.getBoundingClientRect()
+      // S8a: the lens bar is a tile head; the summary and its legend sit inside one trailing wrapper.
+      const bar = document.querySelector('.pg-table-workspace > .pg-lens-head')
+      const summary = bar.querySelector('.process-summary-inline').getBoundingClientRect()
+      const legend = bar.querySelector('.process-summary-inline').nextElementSibling.getBoundingClientRect()
       return {
         documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
         verticalOverlap: Math.min(summary.bottom, legend.bottom) - Math.max(summary.top, legend.top),
