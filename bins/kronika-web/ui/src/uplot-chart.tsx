@@ -156,6 +156,7 @@ export function UPlotChart({
   decorations = NO_DECORATIONS,
   markerLayer,
   navigationTimestamps,
+  window: axisWindow,
   onPlotWidth,
   stats = false,
   status,
@@ -176,6 +177,7 @@ export function UPlotChart({
   readonly locale: Locale
   readonly markerLayer?: ReactNode | undefined
   readonly navigationTimestamps?: readonly number[] | undefined
+  readonly window?: readonly [number, number] | undefined
   readonly onCursor?: ((timestamp: number) => void) | undefined
   readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onStep?: ((direction: SnapshotDirection) => void) | undefined
@@ -206,6 +208,8 @@ export function UPlotChart({
   const [hovered, setHovered] = useState<number | null>(null)
   const [keyboardIndex, setKeyboardIndex] = useState(0)
   const end = hour + 3_600_000_000
+  // A partly recorded hour may open on its recorded window; the hour stays the container.
+  const [x0, x1] = axisWindow ?? [hour, end]
   const [isolatedChoice, setIsolatedChoice] = useState<string | null | undefined>(undefined)
   const isolatedId = isolate === undefined
     ? null
@@ -253,7 +257,7 @@ export function UPlotChart({
       observer?.observe(element)
       return () => observer?.disconnect()
     }
-    const options = chartOptions(topology, runtime, hour, end, selectedRef, Math.max(1, Math.round(initialBounds.width)), Math.max(1, Math.round(initialBounds.height)), compact, variant !== "default", markerLayer !== undefined, seriesWidth, axisFontSize, grid, (chart) => {
+    const options = chartOptions(topology, runtime, hour, end, x0, x1, selectedRef, Math.max(1, Math.round(initialBounds.width)), Math.max(1, Math.round(initialBounds.height)), compact, variant !== "default", markerLayer !== undefined, seriesWidth, axisFontSize, grid, (chart) => {
       if (variant !== "default") return
       const index = chart.cursor.idx
       const timestamp = index === null || index === undefined ? null : runtime.current.frame.timestamps[index] ?? null
@@ -321,7 +325,7 @@ export function UPlotChart({
         const bounds = element.getBoundingClientRect()
         if (bounds.width === 0) return
         chart.setSize({ width: Math.max(1, Math.round(bounds.width)), height: Math.max(1, Math.round(bounds.height)) })
-        chart.setScale("x", { min: hour, max: end })
+        chart.setScale("x", { min: x0, max: x1 })
       })
     }
     resize()
@@ -561,14 +565,18 @@ export function chartTimeRange(hour: number, end: number, width: number, gutter 
 // The hour axis splits on the 15-minute grid instead, thinned when narrow.
 export function hourAxisSplits(hour: number, rangeMin: number, rangeMax: number, minSpace: number, pixelsPerHour: number): number[] {
   const hourUs = 3_600_000_000
-  let step = hourUs
-  for (const candidate of [900_000_000, 1_800_000_000, hourUs]) {
+  const minute = 60_000_000
+  // The finest step that keeps labels apart and at most eight of them; a fitted
+  // window (a partly recorded hour) gets minute-level ticks, a full hour quarters or less.
+  const steps = [1, 2, 5, 10, 15, 20, 30, 60].map((minutes) => minutes * minute)
+  let step = steps.at(-1)!
+  for (const candidate of steps) {
     step = candidate
-    if (pixelsPerHour * (candidate / hourUs) >= minSpace) break
+    if (pixelsPerHour * (candidate / hourUs) >= minSpace && (rangeMax - rangeMin) / candidate <= 8) break
   }
   const splits: number[] = []
   for (let tick = hour + Math.max(0, Math.ceil((rangeMin - hour) / step)) * step; tick <= rangeMax; tick += step) splits.push(tick)
-  if (splits.at(-1) !== rangeMax) splits.push(rangeMax)
+  if (splits.at(-1) !== rangeMax && pixelsPerHour * ((rangeMax - (splits.at(-1) ?? rangeMin)) / hourUs) >= minSpace) splits.push(rangeMax)
   return splits
 }
 
@@ -663,6 +671,8 @@ export function chartOptions(
   runtime: { readonly current: ChartRuntimeState },
   hour: number,
   end: number,
+  x0: number,
+  x1: number,
   selected: { readonly current: number | null },
   width: number,
   height: number,
@@ -789,9 +799,9 @@ export function chartOptions(
     ...(markerLane ? { padding: [MARKER_LANE_PX + 2, null, null, null] } : {}),
     // The range follows the live width: a chart created while hidden starts
     // at 1px and would otherwise keep that hour-squeezing range after resizes.
-    scales: { x: { auto: false, range: (plot) => chartTimeRange(hour, end, plot.width, compact ? 38 : 52, topology.partitions.length * (compact ? 46 : 70)), time: false }, ...scales },
+    scales: { x: { auto: false, range: (plot) => chartTimeRange(x0, x1, plot.width, compact ? 38 : 52, topology.partitions.length * (compact ? 46 : 70)), time: false }, ...scales },
     axes: [
-      { scale: "x", side: 2, size: compact ? 18 : 30, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, font: axisFont, space: (_chart, _axis, _scale, _increment, fullDim) => { plotDim = fullDim; return minSpace }, splits: (_chart, _axis, min, max, _incr, _space) => hourAxisSplits(hour, min, Math.min(max, end), minSpace, plotDim * 3_600_000_000 / Math.max(1, max - min)), stroke: color("--color-fg3"), grid: { show: false }, values: (_chart, splits) => splits.map((timestamp) => timestamp > end ? "" : axisTimeLabel(timestamp, runtime.current.time)) },
+      { scale: "x", side: 2, size: compact ? 18 : 30, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, font: axisFont, space: (_chart, _axis, _scale, _increment, fullDim) => { plotDim = fullDim; return minSpace }, splits: (_chart, _axis, min, max, _incr, _space) => hourAxisSplits(hour, min, Math.min(max, x1), minSpace, plotDim * 3_600_000_000 / Math.max(1, max - min)), stroke: color("--color-fg3"), grid: { show: false }, values: (_chart, splits) => splits.map((timestamp) => timestamp > x1 ? "" : axisTimeLabel(timestamp, runtime.current.time)) },
       ...topology.partitions.map(({ key, seriesIndices }, axisIndex) => {
         const initialLine = series[seriesIndices[0]!]!
         return { ...(!compact && initialLine.unit !== "" && initialLine.tickAxis !== "duration" ? { label: () => runtime.current.series[seriesIndices[0]!]?.unit ?? "" } : {}), font: axisFont, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, scale: key, side: axisIndex % 2 === 0 ? 3 : 1, size: (chart: uPlot, values: uPlot.Axis.StaticValues | null) => Math.max(compact ? 46 : 70, axisLabelWidth(chart.ctx, axisFont, values) + (compact ? 4 : 6) + 2 * (compact ? 2 : 4)), stroke: color("--color-fg3"), grid: grid ? { show: true, stroke: color("--color-line-strong"), width: 1, dash: [3, 3] } : { stroke: axisIndex === 0 ? color("--color-line") : "transparent" }, values: (_chart: uPlot, splits: number[]) => {

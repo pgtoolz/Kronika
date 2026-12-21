@@ -6,6 +6,7 @@ import { DATABASE_CUTS, INDEX_CUTS, PLAN_CUTS, PROCESS_CUTS, STATEMENT_CUTS, TAB
 import { type StatementScope, loadHeatmap, type DataRow } from "./api"
 import { cgroupDeviceKey, cgroupDevicePrimary, cgroupDeviceSecondary, type CgroupDevicePresentation } from "./cgroup-device"
 import { HOUR_MICROS, collapseHeatmapView, heatmapIntensity, heatmapViewMax, type HeatmapView, type HeatmapViewRow } from "./heatmap"
+import { useDisplayTime } from "./display-time-context"
 import { LabelHelp, type Translate } from "./help"
 import { humanBytes, humanDuration, measure, rawText, value, type Locale } from "./model"
 import { cutsForLayouts } from "./postgres-metrics"
@@ -539,6 +540,7 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
   readonly top: number
   readonly view: HeatmapView
 }) {
+  const time = useDisplayTime()
   const { kind, scale: valueScale } = cutScale(loadedCut, scales)
   const suffix = view.cumulative ? t("unit.per_second") : ""
   const cursorColumn = cursorColumnOf(cursor, view.intervals)
@@ -569,6 +571,8 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
         {cuts.map((candidate) => <button aria-pressed={cut.id === candidate.id} data-testid={`activity-cut-${candidate.id}`} key={candidate.id} onClick={() => onCut(candidate.id)} type="button">{t(`activity.cut.${candidate.id}`)}</button>)}
       </div>
       <LabelHelp helpKey={`activity.cut.${cut.id}.help`} iconOnly labelKey={`activity.cut.${cut.id}`} t={t} />
+      {view.intervals[0] !== undefined && <span className="activity-range" data-testid="activity-range">{view.intervals.length} × {t("activity.interval", { minutes: Math.max(1, Math.round((view.intervals[0].end - view.intervals[0].start + 1) / 60_000_000)) })}</span>}
+      <span aria-hidden="true" className="activity-heat-legend">{t("activity.less")}{[0, 2, 4, 5, 6].map((level) => <i key={level} style={{ background: `var(--color-heat-${level})` }} />)}{t("activity.more")}</span>
       {headingContext !== null && <span aria-label={`${t("system.field.cgroup_path.label")}: ${headingContext}`} className="font-sans text-xs text-fg4" data-testid="activity-heading-context">· <span className="font-mono text-fg2">{headingContext}</span></span>}
     </>}
     actions={<>
@@ -586,12 +590,14 @@ function ActivityPanel({ chosen, cursor, cut, cuts, drill, headingContext, hour,
   >
     {view.entityCount === 0 && <div className="px-3 py-2 font-sans text-sm text-fg4">{t("activity.empty")}</div>}
     {view.entityCount > 0 && <div className={`${maximized ? "min-h-0 flex-1 overflow-y-auto" : ""}${loading ? " animate-pulse opacity-55 transition-opacity" : ""}`} data-loading={loading || undefined}>
-      {view.summary === "mean" && <div className="activity-row font-sans text-xs text-fg4" data-testid="activity-column-headings">
-        <span aria-hidden="true" />
-        <span aria-hidden="true" />
-        <span className="px-2 text-right" data-testid="activity-summary-label">{t("activity.average")}</span>
+      <div className="activity-row activity-row--head" data-testid="activity-column-headings">
+        <span className="px-2">{t("activity.group_label")}</span>
+        <span className="activity-ticks" aria-hidden="true">{[0, 1 / 3, 2 / 3, 1].map((share) => <time key={share} style={{ left: `${share * 100}%` }}>{time.clock(stripAxis(view.totals.cells, view.intervals, hour).start + Math.round((share * stripAxis(view.totals.cells, view.intervals, hour).span) / 60_000_000) * 60_000_000).slice(0, 5)}</time>)}</span>
+        <strong className="px-2 text-right font-normal">{view.summary === "mean"
+          ? <span data-testid="activity-summary-label">{t("activity.average")}</span>
+          : t("activity.recorded")}</strong>
         <strong className="px-2 text-right font-normal">{t("activity.at_cursor")}</strong>
-      </div>}
+      </div>
       <ActivityRow intervals={view.intervals} cells={view.totals.cells} cursor={cursor} help={<LabelHelp helpKey={`${keys.bands}.totals.help`} iconOnly labelKey="activity.totals" t={t} />} hour={hour} max={totalsMax} muted onCursor={onCursor} reading={atCursor(view.totals.cells)} testId="activity-row-totals" text={t("activity.totals")} total={total(view.totals.total)} />
       {view.rows.map((row) => {
         const { detail = null, prefix, semantic = false, text, title } = label(row)
@@ -635,6 +641,16 @@ function ActivityRow({ active = false, cells, cursor, detail = null, help, hour,
   </div>
 }
 
+// The strip's x window: the hour, or the recorded window when at most 60 % of the hour has cells.
+export function stripAxis(cells: readonly (number | null)[], intervals: HeatmapView["intervals"], hour: number): { readonly start: number; readonly span: number } {
+  const recorded = cells.flatMap((cell, index) => cell === null || intervals[index] === undefined ? [] : [index])
+  const first = intervals[recorded[0] ?? -1]
+  const last = intervals[recorded.at(-1) ?? -1]
+  const fitted = first !== undefined && last !== undefined && last.end + 1 - first.start <= 0.6 * HOUR_MICROS
+  const start = fitted ? Math.floor(first.start / 60_000_000) * 60_000_000 : hour
+  return { start, span: hour + HOUR_MICROS - start }
+}
+
 export function ActivityStrip({ cells, cursor, hour, intervals, max, onCursor }: {
   readonly cells: readonly (number | null)[]
   readonly cursor: number
@@ -643,12 +659,15 @@ export function ActivityStrip({ cells, cursor, hour, intervals, max, onCursor }:
   readonly max: number
   readonly onCursor: (timestamp: number) => void
 }) {
-  const cursorX = cursor >= hour && cursor < hour + HOUR_MICROS ? ((cursor - hour) / HOUR_MICROS) * 100 : null
+  // A partly recorded hour (at most 60 % of it) opens on its recorded window, like the timeline axis.
+  const { start: axisStart, span: axisSpan } = stripAxis(cells, intervals, hour)
+  const toX = (timestamp: number) => ((timestamp - axisStart) / axisSpan) * 100
+  const cursorX = cursor >= axisStart && cursor < hour + HOUR_MICROS ? toX(cursor) : null
   const pick = (event: React.MouseEvent<SVGSVGElement>) => {
     event.stopPropagation()
     const bounds = event.currentTarget.getBoundingClientRect()
     if (bounds.width <= 0) return
-    const timestamp = hour + Math.max(0, Math.min(HOUR_MICROS - 1, Math.floor(((event.clientX - bounds.left) / bounds.width) * HOUR_MICROS)))
+    const timestamp = axisStart + Math.max(0, Math.min(axisSpan - 1, Math.floor(((event.clientX - bounds.left) / bounds.width) * axisSpan)))
     const column = cursorColumnOf(timestamp, intervals)
     const instant = column === null ? null : intervalInstant(intervals, column)
     if (instant !== null) onCursor(instant)
@@ -660,8 +679,8 @@ export function ActivityStrip({ cells, cursor, hour, intervals, max, onCursor }:
       const start = Math.max(hour, interval.start)
       const end = Math.min(hour + HOUR_MICROS, interval.end + 1)
       if (start >= end) return null
-      const width = ((end - start) / HOUR_MICROS) * 100
-      return <rect className={`heat-${heatmapIntensity(cell, max)}`} height={8} key={index} width={width * 0.9} x={((start - hour) / HOUR_MICROS) * 100 + width * 0.05} y={0} />
+      const width = ((end - start) / axisSpan) * 100
+      return <rect className={`heat-${heatmapIntensity(cell, max)}`} height={8} key={index} width={width * 0.92} x={toX(start) + width * 0.04} y={0} />
     })}
     {cursorX !== null && <>
       <path className="activity-cursor-halo" d={`M${cursorX.toFixed(3)} 0 V8`} vectorEffect="non-scaling-stroke" />

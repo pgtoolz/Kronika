@@ -155,15 +155,15 @@ export function HourPicker({
       aria-expanded={open}
       aria-haspopup="dialog"
       aria-label={label === null ? t("hour.picker") : `${t("hour.picker")}: ${label.date} · ${label.primary}`}
-      className="flex h-8 min-w-[176px] cursor-pointer flex-col items-start justify-center rounded-[var(--radius-sm)] border border-line2 bg-s2 px-2 text-left text-fg2 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:opacity-45 max-[760px]:min-w-0"
+      className="flex h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border-0 bg-transparent px-2 text-left text-fg2 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:opacity-45 max-[760px]:min-w-0"
       data-testid="hour-picker-trigger"
       disabled={hour === null}
       onClick={show}
       ref={trigger}
       type="button"
     >
-      <strong className="whitespace-nowrap text-xs font-semibold leading-[1.2] text-fg">{label?.primary ?? "—"}</strong>
-      {label !== null && <small className="text-xs leading-none text-fg4">{label.date}</small>}
+      {label !== null && <span className="whitespace-nowrap text-xs text-fg3">{label.date}</span>}
+      <strong className="whitespace-nowrap text-[13px] font-semibold text-fg">{label?.primary ?? "—"}</strong>
     </button>
     <button aria-label={t("hour.next")} className="flex h-8 w-6 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent p-0 text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" data-testid="hour-next" disabled={currentIndex < 0 || currentIndex >= selectable.length - 1} onClick={() => move(currentIndex + 1)} type="button"><ChevronRight aria-hidden="true" size={15} /></button>
     {open && hour !== null && createPortal(<div aria-label={t("hour.picker")} className="fixed left-2.5 top-2.5 z-[1150] grid max-h-[calc(100dvh_-_20px)] w-[min(560px,calc(100vw_-_20px))] grid-cols-2 overflow-auto rounded-[var(--radius-md)] border border-line3 bg-s1 p-2.5 shadow-[var(--shadow-pop)] max-[760px]:w-[min(304px,calc(100vw_-_20px))] max-[760px]:grid-cols-1" data-testid="hour-popover" id="hour-picker-popover" ref={popoverNode} role="dialog" style={popover ?? undefined}>

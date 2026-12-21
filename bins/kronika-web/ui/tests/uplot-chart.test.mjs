@@ -250,13 +250,16 @@ test("the shared time scale reserves a stable right-end label gutter", () => {
   assert.deepEqual(chart.chartTimeRange(hour, end, 1_200, 0), [hour, end])
 })
 
-test("the hour axis splits on the 15-minute grid including hour start and end", () => {
+test("the hour axis splits on the minute grid (ten-minute steps at 778 px per hour) including hour start and end", () => {
   const hour = Date.parse("2026-08-10T15:00:00Z") * 1000
   const end = hour + 3_600_000_000
-  // Drawable width of a 900 px chart: 900 - 70 side axes - 52 gutter.
+  // Drawable width of a 900 px chart: 900 - 70 side axes - 52 gutter: a ten-minute step is 130 px, six labels.
   const splits = chart.hourAxisSplits(hour, hour, end, 84, 900 - 70 - 52)
-  assert.deepEqual(splits, [hour, hour + 900_000_000, hour + 1_800_000_000, hour + 2_700_000_000, end])
-  for (const tick of splits) assert.equal((tick - hour) % 900_000_000, 0)
+  assert.deepEqual(splits, [hour, hour + 600_000_000, hour + 1_200_000_000, hour + 1_800_000_000, hour + 2_400_000_000, hour + 3_000_000_000, end])
+  for (const tick of splits) assert.equal((tick - hour) % 600_000_000, 0)
+  // A fitted window of the recorded part (15:40–16:00 over 780 px) gets five-minute ticks.
+  const fitted = chart.hourAxisSplits(hour, hour + 2_400_000_000, end, 84, 780 * 3_600_000_000 / 1_200_000_000)
+  assert.deepEqual(fitted, [hour + 2_400_000_000, hour + 2_700_000_000, hour + 3_000_000_000, hour + 3_300_000_000, end])
 })
 
 test("narrow hour axes thin the 15-minute grid to 30-minute steps", () => {
@@ -275,15 +278,15 @@ test("the x-axis splits callback thins the hour grid against the constant minimu
   const series = [line("cpu", "%", "y", [])]
   const runtime = { current: { decorations: [], frame: { data: [[], []], isolated: new Map(), timestamps: [] }, locale: "en", navigationTimes: [], series, threshold: undefined, time: (value) => String(value) } }
   const topology = { partitions: [{ key: "y:0", scale: "y", seriesIndices: [0] }], seriesScaleKeys: ["y:0"], signature: "test" }
-  const build = (width) => chart.chartOptions(topology, runtime, hour, end, { current: null }, width, 94, false, false, false, undefined, undefined, false, () => {}, () => {})
+  const build = (width) => chart.chartOptions(topology, runtime, hour, end, hour, end, { current: null }, width, 94, false, false, false, undefined, undefined, false, () => {}, () => {})
   // 360 px per hour: a 15-minute step is 90 px, above the 84 px constant, even though the
   // spacing uPlot found is 100 px — the constant decides, not foundSpace.
   const wide = build(360).axes[0]
   assert.equal(wide.space(null, 0, hour, end, 360), 84)
   assert.deepEqual(wide.splits(null, 0, hour, end, 900_000_000, 100), [hour, hour + 900_000_000, hour + 1_800_000_000, hour + 2_700_000_000, end])
-  // 300 px per hour: a 15-minute step is 75 px, below the constant, so the grid thins to 30 minutes.
+  // 300 px per hour: a 15-minute step is 75 px, below the constant, so the grid thins to 20 minutes.
   const narrow = build(300).axes[0]
-  assert.deepEqual(narrow.splits(null, 0, hour, end, 1_800_000_000, 40), [hour, hour + 1_800_000_000, end])
+  assert.deepEqual(narrow.splits(null, 0, hour, end, 1_800_000_000, 40), [hour, hour + 1_200_000_000, hour + 2_400_000_000, end])
 })
 
 test("the built-in legend stays hidden and chart titles use portal help metadata", async () => {

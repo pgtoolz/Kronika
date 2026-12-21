@@ -314,6 +314,7 @@ export function ProcessTable({
     </button>
     : undefined
   const viewport = useLayoutViewport()
+  const time = useDisplayTime()
   const eligibleCount = metadata?.eligible ?? rows.length
   const { geometry, variant: autoVariant } = tableAdaptive(eligibleCount, viewport)
   const override = viewOverrides.table
@@ -389,7 +390,7 @@ export function ProcessTable({
       <EntityTable
       className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
       columns={columns}
-      leading={<span className="tile-title" data-testid="table-title">{t("table.processes")} · {t("reason.rows", { count: rows.length })}</span>}
+      leading={<span className="tile-title" data-testid="table-title"><b>{t("table.processes")}</b><span>{t("reason.rows", { count: rows.length })}{rows[0] === undefined ? "" : ` · ${time.clock(rows[0].timestamp)}`}</span></span>}
       requestPhase={requestPhase}
       contextLabel={contextLabel}
       empty={t("table.empty")}

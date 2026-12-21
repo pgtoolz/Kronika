@@ -30,15 +30,21 @@ for (const columns of [12, 60]) {
       const strip = activity.ActivityStrip({ cells, cursor: from, hour: HOUR, intervals: recorded, max: columns, onCursor: (at) => picked.push(at) })
       const rects = strip.props.children[0]
       assert.equal(strip.props.viewBox, "0 0 100 8")
+      // A partly recorded hour (at most 60 % of it) opens on its recorded window; a full hour keeps the hour.
+      const span = to - from
+      const fitted = span <= 0.6 * HOUR_MICROS
+      const axisStart = fitted ? Math.floor(from / 60_000_000) * 60_000_000 : HOUR
+      const axisSpan = HOUR + HOUR_MICROS - axisStart
+      const at = (time) => ((time - axisStart) / axisSpan) * 100
       for (const index of [0, Math.floor(columns / 2), columns - 1]) {
         const interval = recorded[index]
-        const width = ((interval.end - interval.start + 1) / HOUR_MICROS) * 100
-        assert.equal(rects[index].props.x, ((interval.start - HOUR) / HOUR_MICROS) * 100 + width * 0.05)
-        assert.equal(rects[index].props.width, width * 0.9)
+        const width = ((interval.end - interval.start + 1) / axisSpan) * 100
+        assert.equal(rects[index].props.x, at(interval.start) + width * 0.04)
+        assert.equal(rects[index].props.width, width * 0.92)
         assert.equal(activity.cursorColumnOf(interval.start, recorded), index)
         assert.equal(activity.cursorColumnOf(interval.end, recorded), index)
         const time = Math.floor((interval.start + interval.end) / 2)
-        strip.props.onClick({ stopPropagation() {}, clientX: 10 + ((time - HOUR) / HOUR_MICROS) * 1000, currentTarget: { getBoundingClientRect: () => ({ left: 10, width: 1000 }) } })
+        strip.props.onClick({ stopPropagation() {}, clientX: 10 + ((time - axisStart) / axisSpan) * 1000, currentTarget: { getBoundingClientRect: () => ({ left: 10, width: 1000 }) } })
         assert.equal(picked.at(-1), interval.end)
         assert.equal(cells[activity.cursorColumnOf(picked.at(-1), recorded)], cells[index])
       }
@@ -48,8 +54,8 @@ for (const columns of [12, 60]) {
       if (partial) {
         strip.props.onClick({ stopPropagation() {}, clientX: 10, currentTarget: { getBoundingClientRect: () => ({ left: 10, width: 1000 }) } })
         assert.equal(picked.length, 3)
-        assert.ok(rects[0].props.x > 58)
-        assert.ok(rects.at(-1).props.x + rects.at(-1).props.width < 76)
+        assert.ok(rects[0].props.x >= 0 && rects[0].props.x < 1)
+        assert.ok(rects.at(-1).props.x + rects.at(-1).props.width <= 100)
       }
     })
   }
