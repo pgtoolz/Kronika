@@ -163,6 +163,20 @@ export function EntityTable({
     ? []
     : [{ id: order.column, desc: order.descending }], [order])
   const parent = useRef<HTMLDivElement>(null)
+  const activity = searchSurface === "pg_stat_activity"
+  const [viewport, setViewport] = useState(0)
+  useLayoutEffect(() => {
+    const root = parent.current
+    if (!activity || root === null) return
+    const measure = () => setViewport(root.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [activity])
+  // TanStack still gives an explicit drag size precedence over this default.
+  const queryWidth = activity ? Math.max(156, viewport - TABLE_END_GUTTER - fields.reduce((sum, field) =>
+    field.field === "query" ? sum : sum + (sizing[field.field] ?? field.width ?? 128), 0)) : 0
   const columns = useMemo<ColumnDef<DataRow>[]>(() => fields.map((field) => ({
     ...tableSortColumn(field, order, searchSurface),
     cell: ({ row }) => {
@@ -181,8 +195,8 @@ export function EntityTable({
       help: field.help,
       label: field.label,
     },
-    size: field.width ?? 128,
-  })), [fields, locale, order, searchSurface, serverSorted, t])
+    size: activity && field.field === "query" && viewport > 0 ? queryWidth : field.width ?? 128,
+  })), [activity, fields, locale, order, queryWidth, searchSurface, serverSorted, t, viewport])
   const data = useMemo(
     () => {
       const filtered = filterRows === undefined
@@ -266,6 +280,18 @@ export function EntityTable({
   const rendered = table.getRowModel().rows
   const virtual = useVirtualizer({ count: rendered.length, estimateSize: () => rowHeight, getScrollElement: () => parent.current, overscan: 10 })
   useLayoutEffect(() => virtual.measure(), [rowHeight, virtual])
+  const sessionIndex = activity && selectedKey ? rendered.findIndex((row) => row.id === selectedKey) : -1
+  const stepSession = (index: number) => {
+    const next = rendered[index]
+    if (!next) return
+    onSelect?.(next.original)
+    virtual.scrollToIndex(index, { align: "auto" })
+  }
+  const sessionNav = sessionIndex >= 0 && <span className="session-nav">
+    <button type="button" aria-label={t("pg.activity.previous")} disabled={sessionIndex === 0} onClick={() => stepSession(sessionIndex - 1)}>↑</button>
+    {sessionIndex + 1} / {rendered.length}
+    <button type="button" aria-label={t("pg.activity.next")} disabled={sessionIndex + 1 === rendered.length} onClick={() => stepSession(sessionIndex + 1)}>↓</button>
+  </span>
   const lastVirtualIndex = virtual.getVirtualItems().at(-1)?.index ?? -1
   useEffect(() => {
     if (onNearEnd !== undefined && rendered.length !== 0 && lastVirtualIndex >= rendered.length - 10) onNearEnd()
@@ -315,7 +341,7 @@ export function EntityTable({
 
   return <section aria-busy={searchPending} className={`entity-table relative min-w-0 overflow-hidden bg-s1${contentSized ? "" : " pg-stretch"}${className === undefined ? "" : ` ${className}`}`} data-testid={testId}>
     {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{activeMessage ?? status}</div>}
-    {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter accessory={accessory} context={contextLabel} leading={leading} grouped={searchGrouped} kept={serverSorted === true && filterRows === undefined ? -1 : data.length} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={activeMessage ?? status} surface={searchSurface ?? "os_process"} t={t} total={rows.length} />}
+    {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter accessory={activity ? <>{sessionNav}{accessory}</> : accessory} context={contextLabel} leading={leading} grouped={searchGrouped} kept={serverSorted === true && filterRows === undefined ? -1 : data.length} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={activeMessage ?? status} surface={searchSurface ?? "os_process"} t={t} total={rows.length} />}
     {standaloneMessage && <div className="pointer-events-none absolute left-2 right-2 top-[calc(var(--spacing-head)+4px)] z-40 flex min-h-[24px] items-center rounded-[var(--radius-xs)] border border-line2 bg-s1/95 px-2 py-1 text-xs text-fg3 shadow-sm">{activeMessage}</div>}
     <div aria-busy={busy} aria-label={label} className={`entity-scroll relative h-[min(310px,36vh)] min-h-[154px] [scroll-padding-inline-end:8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [.process-table_&]:h-auto [.process-table_&]:min-h-0 [.process-table_&]:flex-1 [.pg-entity-layout_&]:h-[min(560px,calc(100dvh-475px))] [.pg-entity-layout_&]:min-h-[100px] [.pg-table-shell_.pg-entity-layout_&]:h-auto [.pg-table-shell_.pg-entity-layout_&]:min-h-0 [.pg-table-shell_.pg-entity-layout_&]:flex-1${contentSized ? " !min-h-0 box-content overflow-x-auto overflow-y-hidden" : " overflow-auto"}`} data-scroll-axis={contentSized ? "horizontal" : "both"} ref={parent} role="table" style={contentHeight === undefined ? undefined : { height: contentHeight }} tabIndex={0}>
       <div className="entity-head sticky top-0 z-30 flex h-head min-w-full bg-s2 pr-2 coarse:h-11 [&_[role=columnheader]]:select-none" ref={head} role="row" style={{ width: contentWidth }}>
@@ -465,7 +491,8 @@ function Cell({ at, cell, field, kind = "text", locale, rate, t, valueScale }: {
   if (kind === "estimated_rows") return <EstimatedRows cell={cell} locale={locale} t={t} />
   const output = cellAriaValue(cell, { field, kind, ...(rate === undefined ? {} : { rate }), ...(valueScale === undefined ? {} : { valueScale }) }, locale, t)
   const className = `entity-value block w-full overflow-hidden text-ellipsis whitespace-nowrap${kind === "id" ? " text-fg2" : kind === "text" ? " text-fg" : ""}`
-  return <span className={className} title={kind === "bytes" || kind === "text" ? output : undefined}>{output}</span>
+  const command = field === "query" ? /^\s*(SELECT|UPDATE|INSERT|DELETE|WITH|DISCARD|ALTER|COPY|BEGIN|COMMIT|SET|VACUUM|CALL)\b/i.exec(output)?.[0] : undefined
+  return <span className={className} title={kind === "bytes" || kind === "text" ? output : undefined}>{command ? <><span className="sql-verb">{command}</span>{output.slice(command.length)}</> : output}</span>
 }
 
 export function cellAriaValue(cell: Cell, field: Pick<EntityColumn, "field" | "kind" | "rate" | "valueScale">, locale: Locale, t: Translate): string {

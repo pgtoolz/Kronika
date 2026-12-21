@@ -100,8 +100,10 @@ export function PostgresRelationsView(props: PostgresRelationsViewProps) {
   const hasMore = metadata?.hasMore === true && metadata.nextCursor !== null
   const status = <>{tableState(metadata, rows.length, pattern, activeOrder, locale, t, time)}<span>{relationScope(filters, rows, t)}</span>{lens === "low_activity" && <span>{t("pg.relation.activity_note")}</span>}<span>{t("system.history")}</span></>
   return <>
+    <div className="relation-controls">
     <RelationLevels filters={filters} level={level} onNavigate={navigate} section={section} t={t} />
     <RelationLenses active={lens} cursor={cursor} locale={locale} onLens={onLens} section={section} summary={summary} t={t} />
+    </div>
     <div className="pg-entity-layout mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)] [.pg-table-shell_&]:min-h-0 [.pg-table-shell_&]:flex-1 [.pg-table-shell_&]:grid-rows-[minmax(0,1fr)] [.pg-table-shell_&]:overflow-hidden" data-pg-section={section === "pg_stat_user_tables" ? "tables" : "indexes"}>
       <EntityTable
         columns={columns}

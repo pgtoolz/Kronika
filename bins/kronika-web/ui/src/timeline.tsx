@@ -108,11 +108,11 @@ export function Timeline({
   const navigation = useCursorNavigation()
   const actions = useContext(TimelineActionsContext)
   const [previewCursor, setPreviewCursor] = useState<number | null>(null)
-  const displayCursor = previewCursor ?? cursor
+  const displayCursor = presentation === "preview" ? cursor : previewCursor ?? cursor
   const preview = useCallback((timestamp: number | null) => {
     setPreviewCursor((current) => current === timestamp ? current : timestamp)
-    onPreview?.(timestamp)
-  }, [onPreview])
+    if (presentation !== "preview") onPreview?.(timestamp)
+  }, [onPreview, presentation])
   useEffect(() => {
     setPreviewCursor(null)
     onPreview?.(null)
@@ -191,8 +191,9 @@ export function Timeline({
     if (first === undefined || last === undefined || last <= first || last - first > 0.6 * 3_600_000_000) return undefined
     return [Math.floor(first / 60_000_000) * 60_000_000, hour + 3_600_000_000]
   }, [cursorTimes, hour, presentation])
-  const markers = useMemo(() => groupFindings(findings, hour, end, plotWidth), [end, findings, hour, plotWidth])
-  const lockMarkers = useMemo(() => groupTimedMarkers(lanePoints.filter((point) => point.locks !== undefined).sort((a, b) => a.timestamp - b.timestamp), hour, end, plotWidth), [end, hour, lanePoints, plotWidth])
+  const [start, stop] = axisWindow ?? [hour, end]
+  const markers = useMemo(() => groupFindings(findings, start, stop, plotWidth), [stop, findings, start, plotWidth])
+  const lockMarkers = useMemo(() => groupTimedMarkers(lanePoints.filter((point) => point.locks !== undefined).sort((a, b) => a.timestamp - b.timestamp), start, stop, plotWidth), [stop, start, lanePoints, plotWidth])
   useEffect(() => {
     const move = (event: KeyboardEvent) => {
       if (event.defaultPrevented || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
@@ -225,14 +226,12 @@ export function Timeline({
   const queuePoint = sampleAtOrBefore(lanePoints.filter((point) => point.lane === "disk_queue"), displayCursor)
   const queueReading = diskPoint?.device === undefined ? "" : ` · ${t("use.lane.disk_queue")} ${queuePoint?.timestamp === diskPoint.timestamp && queuePoint.value !== null ? compact(queuePoint.value, locale) : "—"}`
   const selectedReading = (selected === undefined ? "—" : laneReading(selected, displayCursor, locale, t)) + queueReading
-  // Hero: the selected lane's leading reading; the sub and the chart legend list every series of the lane.
+  // Keep the selected reading in the legend; changing the metric must not move any row.
   const heroParts = useMemo(() => selected === undefined ? null : selected.series.map((line) => {
     const healthAt = selected.key === "health" ? healthEvaluationAtOrBefore(selected.series, displayCursor) : null
     const number = selected.key === "health" ? (healthAt === null ? null : exactValue(line.points, healthAt)) : sampleAtOrBefore(line.points, displayCursor)?.value ?? null
     return { field: line.field, color: line.color, label: selected.key === "health" ? t(`lane.health.${line.field}`) : t(`lane.${selected.key}.label`), value: number === null ? "—" : format(number, selected.key, locale) }
   }), [displayCursor, locale, selected, t])
-  const heroValue = heroParts?.find((part) => part.value !== "—")?.value ?? "—"
-  const heroSub = heroParts === null ? "" : heroParts.map((part) => `${part.label} ${part.value}`).join(" · ")
   const heroPoint = selected === undefined ? null : sampleAtOrBefore(selected.series[0]?.points ?? [], displayCursor)?.value ?? null
   const markGroups = useMemo(() => groupMarks(findings, hour, t), [findings, hour, t])
   const heroTone = selected?.key !== "health" || heroPoint === null ? undefined : heroPoint >= 80 ? "good" : heroPoint >= 50 ? "warning" : "critical"
@@ -267,7 +266,7 @@ export function Timeline({
     if ([...labels].some((label) => label.scrollWidth > label.clientWidth + 1)) setLaneDensity(laneDensity === "full" ? "names" : "picker")
   }, [cursor, laneDensity, laneKeys, laneSlotWidth, locale, plotWidth, presentation, previewCursor, selected?.key, selectedReading])
   const compactPicker = laneDensity === "picker"
-  const markerLayer = <>{selected?.key === "pg_lock_waiting" && lockMarkers.map((points) => <LockGraphMarker key={points[0]!.timestamp} points={points} onActivate={actions?.locks ?? onCursor} share={shareOf(points[0]!.timestamp, hour, end)} t={t} time={time.timestamp} />)}{selected?.key !== "pg_lock_waiting" && markers.map((marker, index) => {
+  const markerLayer = <>{selected?.key === "pg_lock_waiting" && lockMarkers.map((points) => <LockGraphMarker key={points[0]!.timestamp} points={points} onActivate={actions?.locks ?? onCursor} share={shareOf(points[0]!.timestamp, start, stop)} t={t} time={time.timestamp} />)}{selected?.key !== "pg_lock_waiting" && markers.map((marker, index) => {
     const first = marker.findings[0]
     if (first === undefined) return null
     return <FindingMarker
@@ -277,7 +276,7 @@ export function Timeline({
         if (first.timestamp !== cursor) onCursor(first.timestamp)
         onFinding(first, marker.findings)
       }}
-      share={shareOf(first.timestamp, hour, end)}
+      share={shareOf(first.timestamp, start, stop)}
       t={t}
       time={time.timestamp}
     />
@@ -309,14 +308,14 @@ export function Timeline({
     <div className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2">
       {presentation === "inspector"
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
-        : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}>{presentation === "preview" && !compactPicker && selected !== undefined && <div className="tile-hero" data-tone={heroTone}><strong className="tile-hero__value" data-testid="tile-hero-value">{heroValue}</strong><span className="tile-hero__sub">{heroSub}</span></div>}<div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
+        : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}><div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
           {choices.map((lane) => <LaneLabel
             help={`lane.${lane.key}.help`}
             key={lane.key}
             label={`lane.${lane.key}.label`}
             onSelect={() => setSelectedLane(lane.key)}
             primary={lane.key === selected.key}
-            reading={lane.key === selected.key ? laneReading(lane, displayCursor, locale, t) : compactLaneReading(lane, displayCursor, locale, t)}
+            reading={presentation !== "preview" && lane.key === selected.key ? laneReading(lane, displayCursor, locale, t) : compactLaneReading(lane, displayCursor, locale, t)}
             fullReading={laneReading(lane, displayCursor, locale, t)}
             sizer={presentation === "preview" ? "" : widestReadings.get(lane.key)?.[lane.key === selected.key ? "full" : "compact"] ?? ""}
             t={t}
@@ -355,10 +354,35 @@ export function Timeline({
     />
   )
   // Both chart tile forms (plot and collapsed flat line) carry the lane picker and the series legend.
-  const chartHeadExtra = <><label className="tile-lane-picker"><span aria-hidden="true">{t("tile.lane")}</span><select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label><span className="tile__legend" data-testid="tile-series-legend">{(heroParts ?? []).filter((part, index, all) => all.length === 1 || part.field !== all[0]?.field || index === 0).map((part) => <span className="tile__legend-item" key={part.field}><i aria-hidden="true" className="tile__dash" data-color={part.color} />{part.label} <b>{part.value}</b></span>)}</span></>
+  const timeX = (at: number) => `calc(var(--plot-left) + var(--plot-width) * ${(at - start) / Math.max(1, stop - start)})`
+  const hoverAt = previewCursor !== null && previewCursor >= start && previewCursor <= stop && previewCursor !== cursor ? previewCursor : null
+  const clock = (at: number, hover = false) => {
+    if (chartMode === "flat" || at < start || at > stop || stop <= start) return null
+    const left = timeX(at)
+    return <span aria-hidden="true" className={hover ? "chart-clock chart-clock--hover" : "chart-clock"} style={{ left }}>
+      <time style={{ left: `max(0px, calc(184px - ${left}))` }}>{time.clock(at)}</time>
+    </span>
+  }
+  const chartHeadExtra = <>
+    <label className="tile-lane-picker">
+      <select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>
+        {choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}
+      </select>
+    </label>
+    <span className="tile__legend" data-testid="tile-series-legend" data-tone={heroTone}>
+      {heroParts?.map((part, index) => <span className="tile__legend-item" key={part.field}>
+        <i aria-hidden="true" className="tile__dash" data-color={part.color} />
+        {heroParts.length > 1 && part.label}
+        <b data-testid={index === 0 ? "tile-hero-value" : undefined}>{part.value}</b>
+      </span>)}
+    </span>
+    {clock(cursor)}
+    {hoverAt !== null && Math.abs(hoverAt - cursor) * plotWidth > 100 * (stop - start) && Math.min(hoverAt, cursor) > start + 0.12 * (stop - start) && clock(hoverAt, true)}
+  </>
   if (presentation === "preview") {
     return (
-      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
+      <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation} data-lane={selected.key}
+        style={chartMode === "flat" && !compactPicker ? { minHeight: 44 + Math.ceil(choices.length / laneGridColumns(laneSlotWidth)) * 24 } : undefined}>
         <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>
@@ -370,7 +394,8 @@ export function Timeline({
         ) : (
           <Tile kind="chart" title={t(`lane.${selected.key}.label`)} headExtra={chartHeadExtra} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t}  actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
             {chart}
-            {presentation === "preview" && <ThresholdStrip cursor={displayCursor} groups={markGroups} hour={hour} range={axisWindow} t={t} />}
+            {hoverAt !== null && <span className="chart-preview-line" aria-hidden="true" style={{ left: timeX(hoverAt) }} />}
+            {presentation === "preview" && <ThresholdStrip cursor={cursor} groups={markGroups} hour={hour} range={axisWindow} t={t} />}
             {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
           </Tile>
         )}
@@ -474,8 +499,13 @@ export function ThresholdStrip({ cursor, groups, hour, range, t }: { readonly cu
   const at = (timestamp: number) => ((timestamp - start) / span) * 100
   const cursorX = at(cursor)
   return <div className="threshold-strip" data-testid="threshold-strip" title={t("chart.marks_per_minute")}>
-    <span className="threshold-strip__label">{t("chart.marks_per_minute")}</span>
-    <span className="threshold-strip__bars">{minutes.map((count, minute) => <span aria-hidden="true" className="threshold-strip__bar" key={minute} style={{ height: `${count === 0 ? 0 : Math.max(12, (count / max) * 100)}%`, left: `${at(hour + minute * 60_000_000)}%`, width: `${(60_000_000 / span) * 100 - 0.2}%` }} />)}<span aria-hidden="true" className="threshold-strip__cursor" style={{ left: `${cursorX}%` }} /></span>
+    <span className="threshold-strip__label">{t("chart.crossings_short")}</span>
+    <span className="threshold-strip__bars">{minutes.map((count, minute) => {
+      const from = Math.max(start, hour + minute * 60_000_000)
+      const to = Math.min(stop, hour + (minute + 1) * 60_000_000)
+      if (to <= from) return null
+      return <span aria-hidden="true" className="threshold-strip__bar" key={minute} style={{ height: `${count === 0 ? 0 : Math.max(12, (count / max) * 100)}%`, left: `${at(from)}%`, width: `${0.88 * (at(to) - at(from))}%` }} />
+    })}{cursorX >= 0 && cursorX <= 100 && <span aria-hidden="true" className="threshold-strip__cursor" style={{ left: `${cursorX}%` }} />}</span>
     <strong className="threshold-strip__total">{total}</strong>
   </div>
 }

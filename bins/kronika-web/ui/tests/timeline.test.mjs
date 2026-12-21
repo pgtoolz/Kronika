@@ -483,7 +483,7 @@ test("an all-null lock-waiting lane renders the chart tile as missing, not colla
 test("automatic lanes remain automatic while explicit unavailable lanes keep their picker", () => {
   const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
   const automatic = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints })
-  // Preview: the selected lane is the hero above a list that keeps every lane in place (pressed row = charted lane).
+  // The legend and the pressed row identify the same metric without moving any row.
   assert.match(automatic, /data-testid="tile-hero-value">3</)
   assert.match(automatic, /aria-pressed="true"[^>]*>[^]*?lane.pg_waiting.label/)
   const pending = requestTimeline.render("pending", [], "preview", { selectedLane: null, primaryLane: "pg_waiting" })
@@ -647,7 +647,7 @@ test("the collapsed chart shrinks the tiles row", async () => {
   assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; min-height: 0; \}/)
 })
 
-test("the state tile leads with the selected lane and the events tile sits right of the chart", async () => {
+test("state keeps every metric and the chart legend carries the reading and severity", async () => {
   const lanePoints = [
     { segmentId: "s", lane: "health", timestamp: 100, value: 89 },
     { segmentId: "s", lane: "pg_running", timestamp: 100, value: 4 },
@@ -655,7 +655,9 @@ test("the state tile leads with the selected lane and the events tile sits right
   // Threshold marks need the registry for their source labels (events-view tests cover groupMarks).
   const health = (value) => [{ logicalName: "health", ordinal: "0", segmentId: "a", timestamp: 103, typeId: "0", values: { os_health: value, overall_health: value, postgres_health: value } }]
   const html = requestTimeline.render("ready", health(89), "preview", { selectedLane: null, primaryLane: "health", lanePoints })
-  assert.match(html, /<div class="tile-hero" data-tone="good"><strong class="tile-hero__value" data-testid="tile-hero-value">/)
+  assert.doesNotMatch(html, /class="tile-hero"/)
+  assert.match(html, /data-testid="tile-series-legend" data-tone="good"/)
+  assert.match(html, /data-testid="timeline-lane-select"/)
   assert.match(html, /data-testid="tile-events"/)
   assert.match(html, /tile-empty" role="status">events\.marks\.none</)
   const warning = requestTimeline.render("ready", health(60), "preview", { selectedLane: null, primaryLane: "health", lanePoints: [] })

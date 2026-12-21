@@ -250,7 +250,7 @@ export function EventEntryRow({ entry, expanded, hour, locale, onCursor, onToggl
           {subtitle !== null && <small className="truncate text-[12px] text-fg3" title={subtitle}>{subtitle}</small>}
         </span>
       </span>
-      <span className="whitespace-nowrap text-right font-mono text-[13px] font-semibold tabular-nums text-fg">×{compact(entry.count, locale)}</span>
+      <span title={String(entry.count)} className="whitespace-nowrap text-right font-mono text-[13px] font-semibold tabular-nums text-fg">×{compact(entry.count, locale)}</span>
       <span className="max-[760px]:hidden"><MinuteStrip
         fill={entry.tier === "critical" ? "fill-bad" : "fill-accent3"}
         hour={hour}

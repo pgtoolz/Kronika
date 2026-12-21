@@ -217,7 +217,7 @@ function VitalsBody({ cursor, data, hour, locale, onCursor, status, streams, t }
       : <p className="table-empty flex items-baseline" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none mr-[7px] h-[11px] w-[11px] align-[-1px]" />{t("table.loading")}</p>
   }
   const shown = bands.map((band) => ({ ...band, rows: band.rows.filter((row) => row.points.length > 0) })).filter((band) => band.rows.length > 0)
-  return <div className={`grid grid-cols-1 gap-2 min-[1025px]:grid-cols-2${status === "loading" ? " animate-pulse opacity-55" : ""}`}>
+  return <div className={`vitals-grid${status === "loading" ? " animate-pulse opacity-55" : ""}`}>
     <Passport cursor={cursor} locale={locale} onCursor={onCursor} streams={streams} t={t} />
     {shown.length === 0 && <p className="table-empty" role="status">{t("pg.vitals.empty")}</p>}
     {shown.map((band) => <Band band={band} cursor={cursor} hour={hour} key={band.key} locale={locale} onCursor={onCursor} t={t} />)}
@@ -240,6 +240,11 @@ function Band({ band, cursor, hour, locale, onCursor, t }: {
     t={t}
     testid={`vitals-band-${band.key}`}
     title={<span className="flex items-center gap-2"><Icon aria-hidden="true" className="text-fg3" size={13} />{t(`pg.vitals.band.${band.key}`)}</span>}>
+    <div className="vital-row vital-head text-xs text-fg3 px-[9px]">
+      <span>{t("spark.metric")}</span><span>{t("pg.vitals.hour")}</span>
+      <span title={t("pg.vitals.stats.help")}>{t("spark.stats")}</span>
+      <span /><span className="text-right">{t("top.cursor")}</span>
+    </div>
     {band.rows.map((row) => {
       const open = expanded.has(row.key)
       const max = Math.max(
@@ -320,7 +325,7 @@ function Passport({ cursor, locale, onCursor, streams, t }: {
   ].filter((shown) => shown !== null)
   if (chips.length === 0 && changes.length === 0 && restarts.length === 0) return null
   return <Tile
-    className="min-[1025px]:col-span-2"
+    className="vitals-passport"
     kind="info"
     t={t}
     testid="vitals-passport"

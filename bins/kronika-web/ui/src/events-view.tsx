@@ -300,7 +300,7 @@ function EventsDigest({ active, entries, locale, marks, onChoose, t }: {
       count += group.findings.length
       group.minutes.forEach((crossings, minute) => { minutes[minute] = (minutes[minute] ?? 0) + crossings })
     }
-    return { key: MARKS_TILE, label: t("events.marks"), count, minutes, bad: true, section: null } satisfies DigestTile
+    return { key: MARKS_TILE, label: t("events.marks"), count, minutes, bad: false, section: null } satisfies DigestTile
   }, [marks, t])
   const shown = markTile === null ? tiles : [markTile, ...tiles]
   if (shown.length < 2) return null
@@ -317,7 +317,7 @@ function EventsDigest({ active, entries, locale, marks, onChoose, t }: {
       >
         <Icon aria-hidden="true" className={tile.bad ? "text-bad" : "text-fg3"} size={13} />
         <span className="text-xs text-fg3">{tile.label}</span>
-        <strong className="font-mono text-[13px] font-semibold tabular-nums text-fg">{compact(tile.count, locale)}</strong>
+        <strong title={String(tile.count)} className="font-mono text-[13px] font-semibold tabular-nums text-fg">{compact(tile.count, locale)}</strong>
         <DigestStrip bad={tile.bad} minutes={tile.minutes} />
       </button>
     })}

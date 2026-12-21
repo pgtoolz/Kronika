@@ -92,10 +92,11 @@ const ACTIVITY_PID = pgId("pid", "pg.field.pid", 78, true, false)
 const ACTIVITY_BACKEND_TYPE = pgExactText("backend_type", "pg.backend_type", 150, true)
 
 export const ACTIVITY_COLUMNS: readonly EntityColumn[] = [
-  ACTIVITY_PID, pgExactText("datname", "pg.datname", 145, false, false), pgExactText("usename", "pg.usename", 130, false, false), pgText("query", "pg.query", 420),
-  duration("query_duration_ms", 145), duration("transaction_duration_ms", 155),
-  pgExactText("application_name", "pg.application_name", 180, false, false), pgExactText("client_addr", "pg.client_addr", 150),
-  pgExactText("state", "pg.state", 140), pgExactText("wait_event_type", "pg.wait_event_type", 135), pgExactText("wait_event", "pg.wait_event", 155),
+  ACTIVITY_PID, pgExactText("datname", "pg.datname", 94, false, false), pgExactText("usename", "pg.usename", 80, false, false), pgText("query", "pg.query", 420),
+  duration("query_duration_ms", 108), duration("transaction_duration_ms", 100),
+  pgExactText("state", "pg.state", 82), { ...pgExactText("wait_event_type", "pg.wait_event_type", 86), label: "pg.activity.wait_type" },
+  pgExactText("wait_event", "pg.wait_event", 116), pgExactText("application_name", "pg.application_name", 112, false, false),
+  pgExactText("client_addr", "pg.client_addr", 119),
 ]
 
 export const ACTIVITY_DETAIL_COLUMNS: readonly EntityColumn[] = [
@@ -305,10 +306,12 @@ export function lockDetailColumns(t: Translate): readonly EntityColumn[] {
 export const LOCK_COLUMNS: readonly EntityColumn[] = lockColumns((key) => key)
 
 export const DATABASE_COLUMNS: readonly EntityColumn[] = [
-  exactText("datname", 170, true, false), number("numbackends", 135), number("xact_commit", 145), number("xact_rollback", 145), number("sessions", 125),
-  number("tup_returned", 145), number("tup_fetched", 145), number("tup_inserted", 145), number("tup_updated", 145), number("tup_deleted", 145),
-  number("blks_read", 140), number("blks_hit", 140), milliseconds("blk_read_time", 150), milliseconds("blk_write_time", 155),
-  number("temp_files", 125), bytes("temp_bytes", 145), number("conflicts", 125), number("deadlocks", 125), number("frozen_xid_age", 155),
+  exactText("datname", 150, true, false),
+  ...[number("numbackends"), number("xact_commit"), number("xact_rollback"), number("sessions")].map(column => ({ ...column, group: "pg.group.work" })),
+  ...["tup_returned", "tup_fetched", "tup_inserted", "tup_updated", "tup_deleted"].map(field => ({ ...number(field), group: "pg.group.tuples" })),
+  ...[number("blks_read"), number("blks_hit"), milliseconds("blk_read_time"), milliseconds("blk_write_time")].map(column => ({ ...column, group: "pg.group.buffers" })),
+  ...[number("temp_files"), bytes("temp_bytes")].map(column => ({ ...column, group: "pg.group.temp" })),
+  ...[number("conflicts"), number("deadlocks"), number("frozen_xid_age", 155)].map(column => ({ ...column, group: "pg.group.conflicts" })),
 ]
 
 const TABS: readonly { readonly id: PostgresSection; readonly sections?: readonly string[]; readonly divide?: true }[] = [
@@ -455,7 +458,7 @@ export function PostgresView({
     {section === "activity" && available("pg_stat_activity") && <ActivityView context={context} requestPhase={requestPhase} onContextClear={onContextClear} onCursor={onCursor} onRelated={onRelated} onOrder={onOrder} onPattern={onPattern} onSelectedKey={onSelectedKey} order={order} pattern={pattern} cursor={cursor} data={data} finding={focusFinding?.logicalName === "pg_stat_activity" ? focusFinding : null} focus={focus} historyRevision={historyRevision} locale={locale} selectedKey={selectedKey} t={t} />}
     {section === "vacuum" && <VacuumView cursor={cursor} data={data} historyRevision={historyRevision} hour={hour} locale={locale} onCursor={onCursor} onOrder={onOrder} onPattern={onPattern} onRelated={onRelated} onSelectedKey={onSelectedKey} order={order} pattern={pattern} searchRequest={searchRequest} segments={segments} selectedKey={selectedKey} t={t} />}
     {section === "statements" && <><StatementsActivity refreshRevision={historyRevision} blockSize={blockSize} cursor={cursor} hour={hour} layouts={recordedLayouts(segments, "pg_stat_statements")} locale={locale} onCursor={onCursor} onRelated={onRelated} rows={statementRows} scope={statementScope.scope} t={t} /><PostgresLensBar active={statementLens} choices={["load", "per_call", "io", "resources", "stability"]} onChange={onStatementLens} prefix="statement" summary={summary("statements", statementLens)} t={t} /><PgEntityView accessory={<StatementMonitorScope checked={monitorQueries} count={excludedMonitorQueries} forced={statementScope.forced} onChange={onMonitorQueries} t={t} />} columns={statementColumns(statementLens, blockSize, onRelated, t)} context={context} requestPhase={requestPhase} defaultOrder={{ column: statementDefaultOrder(statementLens), descending: true }} densePageState={densePageState} onContextClear={onContextClear} onCursor={onCursor} onLoadMore={onLoadMore} onRetry={onRetry} onOrder={onOrder} onPattern={onPattern} onRelated={onRelated} onSelectedKey={onSelectedKey} pattern={pattern} order={order} cursor={cursor} data={data} finding={focusFinding?.logicalName === "pg_stat_statements" ? focusFinding : null} focus={focus} historyField={statementLens === "stability" ? "cv" : "mean_exec_ms_per_call"} historyRevision={historyRevision} locale={locale} searchRequest={searchRequest} section="pg_stat_statements" segments={segments} selectedKey={selectedKey} t={t} /></>}
-    {section === "plans" && <PostgresLensBar active={planLens} choices={["load", "timing", "io", "identity"]} onChange={onPlanLens} prefix="plan" summary={summary("plans", planLens)} t={t} />}
+    {section === "plans" && available("pg_store_plans") && <PostgresLensBar active={planLens} choices={["load", "timing", "io", "identity"]} onChange={onPlanLens} prefix="plan" summary={summary("plans", planLens)} t={t} />}
     {section === "plans" && available("pg_store_plans") && <><PlansActivity refreshRevision={historyRevision} blockSize={blockSize} cursor={cursor} hour={hour} layouts={recordedLayouts(segments, "pg_store_plans")} locale={locale} onCursor={onCursor} onRelated={onRelated} rows={data.sections.pg_store_plans ?? NO_ROWS} t={t} /><PgEntityView columns={planColumns(planLens, blockSize, onRelated, t)} context={context} requestPhase={requestPhase} defaultOrder={{ column: planDefaultOrder(planLens), descending: true }} densePageState={densePageState} onContextClear={onContextClear} onCursor={onCursor} onLoadMore={onLoadMore} onRetry={onRetry} onRelated={onRelated} onOrder={onOrder} onPattern={onPattern} onSelectedKey={onSelectedKey} pattern={pattern} order={order} cursor={cursor} data={data} finding={focusFinding?.logicalName === "pg_store_plans" ? focusFinding : null} focus={focus} historyField="mean_exec_ms_per_call" historyRevision={historyRevision} locale={locale} searchRequest={searchRequest} section="pg_store_plans" segments={segments} selectedKey={selectedKey} t={t} /></>}
     {section === "plans" && !available("pg_store_plans") && <p className="m-0 border-y border-line2 bg-s1 p-[22px] text-sm text-fg3" data-testid="pg-plans-empty">{t("pg.plans.empty")}</p>}
     {section === "locks" && <PgEntityView columns={locks} context={context} detailColumns={lockDetails} requestPhase={requestPhase} onContextClear={onContextClear} onCursor={onCursor} onOrder={onOrder} onPattern={onPattern} onSelectedKey={onSelectedKey} order={order} pattern={pattern} cursor={cursor} data={data} finding={focusFinding?.logicalName === "pg_locks" ? focusFinding : null} focus={focus} historyField={null} historyRevision={historyRevision} locale={locale} section="pg_locks" selectedKey={selectedKey} t={t} transformRows={buildLockForest} />}
@@ -530,15 +533,12 @@ function ActivityView({ context, cursor, data, finding, focus, historyRevision, 
     (rows: readonly DataRow[]) => visibleActivityRows(rows, { showIdle, showSystem }, focus),
     [focus, showIdle, showSystem],
   )
-  return <>
-    <div className="lensbar flex-wrap" role="group" aria-label={t("pg.section.activity")}>
-      <div className="lens-tabs max-[760px]:w-full max-[760px]:[&>button]:min-w-0 max-[760px]:[&>button]:flex-1 max-[760px]:[&>button]:px-1">
+  const filters = <div className="activity-filters" role="group" aria-label={t("pg.section.activity")}>
+      <span>{t("pg.activity.include")}</span>
         <button aria-pressed={showSystem} data-testid="activity-filter-system" onClick={() => setShowSystem((shown) => !shown)} type="button">{t("pg.activity.system")}</button>
         <button aria-pressed={showIdle} data-testid="activity-filter-idle" onClick={() => setShowIdle((shown) => !shown)} type="button">{t("pg.activity.idle")}</button>
-      </div>
-    </div>
-    <PgEntityView columns={columns} context={context} requestPhase={requestPhase} cursor={cursor} data={data} defaultOrder={ACTIVITY_DEFAULT_ORDER} detailColumns={ACTIVITY_DETAIL_COLUMNS} finding={finding} focus={focus} historyField={null} historyRevision={historyRevision} locale={locale} onContextClear={onContextClear} onCursor={onCursor} onRelated={onRelated} onOrder={onOrder} onPattern={onPattern} onSelectedKey={onSelectedKey} order={activityOrder} pattern={pattern} section="pg_stat_activity" selectedKey={selectedKey} t={t} transformRows={transformRows} />
-  </>
+  </div>
+  return <PgEntityView accessory={filters} columns={columns} context={context} requestPhase={requestPhase} cursor={cursor} data={data} defaultOrder={ACTIVITY_DEFAULT_ORDER} detailColumns={ACTIVITY_DETAIL_COLUMNS} finding={finding} focus={focus} historyField={null} historyRevision={historyRevision} locale={locale} onContextClear={onContextClear} onCursor={onCursor} onRelated={onRelated} onOrder={onOrder} onPattern={onPattern} onSelectedKey={onSelectedKey} order={activityOrder} pattern={pattern} section="pg_stat_activity" selectedKey={selectedKey} t={t} transformRows={transformRows} />
 }
 
 function PostgresLensBar<L extends string>({ active, choices, onChange, prefix, summary, t }: { readonly active: L; readonly choices: readonly L[]; readonly onChange: (lens: L) => void; readonly prefix: "statement" | "plan"; readonly summary?: ReactNode | undefined; readonly t: Translate }) {
@@ -639,7 +639,8 @@ function VacuumView({ cursor, data, historyRevision, hour, locale, onCursor, onO
   return <>
     <div className="tile-head pg-vacuum-head">
       <span className="flex items-center gap-1.5 font-sans text-xs text-fg3">
-        <LabelHelp
+        {t("pg.vacuum.workers.label")}
+        <LabelHelp iconOnly
           helpKey="pg.vacuum.workers.help"
           helpText={intervalSeconds === null ? undefined : `${t("pg.vacuum.workers.help")} ${t("pg.vacuum.cadence", { seconds: compact(intervalSeconds, locale) })}`}
           labelKey="pg.vacuum.workers.label"
@@ -1137,7 +1138,7 @@ function PgEntityView({
       <EntityTable accessory={accessory} className={section === "pg_stat_statements" ? "[&_.entity-cell]:text-sm" : undefined} columns={visibleColumns} contentSized={contentSized} contextLabel={activeContext?.label} empty={t(section === "pg_locks" && recordedGraphAt === null && (lockWait?.value ?? 0) > 0 ? "pg.locks.not_recorded" : "table.no_rows")} filterRows={section === "pg_locks" ? filterLockForest : undefined} requestPhase={requestPhase} finding={finding} findingField={finding === null || finding === undefined ? null : fieldNameForLocator(finding)} label={t(`pg.section.${sectionName(section)}`)} locale={locale} onContextClear={onContextClear} onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined} onOrder={onOrder} onPattern={onPattern} onSelect={(row) => { setSelected(row); onSelectedKey?.(rowKey(row)) }} order={activeOrder} pattern={pattern} rowLabel={section === "pg_locks" ? (row) => lockRowLabel(row, t) : undefined} searchRequest={searchRequest} searchSurface={section} serverSorted={dense} rows={rows} selectedKey={selectedRowKey} status={status} t={t} testId={`pg-${sectionName(section)}-table`} />
       {paging !== undefined && <div className="lens-tabs max-[760px]:w-full max-[760px]:[&>button]:min-w-0 max-[760px]:[&>button]:flex-1 max-[760px]:[&>button]:px-1" data-testid="table-paging">{paging}</div>}
     </div>
-    {selected !== null && <InspectorPortal identity={`postgres:${section}:${rowKey(selected)}`} onClose={() => { setSelected(null); onSelectedKey?.(null) }} title={detailTitle(selected, section, t)}><PgDetail allRows={allRows} contexts={data.laneContexts} columns={visibleDetailColumns} cursor={cursor} historyField={selectedHistoryField} historyRevision={historyRevision} hour={Math.floor(cursor / 3_600_000_000) * 3_600_000_000} locale={locale} onCursor={onCursor} onRelated={onRelated} row={selected} section={section} segments={segments ?? NO_SEGMENTS} t={t} /></InspectorPortal>}
+    {selected !== null && <InspectorPortal identity={`postgres:${section}:${rowKey(selected)}`} onClose={() => { setSelected(null); onSelectedKey?.(null) }} title={section === "pg_stat_activity" ? `${t("pg.activity.session")} · PID ${identifier(value(selected, "pid"))}` : detailTitle(selected, section, t)}><PgDetail allRows={allRows} contexts={data.laneContexts} columns={visibleDetailColumns} cursor={cursor} historyField={selectedHistoryField} historyRevision={historyRevision} hour={Math.floor(cursor / 3_600_000_000) * 3_600_000_000} locale={locale} onCursor={onCursor} onRelated={onRelated} row={selected} section={section} segments={segments ?? NO_SEGMENTS} t={t} /></InspectorPortal>}
   </div>
 }
 
@@ -1162,9 +1163,9 @@ export function tableState(
   return <>
     {focusPreview !== null && <span>{t(`pg.table.focus_${focusPreview}`)}</span>}
     {focusPreview === null && <>
-      <span>{interval}</span>
-      <span>{pattern?.trim() ? t("pg.table.filter", { pattern: pattern.trim() }) : t("pg.table.no_filter")}</span>
-      <span>{semanticOrder === null || serverOrder === null
+      <span className="table-interval">{interval}</span>
+      {pattern?.trim() && <span>{t("pg.table.filter", { pattern: pattern.trim() })}</span>}
+      <span className="table-order">{semanticOrder === null || serverOrder === null
         ? t("pg.table.order_default")
         : t("pg.table.order", { semantic: t(`pg.field.${semanticOrder}.label`), physical: serverOrder, direction: t(`pg.table.${metadata?.orderDirection ?? (order?.descending === false ? "asc" : "desc")}`) })}</span>
     </>}
@@ -1225,18 +1226,50 @@ function PgDetail({ allRows, contexts, columns, cursor, historyField, historyRev
     }
     return column.render === undefined ? display(value(row, column.field), column, locale, t) : column.render(row)
   }
-  return <aside className="pg-detail" data-testid="pg-detail">
-    <header className="pg-detail-head"><div className="min-w-0 flex-1"><span>{section === "pg_stat_progress_vacuum" ? section : t(`pg.section.${sectionName(section)}`)}</span><h2>{detailTitle(row, section, t)}</h2></div><div className="flex min-w-0 flex-none items-center gap-1.5">{section === "pg_stat_activity" && <button className="min-h-7 max-w-[200px] cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap rounded-[var(--radius-sm)] border border-accent-line bg-accent-soft px-2 text-left text-xs font-semibold text-accent3 transition-colors disabled:cursor-not-allowed disabled:border-line3 disabled:bg-s2 disabled:text-fg4" data-testid="pg-activity-related-statements" disabled={activityTarget === null} onClick={() => { if (activityTarget !== null) onRelated?.(activityTarget) }} title={activityTarget === null ? t("pg.activity.statements_unavailable") : t("pg.activity.open_statements", { query: activityTarget.queryId ?? "—" })} type="button">{t("pg.activity.open_statements", { query: activityTarget?.queryId ?? "—" })}</button>}{section === "pg_store_plans" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" disabled={planTarget === null} onClick={() => { if (planTarget !== null) onRelated?.(planTarget) }} title={planTarget === null ? t("pg.plan.query_unavailable") : undefined} type="button">{t("pg.plan.open_query")}</button>}{section === "pg_stat_statements" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" data-testid="pg-statement-related-plans" disabled={statementTarget === null} onClick={() => { if (statementTarget !== null) onRelated?.(statementTarget) }} type="button">{t("pg.statement.open_plans")}</button>}</div></header>
-    {section === "pg_stat_activity" && activityTarget === null && <p className="m-0 border-b border-line2 px-2 py-1.5 text-xs text-fg3" data-testid="pg-activity-statements-unavailable">{t("pg.activity.statements_unavailable")}</p>}
+  const session = section === "pg_stat_activity"
+  const shown = fields.filter((column) => (column.available?.(row) ?? true) && told(value(row, column.field)))
+  const facts = (items: readonly EntityColumn[]) => <DetailList>{items.map((column) => <DetailRow field={column.field} key={column.field}
+    term={<>{t(column.label)}{column.help && <LabelHelp iconOnly helpKey={column.help} labelKey={column.label} t={t} />}</>}
+    valueRole={detailValueRoleForColumn(column)}>{detailValue(column)}</DetailRow>)}</DetailList>
+  const activityFields = ["state", "wait_event_type", "wait_event", "state_duration_ms", "query_duration_ms", "transaction_duration_ms"]
+  const queryBlock = exactText !== null && <section className="query-block">
+    <span>{t("pg.query.label")}
+      <button aria-label={t("common.raw")} title={t("common.raw")} className="query-copy" onClick={() => void copyText(exactText, t("clipboard.manual"))} type="button"><Copy aria-hidden="true" size={14} /></button>
+    </span>
+    <pre data-testid="pg-exact-query">{exactText}</pre>
+  </section>
+  return <aside className={session ? "pg-detail pg-detail--session" : "pg-detail"} data-testid="pg-detail">
+    {!session && <header className="pg-detail-head"><div className="min-w-0 flex-1"><span>{section === "pg_stat_progress_vacuum" ? section : t(`pg.section.${sectionName(section)}`)}</span><h2>{detailTitle(row, section, t)}</h2></div><div className="flex min-w-0 flex-none items-center gap-1.5">{section === "pg_store_plans" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" disabled={planTarget === null} onClick={() => { if (planTarget !== null) onRelated?.(planTarget) }} title={planTarget === null ? t("pg.plan.query_unavailable") : undefined} type="button">{t("pg.plan.open_query")}</button>}{section === "pg_stat_statements" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" data-testid="pg-statement-related-plans" disabled={statementTarget === null} onClick={() => { if (statementTarget !== null) onRelated?.(statementTarget) }} type="button">{t("pg.statement.open_plans")}</button>}</div></header>}
     {prelude}
     {activeMetricField !== null && historyColumn !== undefined && <InspectorChartPortal identity={`pg:${section}:history`}><section className="process-history pg-metric-history grid min-w-0 gap-[7px]">
       <div aria-label={t("system.history")} className="history-selector flex max-w-full gap-[5px] overflow-x-auto p-px pb-[3px] [scrollbar-width:thin]" role="group">{chartColumns.map((column) => <button aria-pressed={activeMetricField === column.field} className="min-h-[28px] flex-none cursor-pointer rounded-[var(--radius-xs)] border border-line3 bg-s2 px-2 py-1 text-xs text-fg2 transition-colors hover:bg-s3 aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-fg" data-testid={`pg-chart-${column.field}`} key={column.field} onClick={() => setMetricField(column.field)} type="button">{t(column.label)}</button>)}</div>
       <SeriesChart cursor={cursor} durationAxis={durationKind(historyColumn.kind)} helpKey={historyColumn.help ?? "chart.metric.help"} hour={hour} labelKey={historyColumn.label} locale={locale} format={chartFormat(historyColumn.kind, columnDenominator(historyColumn, t))} onCursor={onCursor} points={history} scale={chartScale(historyColumn)} status={exactHistory.status} t={t} tickFormat={chartFormat(historyColumn.kind, columnDenominator(historyColumn, t))} unit={chartUnit(historyColumn, t("unit.per_second"))} />
     </section></InspectorChartPortal>}
-    {section === "pg_store_plans"
-      ? <PlanTextBlocks cursor={cursor} plan={wholeText} revision={historyRevision} row={row} segments={segments} t={t} />
-      : exactText !== null && <section className="query-block"><span>{t("pg.query.label")}<button aria-label={t("common.raw")} className="inline-flex flex-none cursor-pointer items-center justify-center rounded-[var(--radius-xs)] border-0 bg-transparent p-1 text-accent3 transition-colors hover:bg-s3" onClick={() => void copyText(exactText, t("clipboard.manual"))} type="button"><Copy aria-hidden="true" size={12} /></button></span><pre data-testid="pg-exact-query">{exactText}</pre></section>}
-    <DetailList>{fields.filter((column) => (column.available?.(row) ?? true) && told(value(row, column.field))).map((column) => <DetailRow key={column.field} term={column.help === undefined ? t(column.label) : <LabelHelp helpKey={column.help} labelKey={column.label} t={t} />} valueRole={detailValueRoleForColumn(column)}>{detailValue(column)}</DetailRow>)}</DetailList>
+    {session ? <div className="session-grid">
+      <section className="session-facts">
+        <h3>{t("pg.section.activity")}</h3>
+        {facts(activityFields.flatMap((name) => shown.filter((column) => column.field === name)))}
+      </section>
+      <div className="session-query">
+        {queryBlock}
+        {facts(shown.filter((column) => column.field === "query_id"))}
+        <button className="session-statement" data-testid="pg-activity-related-statements" disabled={activityTarget === null}
+          onClick={() => { if (activityTarget !== null) onRelated?.(activityTarget) }}
+          title={activityTarget === null ? t("pg.activity.statements_unavailable") : t("pg.activity.open_statements", { query: activityTarget.queryId ?? "—" })} type="button">
+          {t("pg.activity.open_sql")} →
+        </button>
+        {activityTarget === null && <p data-testid="pg-activity-statements-unavailable">{t("pg.activity.statements_unavailable")}</p>}
+      </div>
+      <section>
+        <h3>{t("pg.activity.connection")}</h3>
+        {facts(shown.filter((column) => !activityFields.includes(column.field) && column.field !== "query_id"))}
+      </section>
+    </div> : <>
+      {section === "pg_store_plans"
+        ? <PlanTextBlocks cursor={cursor} plan={wholeText} revision={historyRevision} row={row} segments={segments} t={t} />
+        : queryBlock}
+      {facts(shown)}
+    </>}
     {backendPid !== null && <InspectorRelatedPortal id="os_process" identity={`backend:${rowKey(row)}`} label={t("pg.related.process_tab")}>
       <ProcessFacts locale={locale} process={backendProcess} processTime={backendProcess?.timestamp ?? null} t={t} />
     </InspectorRelatedPortal>}

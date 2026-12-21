@@ -51,7 +51,7 @@ test("process lenses share the measured identity width contract", () => {
     assert.equal(columns.find(({ id }) => id === "command").size, lens === "tree" ? 620 : 340, `${lens} Command`)
   }
   for (const lens of ["generic", "cpu", "memory", "disk"]) {
-    assert.equal(LENS_FIELDS[lens].find(({ id }) => id === "state").size, 50, `${lens} State`)
+    assert.equal(LENS_FIELDS[lens].find(({ id }) => id === "state").size, 80, `${lens} State`)
   }
   assert.equal(LENS_FIELDS.generic.find(({ id }) => id === "user").size, 88)
   assert.equal(LENS_FIELDS.tree.find(({ id }) => id === "user").size, 88)
@@ -181,7 +181,9 @@ test("process lens columns carry table tile groups", () => {
   assert.equal(fieldGroup("tree", "starttime"), "col.group.general")
   assert.equal(fieldGroup("generic", "num_threads"), "col.group.general")
   assert.equal(fieldGroup("generic", "tty"), "col.group.general")
-  for (const lens of Object.keys(LENS_FIELDS)) for (const id of ["pid", "user", "command", "state"]) assert.equal(fieldGroup(lens, id), undefined)
+  assert.equal(fieldGroup("generic", "user"), "col.group.general")
+  assert.equal(fieldGroup("tree", "user"), undefined)
+  for (const lens of Object.keys(LENS_FIELDS)) for (const id of ["pid", "command", "state"]) assert.equal(fieldGroup(lens, id), undefined)
 })
 
 test("the processes table derives fit and overflow from the eligible count and the viewport", async () => {

@@ -173,7 +173,7 @@ test("activity keeps a compact operator table and uses relative detail durations
   )
   assert.deepEqual(
     helpers.ACTIVITY_COLUMNS.map(({ field }) => field),
-    ["pid", "datname", "usename", "query", "query_duration_ms", "transaction_duration_ms", "application_name", "client_addr", "state", "wait_event_type", "wait_event"],
+    ["pid", "datname", "usename", "query", "query_duration_ms", "transaction_duration_ms", "state", "wait_event_type", "wait_event", "application_name", "client_addr"],
   )
   for (const field of ["backend_type", "leader_pid", "query_id", "backend_xid_age", "backend_xmin_age"]) {
     assert.equal(helpers.ACTIVITY_COLUMNS.some((column) => column.field === field), false)

@@ -1327,6 +1327,7 @@ function App({ locale, onLocale, t }: {
     </section>
 
     {inspectorOpen && hour !== null && <Inspector
+      session={visibleSource === "postgresql" && pgSection === "activity" && detailAvailable}
       chart={<Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPreview={previewClock} onSelectedLane={setTimelineLane} presentation="inspector" primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} />}
       detail={selectedProcess === null
         ? <div className="inspector-detail-slot" ref={setInspectorDetailRoot} />

@@ -63,6 +63,7 @@ export function TableFilter({
   }
   return <div className="border-b border-line2 bg-s2 px-[7px] py-1 text-fg3" data-search-surface={surface}>
     <div className="flex min-h-[28px] min-w-0 flex-wrap items-center gap-1.5">
+      {surface === "pg_stat_activity" && kept >= 0 && <strong className="activity-count">{t("pg.activity.shown", { count: String(kept) })}</strong>}
       {leading}
       {context !== undefined && <span className="inline-flex max-w-[58%] items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[var(--radius-xs)] bg-accent-soft pl-1.5 text-xs text-fg coarse:min-h-11" data-testid="entity-context-filter">
         <strong className="overflow-hidden text-ellipsis font-semibold">{context}</strong>
@@ -87,7 +88,7 @@ export function TableFilter({
               setDraft(next)
               onPattern(next)
             }}
-            placeholder={t("filter.placeholder")}
+            placeholder={t(surface === "pg_stat_activity" ? "pg.activity.sql_filter" : "filter.placeholder")}
             ref={input}
             spellCheck={false}
             type="search"

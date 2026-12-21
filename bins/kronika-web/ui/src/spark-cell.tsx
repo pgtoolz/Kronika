@@ -30,6 +30,6 @@ export function SparkCell({ cursor, end, hour, limit, max, points, second, strok
     {/* Zero-length strokes with round caps stay round under the stretched
         viewBox, where a circle would be squashed. */}
     {[...primary.dots, ...(secondary?.dots ?? [])].map((dot, index) => <path d={`M${dot} l0.01 0`} key={index} stroke={index < primary.dots.length ? "var(--color-series-1)" : "var(--color-series-2)"} strokeLinecap="round" strokeWidth={3} vectorEffect="non-scaling-stroke" />)}
-    {cursorX !== null && <path d={`M${cursorX.toFixed(2)} 0 L${cursorX.toFixed(2)} ${SPARK_HEIGHT}`} stroke="var(--color-cursor)" strokeDasharray="3 3" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+    {cursorX !== null && <path d={`M${cursorX.toFixed(2)} 0 L${cursorX.toFixed(2)} ${SPARK_HEIGHT}`} stroke="var(--color-cursor)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
   </svg>
 }

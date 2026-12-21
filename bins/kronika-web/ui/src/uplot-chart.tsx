@@ -267,7 +267,12 @@ export function UPlotChart({
       if (root === null) return
       const left = chart.over.offsetLeft
       const top = chart.over.offsetTop
-      const width = chart.over.offsetWidth
+      // The right-hand gutter for the last tick is outside the time domain.
+      const width = variant === "preview" ? chart.valToPos(x1, "x") - chart.valToPos(x0, "x") : chart.over.offsetWidth
+      if (!Number.isFinite(width) || width <= 0) return
+      const tile = root.closest<HTMLElement>(".tile--chart")
+      tile?.style.setProperty("--plot-left", `${element.offsetLeft + left}px`)
+      tile?.style.setProperty("--plot-width", `${width}px`)
       const endReserve = Number.parseFloat(getComputedStyle(root).getPropertyValue("--chart-marker-end-reserve")) || 0
       root.style.setProperty("--chart-plot-left", `${element.offsetLeft + left}px`)
       root.style.setProperty("--chart-plot-top", `${element.offsetTop + top}px`)
@@ -345,7 +350,7 @@ export function UPlotChart({
       chart.destroy()
       plot.current = null
     }
-  }, [compact, end, frame.timestamps.length === 0, hour, layoutRevision, markerLayer !== undefined, themeRevision, topology, variant])
+  }, [compact, end, x0, x1, frame.timestamps.length === 0, hour, layoutRevision, markerLayer !== undefined, themeRevision, topology, variant])
 
   useLayoutEffect(() => {
     const chart = plot.current
@@ -758,8 +763,8 @@ export function chartOptions(
     context.save()
     if (selectedTimestamp !== null) {
       const x = chart.valToPos(selectedTimestamp, "x", true)
-      context.strokeStyle = color("--color-cursor")
-      context.setLineDash([3 * uPlot.pxRatio, 3 * uPlot.pxRatio])
+      context.strokeStyle = color(sharedCursor ? "--color-pin" : "--color-cursor")
+      if (!sharedCursor) context.setLineDash([3 * uPlot.pxRatio, 3 * uPlot.pxRatio])
       context.beginPath()
       context.moveTo(x, chart.bbox.top)
       context.lineTo(x, chart.bbox.top + chart.bbox.height)
@@ -775,6 +780,10 @@ export function chartOptions(
           context.beginPath()
           context.arc(x, y, 3.5 * uPlot.pxRatio, 0, Math.PI * 2)
           context.fill()
+          if (sharedCursor) {
+            context.lineWidth = 1.5 * uPlot.pxRatio
+            context.stroke()
+          }
         }
       }
     }

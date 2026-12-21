@@ -50,10 +50,10 @@ const COMMAND: Field = { id: "command", label: "col.command.label", help: "col.c
 // ps keeps identity on the left and the full command line last, pinning nothing.
 const TREE_PID: Field = { id: "pid", field: "pid", label: "col.pid.label", help: "col.pid.help", kind: "id", size: 82 }
 const TREE_COMMAND: Field = { id: "command", label: "col.command.label", help: "col.command.help", kind: "tree_command", size: 620 }
-const STATE: Field = { id: "state", field: "state", label: "col.state.label", help: "col.state.help", kind: "state", size: 50 }
+const STATE: Field = { id: "state", field: "state", label: "col.state.label", help: "col.state.help", kind: "state", size: 80 }
 const USER: Field = { id: "user", field: "user", label: "col.user.label", help: "col.user.help", kind: "user", size: 88 }
 export const PROCESS_USER_FIELDS: readonly Field[] = [
-  USER,
+  { ...USER, group: "col.group.general" },
   { id: "effective_user", field: "effective_user", group: "col.group.general", label: "col.effective_user.label", help: "col.effective_user.help", kind: "user", size: 114 },
 ]
 
@@ -387,7 +387,7 @@ export function ProcessTable({
       <EntityTable
       className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
       columns={columns}
-      leading={<span className="tile-title" data-testid="table-title"><b>{t("table.processes")}</b><span>{t("reason.rows", { count: rows.length })}{rows[0] === undefined ? "" : ` · ${time.clock(rows[0].timestamp)}`}</span></span>}
+      leading={<span className="tile-title" data-testid="table-title"><b>{t("table.processes")}</b><span>{t("reason.rows", { count: rows.length })}{rows[0] === undefined ? "" : ` · ${t("table.sample")} ${time.clock(rows[0].timestamp)}`}</span></span>}
       requestPhase={requestPhase}
       contextLabel={contextLabel}
       empty={t("table.empty")}
