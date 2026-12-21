@@ -357,10 +357,10 @@ export function Timeline({
   const timeX = (at: number) => `calc(var(--plot-left) + var(--plot-width) * ${(at - start) / Math.max(1, stop - start)})`
   const hoverAt = previewCursor !== null && previewCursor >= start && previewCursor <= stop && previewCursor !== cursor ? previewCursor : null
   const clock = (at: number, hover = false) => {
-    if (chartMode === "flat" || at < start || at > stop || stop <= start) return null
+    if (selectedEmpty || chartMode === "flat" || at < start || at > stop || stop <= start) return null
     const left = timeX(at)
     return <span aria-hidden="true" className={hover ? "chart-clock chart-clock--hover" : "chart-clock"} style={{ left }}>
-      <time style={{ left: `max(0px, calc(184px - ${left}))` }}>{time.clock(at)}</time>
+      <time style={{ left: `max(0px, calc(var(--clock-start, 184px) - ${left}))` }}>{time.clock(at)}</time>
     </span>
   }
   const chartHeadExtra = <>
@@ -382,7 +382,7 @@ export function Timeline({
   if (presentation === "preview") {
     return (
       <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation} data-lane={selected.key}
-        style={chartMode === "flat" && !compactPicker ? { minHeight: 44 + Math.ceil(choices.length / laneGridColumns(laneSlotWidth)) * 24 } : undefined}>
+        style={laneSlotWidth > 0 && !compactPicker ? { minHeight: 44 + Math.ceil(choices.length / laneGridColumns(laneSlotWidth)) * 24 } : undefined}>
         <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>

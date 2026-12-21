@@ -1292,9 +1292,8 @@ body {
 
 .workspace { background: var(--color-chrome); }
 .s-grid { display: grid; gap: 8px; min-height: 0; min-width: 0; flex: 1; }
-.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto auto auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
+.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "act act act act" "tbl tbl tbl tbl"; }
 .ga-sec { grid-area: sec; }
-.ga-tl { grid-area: tl; min-height: 0; overflow: hidden; }
 .ga-act { grid-area: act; }
 .ga-tbl { grid-area: tbl; display: flex; flex-direction: column; min-height: 0; }
 .section-bar { align-items: center; background: var(--color-panel); border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); display: flex; gap: 12px; height: var(--h-sec); min-width: 0; padding: 0 6px 0 12px; }
@@ -1334,8 +1333,7 @@ body {
   @media (max-width: 599px) { .timeline-shell--tiles .tile--chart .tile__body { height: auto; min-height: 0; } }
   .timeline-shell--tiles .tile--state .timeline-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .timeline-shell.timeline-shell--events { grid-template-columns: minmax(0, 1fr); }
-  .s-grid--processes { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(140px, 1fr); height: auto; min-height: 100%; }
-  .ga-tl { margin: 0; max-height: none; min-width: 0; overflow: visible; }
+  .s-grid--processes { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(140px, 1fr); height: auto; min-height: 100%; }
   .timeline-shell { min-width: 0; width: 100%; }
   /* Phones scroll the page: stacked timeline tiles, activity map, then a table with its own 60 vh scroll. */
   .workspace { overflow-y: auto; }
@@ -1514,7 +1512,11 @@ button:disabled, select:disabled { cursor: default; }
 .chart-clock--hover time { font-weight: 400; font-size: 12px; }
 .tile--chart .tile__body { position: relative; }
 .chart-preview-line { position: absolute; top: 0; bottom: 4px; border-left: 1px dashed var(--color-fg3); pointer-events: none; z-index: 6; }
-.tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) .chart-clock time { display: none; }
+.tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) { --clock-start: 550px; }
+.tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) .chart-clock--hover time { display: none; }
+@container (max-width: 680px) {
+  .tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) .chart-clock time { display: none; }
+}
 .tile--chart .u-cursor-x { border-color: var(--color-fg3); }
 .tile--chart .marker-cluster-badge { background: transparent; border: 0; box-shadow: none; color: var(--color-fg3); }
 .tile--chart .marker-cluster-badge strong { font-size: 11px; font-weight: 500; }
@@ -1568,11 +1570,15 @@ button:disabled, select:disabled { cursor: default; }
 }
 
 /* Activity: controls belong to the result set, not a second row of tabs. */
-.pg-table-workspace > .timeline-shell { margin: 6px 0 8px; }
-.pg-table-workspace > .section-bar { background: transparent; border: 0; border-radius: 0; box-shadow: inset 0 -1px var(--color-line); }
+@media (min-width: 761px) {
+  .workspace > .timeline-shell--tiles { margin: 6px 0 8px; height: var(--h-top-row, 196px); flex: none; }
+  .workspace > .timeline-shell--tiles + :is(.spark-grid, .tile, .section-bar) { margin-top: 0; }
+}
+:is(.workspace, .ga-sec) > .section-bar { background: transparent; border: 0; border-radius: 0; box-shadow: inset 0 -1px var(--color-line); }
 .pg-table-workspace .pg-entity-main { border-radius: 6px; box-shadow: 0 0 0 1px var(--color-line); }
-[data-search-surface="pg_stat_activity"] { background: var(--color-panel); padding: 5px 10px; }
-[data-search-surface="pg_stat_activity"] form { max-width: 550px; }
+.entity-table > [data-search-surface] { flex: none; }
+:is([data-search-surface="pg_stat_activity"], [data-search-surface="pg_stat_statements"]) { background: var(--color-panel); padding: 5px 10px; }
+:is([data-search-surface="pg_stat_activity"], [data-search-surface="pg_stat_statements"]) form { max-width: 550px; }
 .activity-count { margin-right: 10px; font-size: 13px; color: var(--color-fg); }
 .activity-filters, .session-nav { display: flex; align-items: center; gap: 10px; font-size: 13px; white-space: nowrap; }
 .activity-filters { margin-left: auto; }
@@ -1583,8 +1589,8 @@ button:disabled, select:disabled { cursor: default; }
 .session-nav { gap: 5px; font-variant-numeric: tabular-nums; }
 .session-nav button, .query-copy, .inspector-dock { min-width: 26px; }
 .session-nav button:disabled, .session-statement:disabled { opacity: .5; cursor: default; }
-[data-testid="pg-activity-table"] .entity-cell { font-size: 12px; font-weight: 400; }
-[data-testid="pg-activity-table"] .entity-cell:is([data-field="datname"],[data-field="usename"],[data-field="state"],[data-field="wait_event_type"]) { font: 400 13px var(--font-sans); }
+:is([data-testid="pg-activity-table"], [data-testid="pg-statements-table"]) .entity-cell { font-size: 12px; font-weight: 400; }
+:is([data-testid="pg-activity-table"], [data-testid="pg-statements-table"]) .entity-cell:is([data-field="datname"],[data-field="usename"],[data-field="state"],[data-field="wait_event_type"]) { font: 400 13px var(--font-sans); }
 [data-testid="pg-activity-table"] .entity-row[aria-selected=true] [data-field=pid] .entity-value, .sql-verb { color: var(--color-acc); font-weight: 600; }
 .entity-header-cell[aria-sort="ascending"], .entity-header-cell[aria-sort="descending"] { color: var(--color-acc); }
 .workspace-frame:has([data-lane="pg_waiting"]) [data-field="wait_event"] :is(.entity-value,.detail-dd) { color: var(--color-warn); }
@@ -1595,7 +1601,7 @@ button:disabled, select:disabled { cursor: default; }
   .workspace-frame:has(> .inspector[data-dock=bottom]) { flex-direction: column; }
   .inspector[data-dock=bottom] { flex: 0 0 clamp(190px, 31vh, 320px); width: auto; margin: 0 10px 8px; border: 1px solid var(--color-line); border-radius: 7px; }
   .inspector[data-dock=bottom] .inspector-splitter { display: none; }
-  .inspector[data-dock=bottom] .inspector-head { grid-template-columns: auto auto 1fr; gap: 18px; }
+  .inspector[data-dock=bottom] .inspector-head { grid-template-columns: minmax(170px, max-content) auto minmax(32px, 1fr); gap: 18px; }
   .inspector[data-dock=bottom] .inspector-head > strong { order: -1; text-align: left; }
   .inspector[data-dock=bottom] .inspector-head > div:last-child { justify-self: end; }
   .inspector[data-dock=bottom] .session-grid { grid-template-columns: minmax(235px, 22%) minmax(0, 1fr) minmax(240px, 23%); }
@@ -1622,7 +1628,7 @@ button:disabled, select:disabled { cursor: default; }
 .session-query .query-block { background: transparent; margin: 0; border: 0; padding: 0; box-shadow: none; }
 .session-query .query-block pre { background: var(--color-panel2); border-radius: 4px; padding: 8px; color: var(--color-fg); line-height: 1.55; font-size: 12px; margin-top: 4px; max-height: 150px; }
 .inspector[data-dock=bottom] .session-query pre { max-height: 108px; }
-.session-query [data-field=query_id] { grid-template-columns: auto minmax(0,1fr); }
+.session-query :is([data-field=query_id], [data-field=queryid]) { grid-template-columns: auto minmax(0,1fr); }
 .session-statement { color: var(--color-acc); font-size: 12px; float: right; }
 .session-query p { color: var(--color-fg3); font-size: 12px; margin-top: 3px; }
 .inspector[data-dock=right] .inspector-head { grid-template-columns: 1fr auto; }
@@ -1631,7 +1637,6 @@ button:disabled, select:disabled { cursor: default; }
 .inspector[data-dock=right] .inspector-tabs { grid-area: 2 / 1 / 3 / 3; }
 .inspector[data-dock=right] .session-grid > * + * { padding-top: 10px; border-top: 1px solid var(--color-line); }
 .inspector[data-dock=bottom] .inspector-body { background: var(--color-panel); }
-.workspace-frame:has(> .inspector[data-dock=bottom]) > .workspace:has([data-testid=pg-activity-table]:not(.pg-stretch)) { flex: 0 1 auto; }
 .session-query .query-block, .inspector .pg-detail--session { border: 0 !important; }
 .session-query .query-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tile--chart .tile__head:has(.tile__legend-item:only-child) .tile__legend-item b { color: var(--lane-ink,var(--color-fg)); }

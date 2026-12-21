@@ -37,7 +37,6 @@ import { SeriesChart, type ChartPoint } from "./series-chart"
 import type { SearchSurface } from "./search"
 import type { SearchRequestState } from "./search-request"
 import { SectionBar } from "./section-bar"
-import { Timeline } from "./timeline"
 import type { TableRequestPhase } from "./table-request"
 import { isKronikaMonitorStatement } from "./statement-scope"
 
@@ -343,23 +342,18 @@ export function PostgresView({
   order,
   cursor,
   data,
-  environment,
   focus,
   focusFinding,
   historyRevision,
   hour,
   locale,
-  navigationTimestamps,
   onCursor,
   onContextClear,
-  onFinding,
-  onPreview,
   onRelated,
   onPlanLens,
   onRelationLens,
   onRelationNavigate,
   onRelationSelectedKey,
-  onSelectedLane,
   onSelectedKey,
   onSection,
   onStatementLens,
@@ -372,7 +366,6 @@ export function PostgresView({
   searchRequest,
   section,
   selectedKey,
-  selectedLane,
   statementLens,
   monitorQueries,
   onMonitorQueries,
@@ -390,27 +383,21 @@ export function PostgresView({
   readonly pattern: string
   readonly cursor: number
   readonly data: HourData
-  readonly environment: "machine" | "container" | null
   readonly focus: DataRow | null
   readonly focusFinding: Finding | null
   readonly historyRevision: number
   readonly hour: number
   readonly locale: Locale
-  readonly navigationTimestamps: readonly number[]
   readonly onCursor: (timestamp: number) => void
   readonly onContextClear: () => void
-  readonly onFinding: (finding: Finding) => void
-  readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onRelated: (target: RelatedNavigation) => void
   readonly onSection: (section: PostgresSection) => void
   readonly onRelationLens: (lens: RelationLens) => void
   readonly onRelationNavigate: (navigation: RelationNavigation) => void
   readonly onRelationSelectedKey: (key: string | null) => void
-  readonly onSelectedLane: (lane: string) => void
   readonly onSelectedKey: (key: string | null) => void
   readonly section: PostgresSection
   readonly selectedKey: string | null
-  readonly selectedLane: string | null | undefined
   readonly statementLens: StatementLens
   /// The reader's choice to include Kronika's own statements.
   readonly monitorQueries: boolean
@@ -444,7 +431,6 @@ export function PostgresView({
     onSection("overview")
   }, [data.availableSections, onSection, section])
   return <>
-    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={postgresTimelineLane(section)} selectedLane={selectedLane} t={t} />
     <SectionBar
       title={t("nav.postgresql")}
       tabs={<>{TABS.map((tab) => {
@@ -1138,7 +1124,7 @@ function PgEntityView({
       <EntityTable accessory={accessory} className={section === "pg_stat_statements" ? "[&_.entity-cell]:text-sm" : undefined} columns={visibleColumns} contentSized={contentSized} contextLabel={activeContext?.label} empty={t(section === "pg_locks" && recordedGraphAt === null && (lockWait?.value ?? 0) > 0 ? "pg.locks.not_recorded" : "table.no_rows")} filterRows={section === "pg_locks" ? filterLockForest : undefined} requestPhase={requestPhase} finding={finding} findingField={finding === null || finding === undefined ? null : fieldNameForLocator(finding)} label={t(`pg.section.${sectionName(section)}`)} locale={locale} onContextClear={onContextClear} onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined} onOrder={onOrder} onPattern={onPattern} onSelect={(row) => { setSelected(row); onSelectedKey?.(rowKey(row)) }} order={activeOrder} pattern={pattern} rowLabel={section === "pg_locks" ? (row) => lockRowLabel(row, t) : undefined} searchRequest={searchRequest} searchSurface={section} serverSorted={dense} rows={rows} selectedKey={selectedRowKey} status={status} t={t} testId={`pg-${sectionName(section)}-table`} />
       {paging !== undefined && <div className="lens-tabs max-[760px]:w-full max-[760px]:[&>button]:min-w-0 max-[760px]:[&>button]:flex-1 max-[760px]:[&>button]:px-1" data-testid="table-paging">{paging}</div>}
     </div>
-    {selected !== null && <InspectorPortal identity={`postgres:${section}:${rowKey(selected)}`} onClose={() => { setSelected(null); onSelectedKey?.(null) }} title={section === "pg_stat_activity" ? `${t("pg.activity.session")} · PID ${identifier(value(selected, "pid"))}` : detailTitle(selected, section, t)}><PgDetail allRows={allRows} contexts={data.laneContexts} columns={visibleDetailColumns} cursor={cursor} historyField={selectedHistoryField} historyRevision={historyRevision} hour={Math.floor(cursor / 3_600_000_000) * 3_600_000_000} locale={locale} onCursor={onCursor} onRelated={onRelated} row={selected} section={section} segments={segments ?? NO_SEGMENTS} t={t} /></InspectorPortal>}
+    {selected !== null && <InspectorPortal identity={`postgres:${section}:${rowKey(selected)}`} onClose={() => { setSelected(null); onSelectedKey?.(null) }} title={section === "pg_stat_activity" ? `${t("pg.activity.session")} · PID ${identifier(value(selected, "pid"))}` : section === "pg_stat_statements" ? t("pg.section.statements") : detailTitle(selected, section, t)}><PgDetail allRows={allRows} contexts={data.laneContexts} columns={visibleDetailColumns} cursor={cursor} historyField={selectedHistoryField} historyRevision={historyRevision} hour={Math.floor(cursor / 3_600_000_000) * 3_600_000_000} locale={locale} onCursor={onCursor} onRelated={onRelated} row={selected} section={section} segments={segments ?? NO_SEGMENTS} t={t} /></InspectorPortal>}
   </div>
 }
 
@@ -1227,42 +1213,51 @@ function PgDetail({ allRows, contexts, columns, cursor, historyField, historyRev
     return column.render === undefined ? display(value(row, column.field), column, locale, t) : column.render(row)
   }
   const session = section === "pg_stat_activity"
+  const sqlDetail = session || section === "pg_stat_statements"
   const shown = fields.filter((column) => (column.available?.(row) ?? true) && told(value(row, column.field)))
   const facts = (items: readonly EntityColumn[]) => <DetailList>{items.map((column) => <DetailRow field={column.field} key={column.field}
     term={<>{t(column.label)}{column.help && <LabelHelp iconOnly helpKey={column.help} labelKey={column.label} t={t} />}</>}
     valueRole={detailValueRoleForColumn(column)}>{detailValue(column)}</DetailRow>)}</DetailList>
   const activityFields = ["state", "wait_event_type", "wait_event", "state_duration_ms", "query_duration_ms", "transaction_duration_ms"]
+  const statementIdentity = ["datname", "usename", "dbid", "userid", "toplevel"]
+  const queryId = session ? "query_id" : "queryid"
+  const contextFields = shown.filter(({ field }) => field !== queryId && (session ? !activityFields.includes(field) : statementIdentity.includes(field)))
   const queryBlock = exactText !== null && <section className="query-block">
     <span>{t("pg.query.label")}
       <button aria-label={t("common.raw")} title={t("common.raw")} className="query-copy" onClick={() => void copyText(exactText, t("clipboard.manual"))} type="button"><Copy aria-hidden="true" size={14} /></button>
     </span>
     <pre data-testid="pg-exact-query">{exactText}</pre>
   </section>
-  return <aside className={session ? "pg-detail pg-detail--session" : "pg-detail"} data-testid="pg-detail">
-    {!session && <header className="pg-detail-head"><div className="min-w-0 flex-1"><span>{section === "pg_stat_progress_vacuum" ? section : t(`pg.section.${sectionName(section)}`)}</span><h2>{detailTitle(row, section, t)}</h2></div><div className="flex min-w-0 flex-none items-center gap-1.5">{section === "pg_store_plans" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" disabled={planTarget === null} onClick={() => { if (planTarget !== null) onRelated?.(planTarget) }} title={planTarget === null ? t("pg.plan.query_unavailable") : undefined} type="button">{t("pg.plan.open_query")}</button>}{section === "pg_stat_statements" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" data-testid="pg-statement-related-plans" disabled={statementTarget === null} onClick={() => { if (statementTarget !== null) onRelated?.(statementTarget) }} type="button">{t("pg.statement.open_plans")}</button>}</div></header>}
+  return <aside className={sqlDetail ? "pg-detail pg-detail--session" : "pg-detail"} data-testid="pg-detail">
+    {!sqlDetail && <header className="pg-detail-head"><div className="min-w-0 flex-1"><span>{section === "pg_stat_progress_vacuum" ? section : t(`pg.section.${sectionName(section)}`)}</span><h2>{detailTitle(row, section, t)}</h2></div><div className="flex min-w-0 flex-none items-center gap-1.5">{section === "pg_store_plans" && <button className="min-h-7 cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s2 px-2 text-xs font-medium text-accent3 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:text-fg4" disabled={planTarget === null} onClick={() => { if (planTarget !== null) onRelated?.(planTarget) }} title={planTarget === null ? t("pg.plan.query_unavailable") : undefined} type="button">{t("pg.plan.open_query")}</button>}</div></header>}
     {prelude}
     {activeMetricField !== null && historyColumn !== undefined && <InspectorChartPortal identity={`pg:${section}:history`}><section className="process-history pg-metric-history grid min-w-0 gap-[7px]">
       <div aria-label={t("system.history")} className="history-selector flex max-w-full gap-[5px] overflow-x-auto p-px pb-[3px] [scrollbar-width:thin]" role="group">{chartColumns.map((column) => <button aria-pressed={activeMetricField === column.field} className="min-h-[28px] flex-none cursor-pointer rounded-[var(--radius-xs)] border border-line3 bg-s2 px-2 py-1 text-xs text-fg2 transition-colors hover:bg-s3 aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-fg" data-testid={`pg-chart-${column.field}`} key={column.field} onClick={() => setMetricField(column.field)} type="button">{t(column.label)}</button>)}</div>
       <SeriesChart cursor={cursor} durationAxis={durationKind(historyColumn.kind)} helpKey={historyColumn.help ?? "chart.metric.help"} hour={hour} labelKey={historyColumn.label} locale={locale} format={chartFormat(historyColumn.kind, columnDenominator(historyColumn, t))} onCursor={onCursor} points={history} scale={chartScale(historyColumn)} status={exactHistory.status} t={t} tickFormat={chartFormat(historyColumn.kind, columnDenominator(historyColumn, t))} unit={chartUnit(historyColumn, t("unit.per_second"))} />
     </section></InspectorChartPortal>}
-    {session ? <div className="session-grid">
+    {sqlDetail ? <div className="session-grid">
       <section className="session-facts">
-        <h3>{t("pg.section.activity")}</h3>
-        {facts(activityFields.flatMap((name) => shown.filter((column) => column.field === name)))}
+        <h3>{t(session ? "pg.section.activity" : "pg.statement.metrics")}</h3>
+        {facts(session
+          ? activityFields.flatMap((name) => shown.filter((column) => column.field === name))
+          : shown.filter(({ field }) => field !== queryId && !statementIdentity.includes(field)))}
       </section>
       <div className="session-query">
         {queryBlock}
-        {facts(shown.filter((column) => column.field === "query_id"))}
-        <button className="session-statement" data-testid="pg-activity-related-statements" disabled={activityTarget === null}
+        {facts(shown.filter((column) => column.field === queryId))}
+        {session ? <button className="session-statement" data-testid="pg-activity-related-statements" disabled={activityTarget === null}
           onClick={() => { if (activityTarget !== null) onRelated?.(activityTarget) }}
           title={activityTarget === null ? t("pg.activity.statements_unavailable") : t("pg.activity.open_statements", { query: activityTarget.queryId ?? "—" })} type="button">
           {t("pg.activity.open_sql")} →
-        </button>
-        {activityTarget === null && <p data-testid="pg-activity-statements-unavailable">{t("pg.activity.statements_unavailable")}</p>}
+        </button> : <button className="session-statement" data-testid="pg-statement-related-plans" disabled={statementTarget === null}
+          onClick={() => { if (statementTarget !== null) onRelated?.(statementTarget) }} type="button">
+          {t("pg.statement.open_plans")} →
+        </button>}
+        {session && activityTarget === null && <p data-testid="pg-activity-statements-unavailable">{t("pg.activity.statements_unavailable")}</p>}
       </div>
       <section>
-        <h3>{t("pg.activity.connection")}</h3>
-        {facts(shown.filter((column) => !activityFields.includes(column.field) && column.field !== "query_id"))}
+        <h3>{t(session ? "pg.activity.connection" : "pg.lens.identity")}</h3>
+        {facts(contextFields)}
       </section>
     </div> : <>
       {section === "pg_store_plans"

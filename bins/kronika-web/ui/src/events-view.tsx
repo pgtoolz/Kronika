@@ -16,7 +16,6 @@ import { ReasonChip } from "./reason-chip"
 import { evaluateExpr, parseSearch } from "./search"
 import { TableFilter } from "./table-filter"
 import { Tile } from "./tile"
-import { Timeline } from "./timeline"
 import { useLayoutViewport } from "./viewport"
 
 const MARK_ROWS = 120
@@ -31,46 +30,36 @@ const EVENT_SOURCES = [
 export function EventsView({
   cursor,
   data,
-  environment,
   hour,
   loading = false,
   locale,
-  navigationTimestamps,
   onCursor,
   onFinding,
-  onPreview,
   onPattern,
   onReady,
   onShowAll,
-  onSelectedLane,
   revision,
   scope,
   pattern,
   selected,
-  selectedLane,
   t,
   viewOverrides,
   onViewOverride,
 }: {
   readonly cursor: number
   readonly data: HourData
-  readonly environment: "machine" | "container" | null
   readonly hour: number
   readonly loading?: boolean | undefined
   readonly locale: Locale
-  readonly navigationTimestamps: readonly number[]
   readonly onCursor: (timestamp: number) => void
   readonly onFinding: (finding: Finding) => void
-  readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onPattern: (pattern: string) => void
   readonly onReady: () => void
   readonly onShowAll: () => void
-  readonly onSelectedLane: (lane: string) => void
   readonly revision: number
   readonly scope: readonly Finding[] | null
   readonly pattern: string
   readonly selected: Finding | null
-  readonly selectedLane: string | null | undefined
   readonly t: Translate
   readonly viewOverrides: ViewOverrides
   readonly onViewOverride: (value: EventsVariant | undefined) => void
@@ -140,7 +129,6 @@ export function EventsView({
   const consoleStatus = eventConsoleStatus(visible, busy, events.failed)
   const consoleCount = t(consoleStatus.key, consoleStatus.slots)
   return <>
-    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane="health" selectedLane={selectedLane} t={t} />
     {scopeSummary !== null && <section
       aria-describedby="events-scope-help"
       aria-label={t("events.scope")}

@@ -300,6 +300,15 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
               const pinned = await clock.textContent()
               await page.locator(".timeline-shell .u-over").first().hover({ position: { x: 32, y: 16 }, timeout: 5000 })
               assert.equal(await clock.textContent(), pinned)
+              const preview = page.locator(".workspace > .timeline-shell")
+              const before = await preview.boundingBox()
+              const metric = page.locator(id("timeline-lane-select"))
+              const selected = await metric.inputValue()
+              await page.locator(".source-tabs button").last().click()
+              await page.locator('.source-tabs button[aria-current="page"]:last-child').waitFor()
+              assert.equal(await metric.inputValue(), selected)
+              assert.deepEqual(await preview.boundingBox(), before)
+              assert.equal(await clock.textContent(), pinned)
             }
             // Few processes in the report: the adaptive table may render record cards instead of rows.
             if (view === "processes") await page.locator(".entity-row, [data-testid=record-card]").first().waitFor()

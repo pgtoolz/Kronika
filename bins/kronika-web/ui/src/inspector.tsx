@@ -180,7 +180,7 @@ export function clampWidth(width: number): number {
 }
 
 export function Inspector({
-  session = false,
+  dockable = false,
   chart,
   detail,
   detailAvailable,
@@ -192,7 +192,7 @@ export function Inspector({
   title,
   t,
 }: {
-  readonly session?: boolean
+  readonly dockable?: boolean
   readonly chart: ReactNode
   readonly detail: ReactNode
   readonly detailAvailable: boolean
@@ -211,7 +211,7 @@ export function Inspector({
   const [dock, setDock] = useState<"bottom" | "right">(() => {
     try { return persistentStorage.getItem(DOCK_KEY) === "right" ? "right" : "bottom" } catch { return "bottom" }
   })
-  const canDock = session && !modal && !maximized
+  const canDock = dockable && !modal && !maximized
   const dockAction = dock === "bottom" ? t("inspector.right") : t("inspector.bottom")
   const root = useRef<HTMLElement>(null)
   const opener = useRef<HTMLElement | null>(null)

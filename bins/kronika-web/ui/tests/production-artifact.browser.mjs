@@ -84,6 +84,69 @@ async function pasteClipboard(cdp) {
   })()`)
 }
 
+test("shared timeline and SQL dock stay in place across views", { timeout: 60_000 }, async () => {
+  const html = gunzipSync(await readFile(ARTIFACT))
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1")
+    if (url.pathname === "/") { response.writeHead(200, { "Content-Type": "text/html" }); response.end(html); return }
+    if (url.pathname === "/auth/session") { response.writeHead(204); response.end(); return }
+    if (url.pathname === "/api/instance-label") return answerInstanceLabel(response)
+    if (url.pathname === "/api/hour") return ndjson(response, timelineRecords())
+    if (url.pathname.endsWith("/snapshot")) return ndjson(response,
+      url.searchParams.getAll("section").includes("pg_stat_statements") ? statementRecords(true) : snapshotRecords())
+    ndjson(response, [])
+  })
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve) })
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const profile = await mkdtemp(join(tmpdir(), "b-"))
+  const browser = launchBrowser(profile)
+  const page = { errors: [], external: [], responses: [] }
+  let socket
+  try {
+    socket = await pageSocket(await browserDebugPort(profile, browser))
+    const cdp = cdpSession(socket)
+    trackPage(socket, origin, page)
+    await enablePage(cdp)
+    await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 960, mobile: false, width: 1536 })
+    await cdp.send("Page.navigate", { url: `${origin}/?at=${AT}&view=pg.activity` })
+    const openRow = async (section) => {
+      const row = `document.querySelector('[data-testid="pg-${section}-table"] .entity-row')`
+      await cdp.waitFor(`${row} !== null`, section + " row")
+      await cdp.evaluate(`${row}.click()`)
+      await cdp.waitFor(`document.querySelector('.inspector .session-grid [data-testid="pg-exact-query"]') !== null`, section + " SQL")
+      await settleLayout(cdp)
+      return cdp.evaluate(`(() => {
+        const panel = document.querySelector(".inspector")
+        const { x, y, width, height } = panel.getBoundingClientRect()
+        return [panel.dataset.dock, x, y, width, height]
+      })()`)
+    }
+    const activity = await openRow("activity")
+    assert.equal(activity[0], "bottom")
+    const header = `(() => {
+      const el = document.querySelector(".workspace > .timeline-shell")
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return [el.dataset.lane, x, y, width, height]
+    })()`
+    const before = await cdp.evaluate(header)
+    assert.equal(before[4], 196)
+    await cdp.evaluate(`[...document.querySelectorAll(".section-bar__tabs button")].find(b => b.textContent === "Statements").click()`)
+    assert.deepEqual(await openRow("statements"), activity)
+    assert.deepEqual(await cdp.evaluate(header), before)
+    await cdp.evaluate(`document.querySelector('[data-testid="inspector-dock"]').click()`)
+    await cdp.waitFor(`document.querySelector('[data-dock="right"] .session-grid') !== null`, "right dock")
+    await cdp.evaluate(`[...document.querySelectorAll(".section-bar__tabs button")].find(b => b.textContent === "Activity").click()`)
+    assert.equal((await openRow("activity"))[0], "right")
+    assert.deepEqual(page.errors, [])
+  } finally {
+    socket?.close()
+    await stopBrowser(browser)
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+    await removeBrowserProfile(profile)
+  }
+})
+
 test("hour refresh updates open Activity ledgers without moving an explicit cursor", { timeout: 60_000 }, async () => {
   const html = gunzipSync(await readFile(ARTIFACT))
   const heatmaps = []

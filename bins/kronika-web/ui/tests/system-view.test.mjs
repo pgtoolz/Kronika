@@ -681,8 +681,8 @@ test("System is one ledger: rows expand in place and the chart lives on the page
     readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
   ])
   assert.match(source, /disk: \["io", "filesystems", "topology"\]/)
-  // Container timelines use the selected ancestor's recorded lanes.
-  assert.match(source, /<Timeline cursor=\{cursor\} environment=\{environment\}/)
+  // The shared workspace owns the timeline, not the host view.
+  assert.doesNotMatch(source, /<Timeline\b/)
   assert.doesNotMatch(source, /lane\.startsWith\("pg_"\)/)
   assert.match(source, /EXACT_TIMELINE_METRIC_LANES[^\n]+\["cpu_busy", "cpu_stall", "memory", "disk_busy"\]/)
   assert.doesNotMatch(source, /function groupLane/)

@@ -337,6 +337,8 @@ function App({ locale, onLocale, t }: {
   const [inspectorDetailTitle, setInspectorDetailTitle] = useState<string | null>(null)
   const inspectorDismiss = useRef<(() => void) | null>(null)
   const [timelineLane, setTimelineLane] = useState<string | null>(opened.current.lane)
+  // A direct link chooses the initial metric. Switching tables must not change the shared chart.
+  const [timelineEntry, setTimelineEntry] = useState(opened.current)
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null)
   const [eventScope, setEventScope] = useState<readonly Finding[] | null>(null)
   const [findingRow, setFindingRow] = useState<DataRow | null>(null)
@@ -1013,6 +1015,13 @@ function App({ locale, onLocale, t }: {
     }
     if (targetSurface !== activeSearchSurface) setSearchRequest(IDLE_SEARCH_REQUEST)
   }, [activeSearchSurface, data, find])
+  const entrySource = sourceOf(timelineEntry.view)
+  const timelinePrimary = entrySource === "postgresql" ? postgresTimelineLane(pgSectionOf(timelineEntry.view))
+    : entrySource === "host" ? hostTimelineLane(timelineEntry.metric, environment)
+    : entrySource === "events" ? "health"
+    : timelineEntry.lens === "cpu" ? "cpu_busy" : timelineEntry.lens === "memory" ? "memory" : timelineEntry.lens === "disk" ? "io_stall"
+    : data.lanePoints.some((point) => point.lane === "pg_running" && point.value !== null) ? "pg_running" : "health"
+  const addressLane = timelineLane ?? (viewOf(source, pgSection) === timelineEntry.view && lens === timelineEntry.lens ? null : timelinePrimary)
   const address = useMemo(() => writeAddress({
     at: cursor === 0 ? null : cursor,
     view: viewOf(source, pgSection),
@@ -1033,13 +1042,13 @@ function App({ locale, onLocale, t }: {
     panel: inspectorPanel,
     find,
     metric: source === "host" ? systemMetric : null,
-    lane: timelineLane,
-  }), [activeRelation, activeRelationLens, cursor, find, inspectorPanel, lens, order, pgSection, planLens, relationFilters, relationLevel, relationSelectedKey, selectedKey, source, statementLens, systemMetric, timelineLane, viewOverrides])
+    lane: addressLane,
+  }), [activeRelation, activeRelationLens, cursor, find, inspectorPanel, lens, order, pgSection, planLens, relationFilters, relationLevel, relationSelectedKey, selectedKey, source, statementLens, systemMetric, addressLane, viewOverrides])
   const steps = useRef<string | null>(null)
   useEffect(() => {
     if (previousView.current !== baseViewKey) {
       previousView.current = baseViewKey
-      if (order !== null || timelineLane !== null) { setOrder(null); setTimelineLane(null); return }
+      if (order !== null) { setOrder(null); return }
     }
     if (loading) return
     const destination = historyAddress(address, window.location.pathname)
@@ -1049,7 +1058,7 @@ function App({ locale, onLocale, t }: {
     const dragging = steps.current !== null && stepOf(steps.current) === stepOf(destination)
     steps.current = destination
     window["history"][replace || dragging ? "replaceState" : "pushState"]({}, "", destination)
-  }, [address, baseViewKey, loading, order, timelineLane])
+  }, [address, baseViewKey, loading, order])
   useEffect(() => {
     const back = () => {
       const opening = readAddress(window.location.search)
@@ -1058,6 +1067,7 @@ function App({ locale, onLocale, t }: {
       previousView.current = openingSource === "postgresql" ? `postgresql:${pgSectionOf(opening.view)}` : openingSource
       setSource(openingSource)
       setSystemMetric(opening.metric)
+      setTimelineEntry(opening)
       setTimelineLane(opening.lane)
       setPgSection(pgSectionOf(opening.view))
       setLens(opening.lens)
@@ -1224,11 +1234,6 @@ function App({ locale, onLocale, t }: {
     if (key !== null) setInspectorPanel("detail")
   }, [])
   // «Running» sessions open first wherever they were recorded; the other lanes stay one click away.
-  const runningLane = data.lanePoints.some((point) => point.lane === "pg_running" && point.value !== null) ? "pg_running" : "health"
-  const timelinePrimary = visibleSource === "processes"
-    ? lens === "cpu" ? "cpu_busy" : lens === "memory" ? "memory" : lens === "disk" ? "io_stall" : runningLane
-    : visibleSource === "postgresql" ? postgresTimelineLane(pgSection) === "health" ? runningLane : postgresTimelineLane(pgSection)
-      : visibleSource === "host" ? runningLane : runningLane
   const timelineActions = {
     disk: (point: import("./api").LanePoint) => {
       if (point.device === undefined) return
@@ -1305,7 +1310,8 @@ function App({ locale, onLocale, t }: {
       {!loading && error === null && hour !== null && <MobileControls filtered={find !== ""} onOpenChart={openChart} onSearch={setMobileSearch} searchOpen={mobileSearch} t={t} />}
       {loading && <HourSkeleton locale={locale} progress={loadProgress} t={t} />}
       {!loading && error !== null && <StateCard message={t("status.error")} />}
-      {!loading && error === null && hour !== null && visibleSource === "host" && <SystemView segmentId={denseLoad?.anchor.id} densePageState={densePageState} metadata={denseMetadata} onLoadMore={loadMoreDense} onRetry={retryDense} onOrder={setOrder} onPattern={applyFind} order={order ?? undefined} pattern={find} searchRequest={visibleSearchRequest} environment={environment} context={context} contextRow={contextRow} cursor={cursor} data={data} focus={systemFocus} historyRevision={refreshVersion} hour={hour} locale={locale} metric={systemMetric} navigationTimestamps={navigationTimestamps} onContextClear={clearEntityContext} onCursor={chooseCursor} onFinding={selectFinding} onMetric={(next) => { if (cgroupTableSection(next) !== cgroupTableSection(systemMetric)) { setOrder(null); setFind(""); setSelectedKey(null) }; setSystemMetric(next) }} onPreview={previewClock} onSelectedKey={selectDetailKey} onSelectedLane={setTimelineLane} requestPhase={currentTableRequest} selectedKey={selectedKey} selectedLane={timelineLane} t={t} />}
+      {!loading && error === null && hour !== null && <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} />}
+      {!loading && error === null && hour !== null && visibleSource === "host" && <SystemView segmentId={denseLoad?.anchor.id} densePageState={densePageState} metadata={denseMetadata} onLoadMore={loadMoreDense} onRetry={retryDense} onOrder={setOrder} onPattern={applyFind} order={order ?? undefined} pattern={find} searchRequest={visibleSearchRequest} environment={environment} context={context} contextRow={contextRow} cursor={cursor} data={data} focus={systemFocus} historyRevision={refreshVersion} hour={hour} locale={locale} metric={systemMetric} onContextClear={clearEntityContext} onCursor={chooseCursor} onMetric={(next) => { if (cgroupTableSection(next) !== cgroupTableSection(systemMetric)) { setOrder(null); setFind(""); setSelectedKey(null) }; setSystemMetric(next); if (next !== null) setTimelineLane(hostTimelineLane(next, environment)) }} onSelectedKey={selectDetailKey} requestPhase={currentTableRequest} selectedKey={selectedKey} t={t} />}
       {!loading && error === null && hour !== null && visibleSource === "processes" && <div className="s-grid s-grid--processes">
         <div className="ga-sec">
           <SectionBar
@@ -1314,7 +1320,6 @@ function App({ locale, onLocale, t }: {
             counters={<ProcessSummary cursor={cursor} dispatch={dispatchProcessSummary} enabled={processReadyHour === hour && foregroundReadyKey.current === foregroundKey} hour={hour} lens={lens} locale={locale} state={processSummary} t={t} />}
           />
         </div>
-        <div className="ga-tl"><Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPreview={previewClock} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} /></div>
         <div className="ga-act"><ProcessesActivity refreshRevision={refreshVersion} cursor={cursor} hour={hour} locale={locale} onCursor={chooseCursor} onPattern={applyFind} t={t} ticksPerSecond={ticksPerSecond} /></div>
         <div className="ga-tbl">
           <div className="process-main grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden">
@@ -1322,12 +1327,12 @@ function App({ locale, onLocale, t }: {
           </div>
         </div>
       </div>}
-      {!loading && error === null && hour !== null && visibleSource === "postgresql" && <PostgresView environment={environment} context={context} densePageState={densePageState} searchRequest={visibleSearchRequest} requestPhase={currentTableRequest} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onRetry={retryDense} onRelated={openRelated} onOrder={setOrder} onPattern={applyFind} onSelectedKey={selectDetailKey} order={order ?? undefined} pattern={find} cursor={cursor} data={data} focus={pgFocus} focusFinding={selectedFinding} historyRevision={refreshVersion} hour={hour} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPreview={previewClock} onPlanLens={(next) => { setOrder(null); setPlanLens(next) }} onRelationLens={chooseRelationLens} onRelationNavigate={navigateRelation} onRelationSelectedKey={selectRelationDetail} onSection={choosePgSection} onSelectedLane={setTimelineLane} onStatementLens={(next) => { setOrder(null); setStatementLens(next) }} planLens={planLens} relationFilters={relationFilters} relationLens={activeRelationLens} relationLevel={relationLevel} relationSelectedKey={relationSelectedKey} section={pgSection} segments={segments} selectedKey={selectedKey} selectedLane={timelineLane} statementLens={statementLens} monitorQueries={monitorQueries} onMonitorQueries={setMonitorQueries} statementScope={statementScope} t={t} />}
-      {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView environment={environment} cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPattern={applyFind} onPreview={previewClock} onReady={eventsReady} onSelectedLane={setTimelineLane} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("events", value)} />}
+      {!loading && error === null && hour !== null && visibleSource === "postgresql" && <PostgresView context={context} densePageState={densePageState} searchRequest={visibleSearchRequest} requestPhase={currentTableRequest} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onRetry={retryDense} onRelated={openRelated} onOrder={setOrder} onPattern={applyFind} onSelectedKey={selectDetailKey} order={order ?? undefined} pattern={find} cursor={cursor} data={data} focus={pgFocus} focusFinding={selectedFinding} historyRevision={refreshVersion} hour={hour} locale={locale} onCursor={chooseCursor} onPlanLens={(next) => { setOrder(null); setPlanLens(next) }} onRelationLens={chooseRelationLens} onRelationNavigate={navigateRelation} onRelationSelectedKey={selectRelationDetail} onSection={choosePgSection} onStatementLens={(next) => { setOrder(null); setStatementLens(next) }} planLens={planLens} relationFilters={relationFilters} relationLens={activeRelationLens} relationLevel={relationLevel} relationSelectedKey={relationSelectedKey} section={pgSection} segments={segments} selectedKey={selectedKey} statementLens={statementLens} monitorQueries={monitorQueries} onMonitorQueries={setMonitorQueries} statementScope={statementScope} t={t} />}
+      {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} onCursor={chooseCursor} onFinding={selectFinding} onPattern={applyFind} onReady={eventsReady} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} t={t} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("events", value)} />}
     </section>
 
     {inspectorOpen && hour !== null && <Inspector
-      session={visibleSource === "postgresql" && pgSection === "activity" && detailAvailable}
+      dockable={visibleSource === "postgresql" && detailAvailable}
       chart={<Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPreview={previewClock} onSelectedLane={setTimelineLane} presentation="inspector" primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} />}
       detail={selectedProcess === null
         ? <div className="inspector-detail-slot" ref={setInspectorDetailRoot} />
