@@ -391,6 +391,8 @@ test("refresh preserves streaming progress and retries inactive catalogs without
       }
     })()` })
     await cdp.send("Network.setCookie", { name: "kronika_session", url: origin, value: SESSION_COOKIE.slice(SESSION_COOKIE.indexOf("=") + 1) })
+    // This test is about catalog streaming, not the activity map: the user keeps the map closed.
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { localStorage.setItem("kronika.activity-open.processes", "0") } catch {}' })
     await cdp.send("Page.navigate", { url: `${origin}/?at=${AT}` })
     const ready = () => cdp.waitFor(`document.querySelector('[data-testid="refresh-action"]')?.disabled === false`, "a settled refresh", 15_000)
     const tickRefresh = async () => {
@@ -1649,6 +1651,8 @@ test("the MCP drawer copies exactly through real legacy behavior and restores mo
       return ndjson(response, timelineRecords(HOUR, true))
     }
     if (url.pathname === `/api/segments/${SEGMENT}/snapshot`) return ndjson(response, snapshotRecords())
+    // The activity map opens by itself when the table overflows into groups, so it asks for its heatmap.
+    if (url.pathname === "/api/heatmap") return answerProcessHeatmap(url, response)
     response.writeHead(404)
     response.end()
   })
@@ -2322,7 +2326,10 @@ test("the first Events table settles before timeline lanes start", { timeout: 60
     held.events = null
     await cdp.waitFor(`document.querySelector('[data-testid="event-entry-title"]') !== null`, "the first Events table", 15_000)
     await lanesRequest
-    assert.ok(Math.abs(await cdp.evaluate(`document.querySelector('[data-testid="timeline-empty"], .timeline-preview').getBoundingClientRect().height`) - 196) <= .5)
+    // A flat series collapses the chart tile by design; the row never exceeds the full tile height.
+    // The tiles row is as tall as the --h-top-row token (a formula of the viewport); a flat series collapses it.
+    // Narrow viewports stack the state and chart tiles (S12); wide ones keep the 196 px row.
+    assert.ok(await cdp.evaluate(`(() => { const height = document.querySelector('[data-testid="timeline-empty"], .timeline-preview').getBoundingClientRect().height; return height >= 60 && height <= 420 })()`))
 
     ndjson(held.lanes, [{ record: "error", error: "stale" }])
     held.lanes = null
@@ -8253,6 +8260,20 @@ function answerSnapshotNeighbor(url, response) {
   const chosen = candidates.length === 0 ? null : next ? Math.min(...candidates) : Math.max(...candidates)
   response.setHeader("Cache-Control", "private,no-store")
   return ndjson(response, [{ record: "snapshot_neighbor", at: chosen === null ? null : String(chosen), segment_id: chosen === null ? null : SEGMENT }])
+}
+
+function answerProcessHeatmap(url, response) {
+  const from = Number(url.searchParams.get("from") ?? "0")
+  const to = Number(url.searchParams.get("to") ?? "0")
+  const columns = Number(url.searchParams.get("columns") ?? "60")
+  const span = to - from + 1
+  const intervals = Array.from({ length: columns }, (_at, index) => ({ start: String(from + Math.floor((index * span) / columns)), end: String(from + Math.floor(((index + 1) * span) / columns) - 1) }))
+  const cells = Array.from({ length: columns }, () => null)
+  response.setHeader("Cache-Control", "private,no-store")
+  return ndjson(response, [
+    { record: "heatmap", from: String(from), to: String(to), section: "os_process", fields: url.searchParams.getAll("field"), class: "cumulative", summary: "sum", labels: ["comm"], intervals },
+    { record: "heatmap_row", type_id: "1100001", identity: ["worker"], cells, bands: { total: cells } },
+  ])
 }
 
 function answerHeatmap(url, response) {

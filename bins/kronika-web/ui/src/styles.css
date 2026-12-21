@@ -1302,7 +1302,7 @@ body {
 }
 
 .timeline-shell--tiles { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 8px; height: var(--h-top-row, 196px); min-height: var(--h-top-row, 196px); }
-.timeline-shell.timeline-shell--flat { height: auto; min-height: 0; }
+.timeline-shell.timeline-shell--flat { height: auto; max-height: calc(var(--h-top-row, 196px) + 8px); min-height: 0; }
 .timeline-shell--tiles > .tile { min-width: 0; }
 .timeline-shell--tiles .timeline-rail { height: auto; min-height: 0; overflow: visible; border-bottom: 0; }
 .timeline-shell--tiles .timeline-lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 3px 12px; overflow: visible; }
