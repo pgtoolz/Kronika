@@ -384,7 +384,7 @@ export function Timeline({
             ? <p className="tile-empty" role="status">{t("events.marks.none")}</p>
             : <ul className="tile-list">{markGroups.map((group) => <li key={group.key}>
                 <button className="tile-list__row" onClick={() => { const first = group.findings[0]; if (first !== undefined) onFinding(first, group.findings) }} type="button">
-                  <time className="tile-list__time">{time.timestamp(group.findings[0]?.timestamp ?? cursor)}</time>
+                  <time className="tile-list__time">{time.clock(group.findings[0]?.timestamp ?? cursor).slice(0, 5)}</time>
                   <span aria-hidden="true" className="tile-list__badge" data-kind={group.kind}>{group.kind === "spike" ? "▲" : group.kind === "event" ? "◆" : "!"}</span>
                   <span className="tile-list__label">{group.metric.label}</span>
                   <span className="tile-list__source">{group.source}</span>

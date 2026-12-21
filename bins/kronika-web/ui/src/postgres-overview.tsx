@@ -136,8 +136,8 @@ export function PostgresOverview({ cursor, data, historyRevision, hour, locale, 
   return <section className="mt-2" data-testid="postgres-vitals">
     <VitalsBody cursor={cursor} data={data} hour={hour} locale={locale} onCursor={onCursor} status={streams.status} streams={streams.value} t={t} />
     <div className="pg-side-grid" data-testid="pg-overview-side">
-      <BarsTile entries={countBy(snapshot(sectionRows(data, "pg_stat_activity"), cursor), "datname")} sub={time.clock(cursor)} testid="pg-bars-datname" title={t("pg.overview.databases")} t={t} />
-      <BarsTile entries={countBy(snapshot(sectionRows(data, "pg_stat_activity"), cursor), "application_name")} sub={time.clock(cursor)} testid="pg-bars-application" title={t("pg.overview.applications")} t={t} />
+      <BarsTile emptyLabel={t("pg.overview.no_database")} entries={countBy(snapshot(sectionRows(data, "pg_stat_activity"), cursor), "datname")} helpKey="pg.overview.databases.help" sub={t("pg.overview.sessions_at", { time: time.clock(cursor) })} testid="pg-bars-datname" title={t("pg.overview.databases")} t={t} />
+      <BarsTile emptyLabel={t("pg.overview.no_application")} entries={countBy(snapshot(sectionRows(data, "pg_stat_activity"), cursor), "application_name")} helpKey="pg.overview.applications.help" sub={t("pg.overview.sessions_at", { time: time.clock(cursor) })} testid="pg-bars-application" title={t("pg.overview.applications")} t={t} />
       <MarksTile findings={data.findings} hour={hour} testid="pg-marks" title={t("pg.overview.marks")} t={t} />
     </div>
   </section>
@@ -148,21 +148,21 @@ export function countBy(rows: readonly DataRow[], key: string): readonly { reado
   const counts = new Map<string, number>()
   for (const row of rows) {
     const raw = value(row, key)
-    const label = raw === null || raw === undefined || raw === "" ? "—" : String(raw)
+    const label = raw === null || raw === undefined || raw === "" ? "" : String(raw)
     counts.set(label, (counts.get(label) ?? 0) + 1)
   }
   return [...counts.entries()].map(([label, count]) => ({ label, count })).sort((left, right) => right.count - left.count || left.label.localeCompare(right.label))
 }
 
-export function BarsTile({ entries, sub, testid, title, t }: { readonly entries: readonly { readonly label: string; readonly count: number }[]; readonly sub: string; readonly testid: string; readonly title: string; readonly t: Translate }) {
+export function BarsTile({ emptyLabel, entries, helpKey, sub, testid, title, t }: { readonly emptyLabel: string; readonly entries: readonly { readonly label: string; readonly count: number }[]; readonly helpKey: string; readonly sub: string; readonly testid: string; readonly title: string; readonly t: Translate }) {
   const max = Math.max(1, ...entries.map(({ count }) => count))
   const shown = entries.slice(0, 8)
   const others = entries.slice(8).reduce((sum, { count }) => sum + count, 0)
-  return <Tile className="bars-tile" kind="data" {...(entries.length === 0 ? {} : { sub })} testid={testid} title={title} t={t}>
+  return <Tile className="bars-tile" kind="data" {...(entries.length === 0 ? {} : { sub })} headExtra={<LabelHelp helpKey={helpKey} iconOnly labelKey={title} t={t} />} testid={testid} title={title} t={t}>
     {entries.length === 0
       ? <p className="tile-empty" role="status">{t("pg.overview.no_activity")}</p>
       : <div className="tile-list">{shown.map(({ label, count }) => <div className="bar-row" key={label}>
-          <span className="bar-row__label" title={label}>{label}</span>
+          <span className="bar-row__label" title={label}>{label === "" ? emptyLabel : label}</span>
           <span aria-hidden="true" className="bar-row__track"><i style={{ width: `${Math.max(3, (count / max) * 100)}%` }} /></span>
           <strong className="bar-row__count">{count}</strong>
         </div>)}
