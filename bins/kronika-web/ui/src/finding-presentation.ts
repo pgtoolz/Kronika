@@ -1,6 +1,7 @@
 import { registry } from "kronika:registry"
 
 import { fieldNameForLocator, type DataRow, type Finding } from "./api"
+import { sectionLabel } from "./events-console"
 import type { Translate } from "./help"
 import { rawText, value } from "./model"
 import { findingSemanticField, postgresProjection } from "./postgres-metrics"
@@ -129,7 +130,8 @@ export interface FindingMetric {
 }
 
 export function findingMetric(finding: Finding, t: Translate): FindingMetric {
-  if (finding.kind === "event") return metric(null, "events.metric.unavailable", "events.metric.unavailable.help", t, "number", null)
+  // A log event is named by its journal section (slow queries, temporary files, errors…).
+  if (finding.kind === "event") return { field: null, helpKey: "events.metric.unavailable.help", label: sectionLabel(finding.logicalName, t), labelKey: "events.metric.unavailable", unit: "number", boundary: null }
   const physical = fieldNameForLocator(finding)
   const semantic = physical === null ? null : findingSemanticField(finding.typeId, physical)
   if (finding.logicalName === "os_cpu") return metric("cpu_busy", "events.metric.cpu_busy", "system.metric.cpu_busy.help", t, "percent", t("events.boundary.cpu"))
