@@ -1877,6 +1877,7 @@ system.field.disk_mounts.via: "via {device}"
 system.field.disk_links.help: "Direct links between block devices in the recorded topology."
 
 tile.state: "State"
+tile.show_in_chart: "Show in the chart"
 tile.lane: "Lane"
 tile.chart: "Chart"
 tile.activity: "Activity"

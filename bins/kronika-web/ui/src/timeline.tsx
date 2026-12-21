@@ -77,7 +77,6 @@ export function Timeline({
   navigationTimestamps,
   onCursor,
   onFinding,
-  onOpenChart,
   onPreview,
   onSelectedLane,
   primaryLane = "health",
@@ -96,7 +95,6 @@ export function Timeline({
   readonly navigationTimestamps?: readonly number[] | undefined
   readonly onCursor: (timestamp: number) => void
   readonly onFinding: (finding: Finding, grouped?: readonly Finding[]) => void
-  readonly onOpenChart?: (() => void) | undefined
   readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onSelectedLane?: ((lane: string) => void) | undefined
   readonly primaryLane?: string | undefined
@@ -307,11 +305,6 @@ export function Timeline({
       {navigation !== null && <CursorRow cursor={cursor} cursorTimes={[]} onCursor={onCursor} navigation={navigation} reading="" t={t} />}
     </section>
   }
-  // S6d: the open-chart action lives in the state tile header, the rail keeps only the tabs.
-  const openChart = presentation === "preview" && onOpenChart !== undefined
-    ? <button aria-label={t("inspector.open_chart")} className="timeline-open-chart" onClick={onOpenChart} title={t("inspector.open_chart")} type="button"><span aria-hidden="true">↗</span><span>{t("inspector.chart")}</span></button>
-    : undefined
-
   const rail = (
     <div className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2">
       {presentation === "inspector"
@@ -364,7 +357,7 @@ export function Timeline({
   if (presentation === "preview") {
     return (
       <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation}>
-        <Tile headExtra={openChart} kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
+        <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>
         {chartMode === "flat" ? (
@@ -486,11 +479,12 @@ export function ThresholdStrip({ cursor, groups, hour, range, t }: { readonly cu
 }
 
 function LaneLabel({ label, help, fullReading, onSelect, primary, reading, sizer, t }: { readonly label: string; readonly help: string; readonly fullReading: string; readonly onSelect: () => void; readonly primary: boolean; readonly reading: string; readonly sizer: string; readonly t: Translate }) {
-  const accessible = `${t(label)}: ${fullReading}`
+  const accessible = `${t(label)}: ${fullReading} · ${t("tile.show_in_chart")}`
   return <div data-primary={primary || undefined} className={`lane-label timeline-lane-label flex h-7 min-w-0 items-center gap-1.5 overflow-hidden rounded-t-[var(--radius-xs)] px-[7px] text-left font-sans text-xs font-medium text-fg3 hover:bg-accent-soft hover:text-accent3${primary ? " bg-s3 text-fg2 shadow-[inset_0_-2px_var(--color-accent)]" : ""}`} title={accessible}>
     <button aria-label={accessible} aria-pressed={primary} className="lane-select flex min-w-0 flex-auto cursor-pointer items-center gap-1.5 self-stretch overflow-hidden border-0 bg-transparent p-0 text-left [font-family:inherit]" onClick={onSelect} type="button">
       <span className="timeline-lane-name min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{t(label)}</span>
       <span className={`timeline-lane-reading ml-auto min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-right font-mono font-normal tabular-nums ${primary ? "text-md text-accent3" : "text-sm text-fg"}`}><span data-testid="lane-reading" title={reading}>{reading}</span><span aria-hidden="true">{sizer}</span></span>
+      <span aria-hidden="true" className="timeline-lane-show">↗</span>
     </button>
     <LabelHelp helpKey={help} iconOnly labelKey={label} t={t} />
   </div>

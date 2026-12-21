@@ -527,7 +527,6 @@ export function SystemView({
   onCursor,
   onContextClear,
   onFinding,
-  onOpenChart,
   onPreview,
   onMetric,
   onSelectedLane,
@@ -561,7 +560,6 @@ export function SystemView({
   readonly onCursor: (timestamp: number) => void
   readonly onContextClear: () => void
   readonly onFinding: (finding: Finding) => void
-  readonly onOpenChart: () => void
   readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onMetric: (metric: string | null) => void
   readonly onSelectedLane: (lane: string) => void
@@ -716,7 +714,7 @@ export function SystemView({
   }
   const primaryTimelineLane = hostTimelineLane(metric, environment)
   return <>
-    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onOpenChart={onOpenChart} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={primaryTimelineLane} selectedLane={selectedLane} t={t} />
+    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={primaryTimelineLane} selectedLane={selectedLane} t={t} />
     <div className="spark-grid" data-testid="spark-grid">
       {SPARK_GROUPS.map(([group, resource]) => <SparkTile available={available} cursor={cursor} data={data} group={group} historyRevision={historyRevision} hour={hour} key={group} locale={locale} onSelect={(id) => onMetric(id)} resource={resource} t={t} />)}
     </div>

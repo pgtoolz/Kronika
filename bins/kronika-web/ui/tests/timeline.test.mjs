@@ -429,7 +429,6 @@ test("timeline controls stay above a full-width plot without a redundant time ti
   assert.match(source, /setLaneDensity\(laneDensity === "full" \? "names" : "picker"\)/)
   assert.match(source, /data-compact=\{compactPicker \|\| undefined\} data-density=\{laneDensity\}/)
   assert.match(source, /sizer=\{presentation === "preview" \? "" :/)
-  assert.match(styles, /\.timeline-open-chart \{[^}]*flex: 0 0 64px;[^}]*width: 64px;/s)
   assert.match(styles, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
   assert.match(source, /seriesWidth: 2, axisFontSize: 11, grid: true/)
@@ -604,15 +603,15 @@ test("the Locks lane reserves markers for captured graphs while other lanes keep
   assert.doesNotMatch(waiting, /data-testid="lock-graph-marker"/)
 })
 
-test("the state tile header carries the open-chart action while the tabs fill the tile", () => {
+test("the state tile header carries no duplicate chart action while the tabs fill the tile", () => {
   const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
   const html = requestTimeline.render("ready", [], "preview", { onOpenChart() {}, selectedLane: null, primaryLane: "pg_waiting", lanePoints })
   const state = html.indexOf('data-testid="tile-state"')
   const head = html.indexOf("<header", state)
   const headEnd = html.indexOf("</header>", state)
-  const button = html.indexOf("timeline-open-chart", state)
-  assert.ok(state >= 0 && button > head && button < headEnd)
-  assert.equal((html.match(/timeline-open-chart/g) ?? []).length, 1)
+  // The top bar «Chart» pill is the only way to the full chart; the tile head carries no second button.
+  assert.ok(state >= 0 && head > state && headEnd > head)
+  assert.equal((html.match(/timeline-open-chart/g) ?? []).length, 0)
   assert.match(html, /data-testid="timeline-preview-reading"/)
   // Static render has no measured slot width yet: the initial 0 maps to one
   // column; in the browser the layout effect corrects data-columns pre-paint.

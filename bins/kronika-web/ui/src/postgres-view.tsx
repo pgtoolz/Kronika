@@ -350,7 +350,6 @@ export function PostgresView({
   onCursor,
   onContextClear,
   onFinding,
-  onOpenChart,
   onPreview,
   onRelated,
   onPlanLens,
@@ -398,7 +397,6 @@ export function PostgresView({
   readonly onCursor: (timestamp: number) => void
   readonly onContextClear: () => void
   readonly onFinding: (finding: Finding) => void
-  readonly onOpenChart: () => void
   readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onRelated: (target: RelatedNavigation) => void
   readonly onSection: (section: PostgresSection) => void
@@ -443,7 +441,7 @@ export function PostgresView({
     onSection("overview")
   }, [data.availableSections, onSection, section])
   return <>
-    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onOpenChart={onOpenChart} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={postgresTimelineLane(section)} selectedLane={selectedLane} t={t} />
+    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane={postgresTimelineLane(section)} selectedLane={selectedLane} t={t} />
     <SectionBar
       title={t("nav.postgresql")}
       tabs={<>{TABS.map((tab) => {

@@ -1877,6 +1877,7 @@ system.field.disk_mounts.via: "через {device}"
 system.field.disk_links.help: "Прямые связи между блочными устройствами из записанной топологии."
 
 tile.state: "Состояние"
+tile.show_in_chart: "Показать на графике"
 tile.lane: "Линия"
 tile.chart: "График"
 tile.activity: "Активность"

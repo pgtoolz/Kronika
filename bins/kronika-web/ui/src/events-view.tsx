@@ -38,7 +38,6 @@ export function EventsView({
   navigationTimestamps,
   onCursor,
   onFinding,
-  onOpenChart,
   onPreview,
   onPattern,
   onReady,
@@ -62,7 +61,6 @@ export function EventsView({
   readonly navigationTimestamps: readonly number[]
   readonly onCursor: (timestamp: number) => void
   readonly onFinding: (finding: Finding) => void
-  readonly onOpenChart: () => void
   readonly onPreview?: ((timestamp: number | null) => void) | undefined
   readonly onPattern: (pattern: string) => void
   readonly onReady: () => void
@@ -142,7 +140,7 @@ export function EventsView({
   const consoleStatus = eventConsoleStatus(visible, busy, events.failed)
   const consoleCount = t(consoleStatus.key, consoleStatus.slots)
   return <>
-    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onOpenChart={onOpenChart} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane="health" selectedLane={selectedLane} t={t} />
+    <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={onCursor} onFinding={onFinding} onPreview={onPreview} onSelectedLane={onSelectedLane} primaryLane="health" selectedLane={selectedLane} t={t} />
     {scopeSummary !== null && <section
       aria-describedby="events-scope-help"
       aria-label={t("events.scope")}
