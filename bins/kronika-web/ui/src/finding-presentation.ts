@@ -71,10 +71,12 @@ export function findingLogCategory(category: number | null, t: Translate): strin
 
 export function findingSummary(findings: readonly Finding[], t: Translate): string {
   const summary = summarizeFindings(findings)
+  const knownBad = findings.filter((finding) => finding.kind === "known_bad").length
+  const spikes = findings.filter((finding) => finding.kind === "spike").length
   return [
     summary.event === 0 ? null : t("events.scope.event", { count: summary.event }),
-    summary.knownBad === 0 ? null : t("events.scope.known_bad", { count: summary.knownBad }),
-    summary.spike === 0 ? null : t("events.scope.spike", { count: summary.spike }),
+    knownBad === 0 ? null : t("events.scope.known_bad", { count: knownBad }),
+    spikes === 0 ? null : t("events.scope.spike", { count: spikes }),
   ].filter((part): part is string => part !== null).join(" · ")
 }
 
@@ -86,6 +88,29 @@ export interface FindingSummary {
   readonly to: number
 }
 
+function logKey(finding: Finding): string {
+  return `${finding.segmentId}:${finding.typeId}:${finding.rowOrdinal}:${finding.timestamp}`
+}
+
+// The frequency strip and clock buckets count a marked log row once.
+// A threshold on that same row is also an independent diagnostic signal.
+export function markTotals(findings: readonly Finding[], hour: number) {
+  const minutes = Array<number>(60).fill(0)
+  const rows = new Set<string>()
+  let signals = 0
+  for (const finding of findings) {
+    if (finding.kind !== "event") signals++
+    if (finding.kind === "event" || isEventFindingSource(finding.logicalName)) {
+      const key = logKey(finding)
+      if (rows.has(key)) continue
+      rows.add(key)
+    }
+    const index = Math.floor((finding.timestamp - hour) / 60_000_000)
+    if (index >= 0 && index < 60) minutes[index]!++
+  }
+  return { rows: rows.size, signals, minutes }
+}
+
 export function summarizeFindings(findings: readonly Finding[]): FindingSummary {
   const ordered = findings.slice().sort(findingOrder)
   const logRows = new Set<string>()
@@ -93,7 +118,7 @@ export function summarizeFindings(findings: readonly Finding[]): FindingSummary 
   let spike = 0
   for (const finding of ordered) {
     if (finding.kind === "event" || isEventFindingSource(finding.logicalName)) {
-      logRows.add(`${finding.segmentId}:${finding.typeId}:${finding.rowOrdinal}:${finding.timestamp}`)
+      logRows.add(logKey(finding))
     } else if (finding.kind === "known_bad") {
       knownBad += 1
     } else {

@@ -9,7 +9,7 @@ import { humanDurationAxis, type Locale } from "./model"
 import type { DiskIdentity, SnapshotDirection } from "./api"
 import { niceCeiling } from "./spark"
 
-export type ChartScale = "percent" | "nonnegative" | "signed"
+export type ChartScale = "focus" | "percent" | "nonnegative" | "signed"
 
 export interface RecordedPoint {
   readonly device?: DiskIdentity
@@ -28,7 +28,7 @@ export interface RecordedSeries {
   readonly points: readonly RecordedPoint[]
   readonly scale: ChartScale
   readonly tick?: ((number: number, locale: Locale) => string) | undefined
-  readonly tickAxis?: "duration" | undefined
+  readonly tickAxis?: "duration" | "aligned" | undefined
   readonly unit: string
   readonly value: (number: number, locale: Locale) => string
 }
@@ -270,7 +270,7 @@ export function UPlotChart({
       // The right-hand gutter for the last tick is outside the time domain.
       const width = variant === "preview" ? chart.valToPos(x1, "x") - chart.valToPos(x0, "x") : chart.over.offsetWidth
       if (!Number.isFinite(width) || width <= 0) return
-      const tile = root.closest<HTMLElement>(".tile--chart")
+      const tile = root.closest<HTMLElement>(".tile--chart, .comparison-plot")
       tile?.style.setProperty("--plot-left", `${element.offsetLeft + left}px`)
       tile?.style.setProperty("--plot-width", `${width}px`)
       const endReserve = Number.parseFloat(getComputedStyle(root).getPropertyValue("--chart-marker-end-reserve")) || 0
@@ -548,7 +548,19 @@ export function exactReadings(frame: ChartFrame, series: readonly RecordedSeries
 export function scaleRange(scale: ChartScale, values: readonly number[]): readonly [number, number] {
   const finite = values.filter(Number.isFinite)
   // Percent axes share 0–100; a kernel reading above 100 lifts the ceiling instead of clipping.
-  if (scale === "percent") return [0, Math.max(100, finite.length === 0 ? 0 : niceCeiling(Math.max(...finite)))]
+  if (scale === "focus") {
+    if (!finite.length) return [0, 100]
+    const lo = Math.min(...finite)
+    const hi = Math.max(...finite)
+    const span = Math.max(hi - lo, 1)
+    const base = 10 ** Math.floor(Math.log10(span / 4))
+    const step = [1, 2, 5, 10].find((n) => n * base >= span / 4)! * base
+    const lower = Math.floor((lo - span * .06) / step) * step
+    const upper = Math.ceil((hi + span * .06) / step) * step
+    const top = hi <= 100 ? Math.min(100, upper) : Math.min(upper, Math.ceil(hi / 10) * 10)
+    return [lo >= 0 ? Math.max(0, lower) : lower, top]
+  }
+  if (scale === "percent") return [0, Math.ceil(Math.max(100, ...finite) / 10) * 10]
   if (scale === "nonnegative") return [0, niceCeiling(Math.max(0, ...finite))]
   if (finite.length === 0) return [-1, 1]
   const low = Math.min(...finite)
@@ -638,7 +650,7 @@ function chartTopology(series: readonly RecordedSeries[], compact: boolean): Cha
   const signature = JSON.stringify({
     axes: partitions.map(({ seriesIndices }) => {
       const line = series[seriesIndices[0]!]!
-      return [seriesIndices, !compact && line.unit !== "" && line.tickAxis !== "duration"]
+      return [seriesIndices, !compact && line.unit !== "" && line.tickAxis === undefined]
     }),
     series: series.map(({ color, id, scale, tickAxis, pointsOnly }) => [id, color, scale, tickAxis ?? "", pointsOnly ?? false]),
   })
@@ -813,7 +825,7 @@ export function chartOptions(
       { scale: "x", side: 2, size: compact ? 18 : 30, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, font: axisFont, space: (_chart, _axis, _scale, _increment, fullDim) => { plotDim = fullDim; return minSpace }, splits: (_chart, _axis, min, max, _incr, _space) => hourAxisSplits(hour, min, Math.min(max, x1), minSpace, plotDim * 3_600_000_000 / Math.max(1, max - min)), stroke: color("--color-fg3"), grid: { show: false }, values: (_chart, splits) => splits.map((timestamp) => timestamp > x1 ? "" : axisTimeLabel(timestamp, runtime.current.time)) },
       ...topology.partitions.map(({ key, seriesIndices }, axisIndex) => {
         const initialLine = series[seriesIndices[0]!]!
-        return { ...(!compact && initialLine.unit !== "" && initialLine.tickAxis !== "duration" ? { label: () => runtime.current.series[seriesIndices[0]!]?.unit ?? "" } : {}), font: axisFont, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, scale: key, side: axisIndex % 2 === 0 ? 3 : 1, size: (chart: uPlot, values: uPlot.Axis.StaticValues | null) => Math.max(compact ? 46 : 70, axisLabelWidth(chart.ctx, axisFont, values) + (compact ? 4 : 6) + 2 * (compact ? 2 : 4)), stroke: color("--color-fg3"), grid: grid ? { show: true, stroke: color("--color-line-strong"), width: 1, dash: [3, 3] } : { stroke: axisIndex === 0 ? color("--color-line") : "transparent" }, values: (_chart: uPlot, splits: number[]) => {
+        return { ...(!compact && initialLine.unit !== "" && initialLine.tickAxis === undefined ? { label: () => runtime.current.series[seriesIndices[0]!]?.unit ?? "" } : {}), font: axisFont, gap: compact ? 2 : 4, ticks: { size: compact ? 4 : 6, stroke: color("--color-line3") }, scale: key, side: axisIndex % 2 === 0 ? 3 : 1, size: initialLine.tickAxis === "aligned" ? 92 : (chart: uPlot, values: uPlot.Axis.StaticValues | null) => Math.max(compact ? 46 : 70, axisLabelWidth(chart.ctx, axisFont, values) + (compact ? 4 : 6) + 2 * (compact ? 2 : 4)), stroke: color("--color-fg3"), grid: grid ? { show: true, stroke: color("--color-line-strong"), width: 1, dash: [3, 3] } : { stroke: axisIndex === 0 ? color("--color-line") : "transparent" }, values: (_chart: uPlot, splits: number[]) => {
           const { locale, series: latestSeries } = runtime.current
           const line = latestSeries[seriesIndices[0]!]!
           const unit = line.unit
@@ -848,9 +860,8 @@ export function chartOptions(
         stroke: color(chartColor(line.color)),
         width: line.pointsOnly === true ? 0 : seriesWidth ?? (compact ? 1.5 : 2),
         ...(singleSeries && line.pointsOnly !== true ? { fill: (chart: uPlot) => areaFill(chart, color(chartColor(line.color))) } : {}),
-        // Health goes unknown for a few samples whenever the PostgreSQL sample runs late; the
-        // OS metrics underneath never stopped. Bridge gaps up to 40 s, keep real outages visible.
-        ...(line.pointsOnly === true ? {} : { spanGaps: (_line: uPlot.Series, from: number, to: number) => (runtime.current.frame.timestamps[to] ?? 0) - (runtime.current.frame.timestamps[from] ?? 0) <= 40_000_000 }),
+        // Only the combined health track has the known short evaluation lag. Never bridge missing resource samples.
+        ...(line.id === "overall_health" ? { spanGaps: (_line: uPlot.Series, from: number, to: number) => (runtime.current.frame.timestamps[to] ?? 0) - (runtime.current.frame.timestamps[from] ?? 0) <= 40_000_000 } : {}),
         points: { ...(line.pointsOnly === true ? {} : { filter: () => [...(runtime.current.frame.isolated.get(index + 1) ?? [])] }), show: true, size: 5 },
       }) as unknown as uPlot.Series),
     ],

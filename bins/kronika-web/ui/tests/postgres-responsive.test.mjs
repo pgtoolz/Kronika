@@ -57,7 +57,8 @@ test("only long PostgreSQL table views own the viewport flex chain", () => {
 })
 
 test("short PostgreSQL workspaces keep the honest compact preview", () => {
-  assert.match(app, /\[&>\.timeline-shell\]:flex-none/)
+  assert.ok(app.indexOf("<Timeline cursor=") < app.indexOf('className="workspace-frame'))
+  assert.match(stylesheet, /\.workspace > \.timeline-shell--tiles \{[^}]*flex: none/)
   assert.match(stylesheet, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
   assert.doesNotMatch(stylesheet, /\.timeline-preview[\s\S]{0,240}\.uplot-host[^}]*display: none/)

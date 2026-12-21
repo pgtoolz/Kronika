@@ -87,6 +87,7 @@ async function pasteClipboard(cdp) {
 test("shared timeline and SQL dock stay in place across views", { timeout: 60_000 }, async () => {
   const html = gunzipSync(await readFile(ARTIFACT))
   const records = timelineRecords()
+  records.push({ record: "lane", segment_id: SEGMENT, lane: "cpu_busy", ts: AT, value: 81 })
   const spike = records.find(({ record }) => record === "finding")
   for (const [i, offset] of [-2, -1, 1, 2].entries()) {
     records.push({ ...spike, row_ordinal: String(200 + i), ts: String(AT + offset) })
@@ -135,6 +136,14 @@ test("shared timeline and SQL dock stay in place across views", { timeout: 60_00
     })()`
     const before = await cdp.evaluate(header)
     assert.equal(before[4], 196)
+    await cdp.evaluate(`document.querySelector('[data-testid="compare-series"]').click()`)
+    await cdp.waitFor(`document.querySelectorAll(".comparison .u-over").length === 3`, "three real series")
+    await settleLayout(cdp)
+    assert.equal(await cdp.evaluate(`new Set([...document.querySelectorAll(".comparison .u-over")].map(el => {
+      const {x, width} = el.getBoundingClientRect()
+      return x + ":" + width
+    })).size`), 1)
+    await cdp.evaluate(`document.querySelector(".comparison header button:last-child").click()`)
     const counts = () => cdp.evaluate(`[...document.querySelectorAll('.workspace > .timeline-shell [data-marker-count]')].map(b => Number(b.dataset.markerCount))`)
     assert.deepEqual(await counts(), [2, 3], "separate events a microsecond apart across the half-hour")
     await cdp.evaluate(`[...document.querySelectorAll(".section-bar__tabs button")].find(b => b.textContent === "Statements").click()`)
@@ -144,7 +153,10 @@ test("shared timeline and SQL dock stay in place across views", { timeout: 60_00
     await cdp.waitFor(`document.querySelector('[data-dock="right"] .session-grid') !== null`, "right dock")
     await cdp.evaluate(`[...document.querySelectorAll(".section-bar__tabs button")].find(b => b.textContent === "Activity").click()`)
     assert.equal((await openRow("activity"))[0], "right")
-    assert.deepEqual(await counts(), [2, 3], "narrowing the plot must not regroup events")
+    assert.deepEqual(await counts(), [2, 3], "docking must not regroup events")
+    assert.deepEqual(await cdp.evaluate(header), before, "right dock starts below the full-width timeline")
+    await cdp.evaluate(`document.querySelector('[data-testid="inspector-tab-fields"]').click()`)
+    await cdp.waitFor(`document.querySelector('.record-fields [data-field="pid"]') !== null`, "selected row fields")
     assert.deepEqual(page.errors, [])
   } finally {
     socket?.close()
@@ -4784,7 +4796,7 @@ test("the slow-query group loads one opaque representative detail and preserves 
     assert.ok(landscape.chips.every(({ height }) => height <= 28), JSON.stringify(landscape.chips))
     assert.equal(landscape.rawRows, 0)
     assert.doesNotMatch(landscape.text, /тыс\.\s*мс/iu)
-    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="inspector"]') === null`), true)
+    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="inspector"][data-dock="bottom"] [data-testid="event-entry-detail"]') !== null`), true)
 
     await cdp.evaluate(`(() => {
       const button = document.querySelector('[data-testid="event-representative-detail"]')
@@ -4873,10 +4885,12 @@ test("the slow-query group loads one opaque representative detail and preserves 
     })()`)
     assert.equal(selectedScope.log, "2")
     assert.equal(selectedScope.sharp, "0")
-    assert.equal(selectedScope.threshold, "2")
-    assert.match(selectedScope.text, /Выбрано на шкале.*События журнала: 2.*Срабатывания порогов: 2.*Весь час/s)
-    assert.match(selectedScope.thresholdText, /Показатели: 2 · Срабатывания: 2/)
-    assert.equal((selectedScope.thresholdText.match(/×1/g) ?? []).length, 2)
+    // The slow log row is counted once in the journal and also carries a threshold signal.
+    assert.equal(selectedScope.threshold, "3")
+    assert.match(selectedScope.text, /Выбрано на шкале.*События журнала: 2.*Срабатывания порогов: 3.*Весь час/s)
+    assert.match(selectedScope.thresholdText, /Показатели: 3 · Срабатывания: 3/)
+    assert.equal((selectedScope.thresholdText.match(/×1/g) ?? []).length, 3)
+    assert.equal(await cdp.evaluate(`document.querySelectorAll('.inspector [data-testid="marked-rows"] button').length`), 5)
     const scopedRequest = requests.filter(({ path }) => path === "/api/events").at(-1)
     const scopedQuery = new URLSearchParams(scopedRequest.query)
     assert.equal(scopedQuery.get("from"), String(EVENT_SCOPE_AT))
@@ -4891,7 +4905,7 @@ test("the slow-query group loads one opaque representative detail and preserves 
     assert.equal(narrow.chips.every(({ gap, sameRow }) => sameRow && gap >= 0 && gap <= 12), true, JSON.stringify(narrow.chips))
 
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 882, mobile: false, width: 1280 })
-    await cdp.evaluate(`document.querySelector('[data-testid="events-scope"] button').click()`)
+    await cdp.evaluate(`document.querySelector('[data-testid="events-scope"] button:last-child').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="events-scope"]') === null`, "the whole-hour Events scope")
     await waitForRequests(() => requests.filter(({ path }) => path === "/api/events").length === 3)
     await cdp.evaluate(`(() => {

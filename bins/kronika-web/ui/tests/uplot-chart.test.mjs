@@ -131,8 +131,14 @@ test("isolated samples are points and not fake line stubs", () => {
 test("semantic scales remain explicit", () => {
   assert.deepEqual(chart.scaleRange("percent", [-2, 3, 42]), [0, 100])
   // A reading above 100 lifts the ceiling instead of clipping.
-  assert.deepEqual(chart.scaleRange("percent", [-2, 42, 101]), [0, chart.scaleRange("nonnegative", [101])[1]])
+  assert.deepEqual(chart.scaleRange("percent", [-2, 42, 101]), [0, 110])
   assert.deepEqual(chart.scaleRange("percent", []), [0, 100])
+  assert.deepEqual(chart.scaleRange("focus", [18.4, 24.4, 35]), [15, 40])
+  assert.deepEqual(chart.scaleRange("focus", []), [0, 100])
+  for (const values of [[32.8], [0, 0], [100, 100], [0, 100.0268], [0.1, 0.102]]) {
+    const [low, high] = chart.scaleRange("focus", values)
+    assert.ok(high > low && low <= Math.min(...values) && high >= Math.max(...values))
+  }
   assert.deepEqual(chart.scaleRange("nonnegative", [0, 12]), [0, 20])
   assert.deepEqual(chart.scaleRange("signed", [-4, 12]), [-5, 20])
   assert.deepEqual(chart.scaleRange("signed", [-12, -4]), [-20, 0])
@@ -210,7 +216,7 @@ test("tooltip uses seconds only when two samples share a displayed minute", () =
 
 test("y-axis labels carry only the unit, series names live in the caption", async () => {
   const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
-  assert.match(source, /!compact && initialLine\.unit !== "" && initialLine\.tickAxis !== "duration" \? \{ label: \(\) => runtime\.current\.series/)
+  assert.match(source, /!compact && initialLine\.unit !== "" && initialLine\.tickAxis === undefined \? \{ label: \(\) => runtime\.current\.series/)
   assert.doesNotMatch(source, /label: `\$\{labels\}/)
   assert.match(source, /chart-series-labels/)
 })

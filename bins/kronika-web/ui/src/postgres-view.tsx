@@ -738,7 +738,7 @@ export function vacuumColumns(
       sortValue: (row) => vacuumRelationLabel(row),
     },
     {
-      field: "is_autovacuum", label: "pg.vacuum.kind.label", help: "pg.vacuum.kind.help", kind: "text", width: 120,
+      field: "is_autovacuum", label: "pg.vacuum.kind.label", help: "pg.vacuum.kind.help", kind: "text", width: 104,
       render: (row) => value(row, "is_autovacuum") === true ? t("pg.vacuum.kind.autovacuum") : t("pg.vacuum.kind.manual"),
       sortValue: (row) => value(row, "is_autovacuum") === true,
     },

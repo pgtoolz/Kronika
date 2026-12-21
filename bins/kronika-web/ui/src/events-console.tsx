@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { loadEventRowDetail, type Cell, type EventRowDetail } from "./api"
 import { useDisplayTime } from "./display-time-context"
+import { InspectorPortal } from "./inspector"
 import { EVENT_TIERS, type EventEntry, type EventTier } from "./events-groups"
 import { categoryLabel } from "./events-format"
 import type { Translate } from "./help"
@@ -138,7 +139,7 @@ export function entryChips(entry: EventEntry, t: Translate, locale: Locale = "en
   if (stat.kind === "pg.errors") {
     const severity = ["error", "fatal", "panic", "warning", "log"][stat.severity] ?? "log"
     return [
-      { label: t(`events.severity.${severity}`), tone: severity === "warning" ? "warn" : severity === "log" ? "neutral" : "bad" },
+      { label: t(`events.severity.${severity}`), tone: severity === "fatal" || severity === "panic" ? "bad" : severity === "log" ? "neutral" : "warn" },
       ...(stat.sqlstate === null ? [] : [neutral(stat.sqlstate)]),
       ...(stat.category === null ? [] : [neutral(categoryLabel(stat.category, t))]),
       ...(stat.database === null ? [] : [neutral(stat.database)]),
@@ -250,7 +251,7 @@ export function EventEntryRow({ entry, expanded, hour, locale, onCursor, onToggl
           {subtitle !== null && <small className="truncate text-[12px] text-fg3" title={subtitle}>{subtitle}</small>}
         </span>
       </span>
-      <span title={String(entry.count)} className="whitespace-nowrap text-right font-mono text-[13px] font-semibold tabular-nums text-fg">×{compact(entry.count, locale)}</span>
+      <span title={String(entry.count)} className="whitespace-nowrap text-right font-mono text-[13px] font-semibold tabular-nums text-fg">×{entry.count.toLocaleString(locale)}</span>
       <span className="max-[760px]:hidden"><MinuteStrip
         fill={entry.tier === "critical" ? "fill-bad" : "fill-accent3"}
         hour={hour}
@@ -261,7 +262,9 @@ export function EventEntryRow({ entry, expanded, hour, locale, onCursor, onToggl
       /></span>
       <time className="whitespace-nowrap text-right font-mono text-[12px] tabular-nums text-fg3 max-[760px]:hidden">{moments}</time>
     </button>
-    {expanded && <EventEntryDetail
+    {expanded && <InspectorPortal identity={`event:${entry.key}`} title={`${sectionLabel(entry.section, t)} · ×${entry.count}`} onClose={onToggle}>
+      <div className="event-detail-title">{title}</div>
+      <EventEntryDetail
       detail={detail}
       detailStatus={detailStatus}
       entry={entry}
@@ -289,7 +292,8 @@ export function EventEntryRow({ entry, expanded, hour, locale, onCursor, onToggl
         })
       }}
       t={t}
-    />}
+      />
+    </InspectorPortal>}
   </div>
 }
 
@@ -306,7 +310,7 @@ function EventEntryDetail({ detail, detailStatus, entry, locale, onCursor, onDet
   const note = GROUPED_NOTES[entry.stat.kind]
   const facts = entry.stat.kind === "pgbouncer.events"
     ? [
-        [t("events.field.occurrences"), compact(entry.count, locale)] as const,
+        [t("events.field.occurrences"), entry.count.toLocaleString(locale)] as const,
         [t("events.field.first_occurrence"), time.timestamp(entry.firstTs)] as const,
         ...(entry.firstTs === entry.lastTs ? [] : [
           [t("events.field.last_occurrence"), time.timestamp(entry.lastTs)] as const,
@@ -396,7 +400,7 @@ function entryFacts(entry: EventEntry, locale: Locale, t: Translate): readonly (
   }
   if (stat.kind === "pg.slow") {
     return [
-      [field("count"), compact(entry.count, locale)],
+      [field("count"), entry.count.toLocaleString(locale)],
       [field("max_duration_ms"), humanDuration(stat.maxMs, locale)],
       [field("total_duration_ms"), humanDuration(stat.totalMs, locale)],
     ]

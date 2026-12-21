@@ -245,7 +245,7 @@ test("finding kinds have non-color shape identities", () => {
     return renderToStaticMarkup(createElement(helpers.FindingMarker, { marker, onActivate() {}, start: 0, stop: 3_600_000_000, t: (key) => key }))
   }
   assert.match(render("event"), /fill="var\(--color-event\)"/)
-  assert.match(render("known_bad"), /fill="var\(--color-bad\)"/)
+  assert.match(render("known_bad"), /fill="var\(--color-warn\)"/)
   assert.match(render("spike"), /stroke="var\(--color-warn\)"/)
 })
 
@@ -422,7 +422,7 @@ test("timeline controls stay above a full-width plot without a redundant time ti
   assert.match(source, /sizer=\{presentation === "preview" \? "" :/)
   assert.match(styles, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
-  assert.match(source, /seriesWidth: 2, axisFontSize: 11, grid: true/)
+  assert.match(source, /seriesWidth: 1\.4, axisFontSize: 11, grid: true/)
   assert.match(styles, /\.timeline-shell--tiles \.tile--chart \.tile__body \{ display: flex;/)
   assert.doesNotMatch(styles, /timeline-shell[^}]*uplot-host \{ min-height:/)
   // The lane strip renders above the plot; comparing by a class name that no
@@ -485,6 +485,14 @@ test("automatic lanes remain automatic while explicit unavailable lanes keep the
     assert.match(unavailable, /value="pg_waiting"[^>]*>lane.pg_waiting.label/)
     assert.match(unavailable, /status.no_data/)
   }
+})
+
+test("CPU threshold remains visible with Waiting selected", () => {
+  const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }, { segmentId: "s", lane: "cpu_busy", timestamp: 200, value: 80 }]
+  const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints, environment: "machine" })
+  assert.match(html, /data-warning="true"/)
+  assert.match(html, /CPU ≥ 80%/)
+  assert.match(html, /data-lane="pg_waiting"/)
 })
 
 test("preview lane readings do not reserve a widest-reading sizer", () => {

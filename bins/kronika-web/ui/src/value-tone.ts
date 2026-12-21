@@ -2,6 +2,11 @@ import type { Cell, DataRow } from "./api"
 
 export type ValueTone = "good" | "warning" | "critical" | "inactive"
 
+// Same scope and limit as the index rule cpu_busy_at_least_80 (not PID %CPU).
+export function highHostCpu(metric: string, value: number | null | undefined): boolean {
+  return metric === "cpu_busy" && value != null && value >= 80
+}
+
 export function semanticValueTone(field: string, cell: Cell, rate = false, row?: DataRow): ValueTone | null {
   const text = typeof cell === "string" ? cell.trim() : null
   // process_stat is the ps STAT string: the state letter carries the tone,
@@ -11,12 +16,10 @@ export function semanticValueTone(field: string, cell: Cell, rate = false, row?:
     if (text === "idle in transaction") return "warning"
     // Process state may be a character or its ASCII code.
     const stateChar = (text ?? asciiChar(cell))?.charAt(0)
-    if (stateChar === "R") return "good"
     if (stateChar === "D") return "warning"
     if (stateChar === "Z") return "critical"
     if (stateChar === "I") return "inactive"
   }
-  if (field === "wait_event_type" && text !== null && text !== "") return "warning"
 
   const number = numericCell(cell)
   if (number === null) return null
@@ -45,9 +48,6 @@ export function semanticValueTone(field: string, cell: Cell, rate = false, row?:
     case "plan_time_pct":
       if (number < 50) return "good"
       return number < 80 ? "warning" : "critical"
-    case "cpu_percent":
-      if (number >= 90) return "critical"
-      return number >= 50 ? "warning" : null
     default:
       return null
   }

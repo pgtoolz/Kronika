@@ -22,7 +22,7 @@ export interface Address {
   readonly metric: string | null
 }
 
-export const INSPECTOR_PANELS = ["chart", "detail", "pg_stat_activity", "os_process", "pg_stat_statements", "pg_store_plans"] as const
+export const INSPECTOR_PANELS = ["chart", "detail", "fields", "pg_stat_activity", "os_process", "pg_stat_statements", "pg_store_plans"] as const
 
 export type InspectorPanel = (typeof INSPECTOR_PANELS)[number] | null
 

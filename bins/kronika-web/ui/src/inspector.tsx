@@ -122,7 +122,8 @@ export function InspectorPortal({ autoOpen = true, children, identity, onClose, 
   const dismiss = useRef(onClose)
   dismiss.current = onClose
   useLayoutEffect(() => controller?.register(identity, () => dismiss.current(), title, autoOpen), [autoOpen, controller?.register, identity, title])
-  return controller === null || controller.target === null ? null : createPortal(children, controller.target)
+  if (controller === null) return children
+  return controller.target === null ? null : createPortal(children, controller.target)
 }
 
 // A detail's metric-history section lives on the Inspector's Chart tab, not in
@@ -339,7 +340,7 @@ export function Inspector({
             setDock(next)
             try { persistentStorage.setItem(DOCK_KEY, next) } catch { /* session only */ }
           }}>{dock === "bottom" ? <PanelRight size={16} /> : <PanelBottom size={16} />}</button>}
-          {panel === "chart" && <button aria-label={t(maximized ? "inspector.restore" : "inspector.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="inspector-maximize" onClick={() => setMaximized((current) => !current)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>}
+          {(panel === "chart" || dockable) && <button aria-label={t(maximized ? "inspector.restore" : "inspector.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="inspector-maximize" onClick={() => setMaximized((current) => !current)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>}
           <button aria-label={t("common.close")} className="inspector-close" onClick={onClose} type="button">×</button>
         </div>
       </header>

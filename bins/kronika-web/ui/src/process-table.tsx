@@ -286,6 +286,11 @@ export function ProcessTable({
   readonly viewOverrides: ViewOverrides
   readonly onViewOverride: (value: TableOverride | undefined) => void
 }) {
+  const peak = useMemo(() => lens === "cpu" || lens === "tree"
+    ? rows.reduce((max, row) => lens === "cpu"
+      ? Math.max(max, asNumber(value(row, "utime")) ?? 0, asNumber(value(row, "stime")) ?? 0)
+      : Math.max(max, asNumber(value(row, "cpu_percent")) ?? 0), 0)
+    : 0, [lens, rows])
   const columns = useMemo<readonly EntityColumn[]>(() => LENS_FIELDS[lens].map((field) => {
     const help = processHeaderHelp(field)
     return {
@@ -295,14 +300,14 @@ export function ProcessTable({
       ...(help === undefined ? {} : { help }),
       kind: entityKind(field.kind),
       label: field.label,
-      render: (row) => <CellValue field={field} locale={locale} linked={linkedPids.has(`${row.segmentId}:${asNumber(value(row, "pid")) ?? -1}`)} onSearch={onPattern} row={row} t={t} ticksPerSecond={ticksPerSecond} />,
+      render: (row) => <CellValue field={field} peak={peak} locale={locale} linked={linkedPids.has(`${row.segmentId}:${asNumber(value(row, "pid")) ?? -1}`)} onSearch={onPattern} row={row} t={t} ticksPerSecond={ticksPerSecond} />,
       sortValue: (row) => sortable(row, field),
       sortable: lens !== "tree" && field.kind !== "user",
       ...(field.sticky === undefined ? {} : { sticky: `sticky-${field.sticky}` }),
       ...(field.id === "state" || field.id === "process_stat" ? { expandToHeader: false } : {}),
       width: field.size,
     }
-  }), [lens, linkedPids, locale, onPattern, t, ticksPerSecond])
+  }), [peak, lens, linkedPids, locale, onPattern, t, ticksPerSecond])
   const activeOrder = order ?? processTableDefaultOrder(lens)
   const filterRows = useCallback((candidates: readonly DataRow[], query: string) => filterProcessForest(candidates, query, ticksPerSecond), [ticksPerSecond])
   const canLoadMore = metadata?.hasMore === true && metadata.nextCursor !== null
@@ -528,7 +533,7 @@ export function formatCell(kind: Field["kind"], cell: Cell, locale: Locale, t: T
   }
 }
 
-export function CellValue({ field, linked, locale, onSearch, row, t, ticksPerSecond }: { readonly field: Field; readonly linked: boolean; readonly locale: Locale; readonly onSearch?: ((pattern: string) => void) | undefined; readonly row: DataRow; readonly t: Translate; readonly ticksPerSecond: number | null }) {
+export function CellValue({ field, linked, locale, onSearch, peak = 0, row, t, ticksPerSecond }: { readonly peak?: number; readonly field: Field; readonly linked: boolean; readonly locale: Locale; readonly onSearch?: ((pattern: string) => void) | undefined; readonly row: DataRow; readonly t: Translate; readonly ticksPerSecond: number | null }) {
   const time = useDisplayTime()
   const cell = field.field === undefined ? null : value(row, field.field)
   const isCommand = field.kind === "command" || field.kind === "tree_command"
@@ -540,7 +545,8 @@ export function CellValue({ field, linked, locale, onSearch, row, t, ticksPerSec
     : field.kind === "timestamp" ? (timestamp === null ? "—" : time.timestamp(timestamp))
     : formatCell(field.kind, cell, locale, t, ticksPerSecond)
   const userSearch = field.kind === "user" ? processUserSearch(row, field) : null
-  return <span className={`block overflow-hidden text-ellipsis whitespace-nowrap ${isCommand || field.kind === "user" ? "w-full text-fg" : "numeric-cell tabular-nums"}`} title={output}>{treePrefix !== "" && <span aria-hidden="true" className="process-tree-prefix">{treePrefix}</span>}{isCommand && linked && <span className="mr-1.5 inline-block border border-accent-line bg-accent-soft px-1 py-0.5 align-[1px] font-sans text-xs font-semibold text-accent2">PG</span>}{userSearch !== null && onSearch !== undefined
+  const busy = peak > 0 && (field.kind === "cores" || field.field === "cpu_percent") ? (asNumber(cell) ?? 0) / peak : 0
+  return <span style={busy > 0 ? { "--busy": `${busy * 100}%` } as React.CSSProperties : undefined} className={`${busy > 0 ? "process-load " : ""}block overflow-hidden text-ellipsis whitespace-nowrap ${isCommand || field.kind === "user" ? "w-full text-fg" : "numeric-cell tabular-nums"}`} title={output}>{treePrefix !== "" && <span aria-hidden="true" className="process-tree-prefix">{treePrefix}</span>}{isCommand && linked && <span className="mr-1.5 inline-block border border-accent-line bg-accent-soft px-1 py-0.5 align-[1px] font-sans text-xs font-semibold text-accent2">PG</span>}{userSearch !== null && onSearch !== undefined
     ? <button className="max-w-full cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap border-0 bg-transparent p-0 text-left text-accent3 underline decoration-dotted underline-offset-2" data-testid={`process-user-filter-${field.id}`} onClick={(event) => { event.stopPropagation(); onSearch(userSearch) }} type="button">{output}</button>
     : output}</span>
 }

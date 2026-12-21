@@ -1301,8 +1301,7 @@ function App({ locale, onLocale, t }: {
 
     <ExportProvider selection={exportSelection}>
     <InspectorPortalProvider chartTarget={inspectorChartRoot} dismissRef={inspectorDismiss} onChartAvailable={setEntityChartAvailable} onOpen={openPortalDetail} onTitle={setInspectorDetailTitle} target={inspectorDetailRoot}>
-    <div className="workspace-frame flex min-h-0 min-w-0 flex-1 overflow-hidden">
-    <section className={`workspace min-h-0 min-w-0 flex-1 px-2.5 pb-2 pt-2 max-[760px]:px-2${stretchPostgres ? " pg-table-workspace flex flex-col overflow-hidden [&>.timeline-shell]:flex-none [&>.section-bar]:flex-none [&>.lensbar]:flex-none [&>[data-testid=table-paging]]:flex-none" : " overflow-auto"}${visibleSource === "processes" ? " process-workspace flex flex-col overflow-hidden" : ""}`}>
+    <section className="workspace flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-2.5 pb-2 pt-2 max-[760px]:px-2">
       <p aria-live="polite" className="absolute m-0 h-px w-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]">
         {t(`nav.${visibleSource}`)}
         {visibleSource === "postgresql" ? ` · ${t(`pg.section.${pgSection}`)}` : ""}
@@ -1311,7 +1310,9 @@ function App({ locale, onLocale, t }: {
       {loading && <HourSkeleton locale={locale} progress={loadProgress} t={t} />}
       {!loading && error !== null && <StateCard message={t("status.error")} />}
       {!loading && error === null && hour !== null && <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} />}
-      {!loading && error === null && hour !== null && visibleSource === "host" && <SystemView segmentId={denseLoad?.anchor.id} densePageState={densePageState} metadata={denseMetadata} onLoadMore={loadMoreDense} onRetry={retryDense} onOrder={setOrder} onPattern={applyFind} order={order ?? undefined} pattern={find} searchRequest={visibleSearchRequest} environment={environment} context={context} contextRow={contextRow} cursor={cursor} data={data} focus={systemFocus} historyRevision={refreshVersion} hour={hour} locale={locale} metric={systemMetric} onContextClear={clearEntityContext} onCursor={chooseCursor} onMetric={(next) => { if (cgroupTableSection(next) !== cgroupTableSection(systemMetric)) { setOrder(null); setFind(""); setSelectedKey(null) }; setSystemMetric(next); if (next !== null) setTimelineLane(hostTimelineLane(next, environment)) }} onSelectedKey={selectDetailKey} requestPhase={currentTableRequest} selectedKey={selectedKey} t={t} />}
+    <div className="workspace-frame flex min-h-0 min-w-0 flex-1 overflow-hidden">
+    <section className={`workspace-view min-h-0 min-w-0 flex-1${stretchPostgres ? " pg-table-workspace flex flex-col overflow-hidden [&>.section-bar]:flex-none [&>.lensbar]:flex-none [&>[data-testid=table-paging]]:flex-none" : " overflow-auto"}${visibleSource === "processes" ? " process-workspace flex flex-col overflow-hidden" : ""}`}>
+      {!loading && error === null && hour !== null && visibleSource === "host" && <SystemView segmentId={denseLoad?.anchor.id} densePageState={densePageState} metadata={denseMetadata} onLoadMore={loadMoreDense} onRetry={retryDense} onOrder={setOrder} onPattern={applyFind} order={order ?? undefined} pattern={find} searchRequest={visibleSearchRequest} environment={environment} context={context} contextRow={contextRow} cursor={cursor} data={data} focus={systemFocus} historyRevision={refreshVersion} hour={hour} locale={locale} metric={systemMetric} onContextClear={clearEntityContext} onCursor={chooseCursor} onMetric={(next) => { if (cgroupTableSection(next) !== cgroupTableSection(systemMetric)) { setOrder(null); setFind(""); setSelectedKey(null) }; setSystemMetric(next); const lane = hostTimelineLane(next, environment); if (lane !== "health") setTimelineLane(lane) }} onSelectedKey={selectDetailKey} requestPhase={currentTableRequest} selectedKey={selectedKey} t={t} />}
       {!loading && error === null && hour !== null && visibleSource === "processes" && <div className="s-grid s-grid--processes">
         <div className="ga-sec">
           <SectionBar
@@ -1332,7 +1333,7 @@ function App({ locale, onLocale, t }: {
     </section>
 
     {inspectorOpen && hour !== null && <Inspector
-      dockable={visibleSource === "postgresql" && detailAvailable}
+      dockable
       chart={<Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPreview={previewClock} onSelectedLane={setTimelineLane} presentation="inspector" primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} />}
       detail={selectedProcess === null
         ? <div className="inspector-detail-slot" ref={setInspectorDetailRoot} />
@@ -1352,6 +1353,7 @@ function App({ locale, onLocale, t }: {
       title={selectedProcess === null ? inspectorDetailTitle ?? t("inspector.timeline") : `PID ${selectedPid ?? "—"}`}
     />}
     </div>
+    </section>
     </InspectorPortalProvider>
     </ExportProvider>
     {!KRONIKA_REPORT && exportOpen && hour !== null && exportRange !== null && <ExportDialog availableHours={availableHours} cursor={cursor} hour={hour} initiator={exportTrigger} locale={locale} onActiveChange={setExportActive} onClose={dismissExport} onRange={setExportRange} range={exportRange} t={t} />}

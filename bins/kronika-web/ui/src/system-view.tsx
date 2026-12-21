@@ -13,6 +13,7 @@ import { InspectorChartPortal, InspectorPortal } from "./inspector"
 import { asNumber, humanBytes, humanCores, humanDuration, humanHertz, humanPercent, measure, rawText, snapshot, value, type Locale } from "./model"
 import { readingAt, SeriesChart, type ChartPoint } from "./series-chart"
 import { SparkCell } from "./spark-cell"
+import { highHostCpu } from "./value-tone"
 import { sparkScaleMax } from "./spark"
 import type { SearchRequestState } from "./search-request"
 import type { SearchSurface } from "./search"
@@ -472,7 +473,7 @@ function SparkRow({ cursor, data, historyRevision, hour, locale, metric, onSelec
   const max = points.reduce((current, point) => point.value !== null && point.value > current ? point.value : current, 0)
   return <button className="spark-row" data-testid={`spark-${spec.id}`} onClick={() => onSelect?.(spec.id)} title={t(spec.help)} type="button">
     <span className="spark-row__label">{t(spec.label)}</span>
-    <strong className="spark-row__now">{format(now)}</strong>
+    <strong className="spark-row__now" data-warning={highHostCpu(spec.id, now) || undefined}>{format(now)}</strong>
     <span className="spark-row__stats">{stats === null ? "—" : `${format(stats.min)} · ${format(stats.max)} · ${format(stats.mean)}`}</span>
     <span className="spark-row__spark"><SparkCell cursor={cursor} end={hour + 3_600_000_000} hour={hour} max={max} points={points} strokeWidth={2} /></span>
   </button>

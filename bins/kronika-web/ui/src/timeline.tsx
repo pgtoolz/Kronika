@@ -7,14 +7,15 @@ import { CursorRow } from "./cursor-row"
 import { observationTimestamps } from "./cursor-timestamps"
 import { useCursorNavigation } from "./cursor-navigation"
 import { useDisplayTime } from "./display-time-context"
-import { findingOrder, findingSummary, summarizeFindings } from "./finding-presentation"
+import { findingOrder, findingSummary, markTotals, summarizeFindings } from "./finding-presentation"
 import { useExportSelection } from "./export-context"
 import { LabelHelp, type Translate } from "./help"
 import { keyboardTargetOwnsArrows, moveCursor, orderedRecordedTimes } from "./keyboard"
 import { asNumber, compact, humanBytes, humanCores, humanDuration, humanPercent, type Locale, value } from "./model"
 import { emptyHourStatusKey } from "./refresh"
 import { sampleAtOrBefore, uncollectedStart } from "./series-chart"
-import { UPlotChart, type ChartDecoration, type RecordedSeries } from "./uplot-chart"
+import { highHostCpu } from "./value-tone"
+import { UPlotChart, scaleRange, type ChartDecoration, type RecordedSeries } from "./uplot-chart"
 import { groupMarks } from "./events-view"
 import { Tile } from "./tile"
 
@@ -109,6 +110,8 @@ export function Timeline({
   const requestPhase = useContext(TimelineRequestContext)
   const navigation = useCursorNavigation()
   const actions = useContext(TimelineActionsContext)
+  const [focus, setFocus] = useState(true)
+  const [comparing, setComparing] = useState(false)
   const [previewCursor, setPreviewCursor] = useState<number | null>(null)
   const displayCursor = presentation === "preview" ? cursor : previewCursor ?? cursor
   const preview = useCallback((timestamp: number | null) => {
@@ -133,21 +136,21 @@ export function Timeline({
     const resources = environment === "container"
       ? [
         lane("cyan", recorded("cg_cpu_share") ? "cg_cpu_share" : "cg_cpu_cores"),
-        lane("amber", "cg_cpu_psi"),
-        lane("violet", recorded("cg_memory") ? "cg_memory" : "cg_memory_bytes"),
+        lane("cyan", "cg_cpu_psi"),
+        lane("cyan", recorded("cg_memory") ? "cg_memory" : "cg_memory_bytes"),
         lane("cyan", "cg_io_psi"),
         { key: "host_disk", series: one("cyan", "disk_busy", of("disk_busy").filter((point) => point.device?.scope === 0 || point.value === null)) },
       ]
       : environment === "machine"
-        ? [lane("cyan", "cpu_busy"), lane("amber", "cpu_stall"), lane("violet", "memory"), lane("cyan", "io_stall"), lane("cyan", "disk_busy")]
+        ? [lane("cyan", "cpu_busy"), lane("cyan", "cpu_stall"), lane("cyan", "memory"), lane("cyan", "io_stall"), lane("cyan", "disk_busy")]
         : []
     return [
       { key: "health", series: healthTrack.series, threshold: healthTrack.threshold },
       ...resources,
       lane("cyan", "pg_running"),
-      lane("amber", "pg_waiting"),
-      lane("amber", "pg_lock_waiting"),
-      { key: "oldest_xact", series: one("violet", "pg_oldest_xact", of("pg_oldest_xact")) },
+      lane("cyan", "pg_waiting"),
+      lane("cyan", "pg_lock_waiting"),
+      { key: "oldest_xact", series: one("cyan", "pg_oldest_xact", of("pg_oldest_xact")) },
     ].filter((candidate) => candidate.key === "pg_lock_waiting" && lanePoints.some((point) => point.locks !== undefined)
       || candidate.series.some((line) => line.points.some((point) => point.value !== null)))
   }, [environment, healthTrack, lanePoints])
@@ -214,7 +217,7 @@ export function Timeline({
     window.addEventListener("keydown", move)
     return () => window.removeEventListener("keydown", move)
   }, [cursor, cursorTimes, navigation, onCursor, preview])
-  const recorded = useMemo(() => selected === undefined ? [] : toRecordedSeries(selected, locale, t), [locale, selected, t])
+  const recorded = useMemo(() => selected === undefined ? [] : toRecordedSeries(selected, locale, t, focus), [focus, locale, selected, t])
   const exportSelection = useExportSelection()
   const decorations = useMemo(() => {
     const drawn = timelineDecorations(lanes, selected?.series ?? [], hour, end)
@@ -237,6 +240,7 @@ export function Timeline({
   }), [displayCursor, locale, selected, t])
   const heroPoint = selected === undefined ? null : sampleAtOrBefore(selected.series[0]?.points ?? [], displayCursor)?.value ?? null
   const markGroups = useMemo(() => groupMarks(findings, hour, t), [findings, hour, t])
+  const totals = useMemo(() => markTotals(findings, hour), [findings, hour])
   const heroTone = selected?.key !== "health" || heroPoint === null ? undefined : heroPoint >= 80 ? "good" : heroPoint >= 50 ? "warning" : "critical"
   const diskTitle = diskPoint?.device === undefined ? "" : `${selectedReading} · ${diskPoint.device.major}:${diskPoint.device.minor}`
   const laneStrip = useRef<HTMLDivElement>(null)
@@ -289,17 +293,19 @@ export function Timeline({
   // series (min = max) collapses to one line instead of drawing an empty plot.
   const chartStats = useMemo(() => {
     let points = 0
+    let total = 0
     let max: number | null = null
     let min: number | null = null
     for (const line of recorded) {
       for (const point of line.points) {
         if (point.value === null) continue
         points += 1
+        total += point.value
         if (min === null || point.value < min) min = point.value
         if (max === null || point.value > max) max = point.value
       }
     }
-    return { max, min, points }
+    return { max, min, points, mean: points ? total / points : null }
   }, [recorded])
   const chartMode = chartVariant(chartStats, viewOverrides?.chart)
   if (selected === undefined) {
@@ -314,6 +320,7 @@ export function Timeline({
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
         : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}><div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
           {choices.map((lane) => <LaneLabel
+            warning={highHostCpu(lane.key, sampleAtOrBefore(lane.series[0]?.points ?? [], displayCursor)?.value)}
             help={`lane.${lane.key}.help`}
             key={lane.key}
             label={`lane.${lane.key}.label`}
@@ -331,7 +338,7 @@ export function Timeline({
       {diskAction?.device !== undefined && actions !== null && <button className="max-w-[120px] flex-none cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap border-0 border-l border-line2 bg-s2 px-2 font-mono text-sm text-accent3" data-testid="timeline-disk-detail" onClick={() => actions.disk(diskAction)} title={diskTitle} type="button">{diskAction.device.name ?? `${diskAction.device.major}:${diskAction.device.minor}`} ↗</button>}
     </div>
   )
-  const chartProps = presentation === "preview" ? { seriesWidth: 2, axisFontSize: 11, grid: true } : {}
+  const chartProps = presentation === "preview" ? { seriesWidth: 1.4, axisFontSize: 11, grid: true } : {}
   const chart = (
     <UPlotChart
       {...chartProps}
@@ -367,6 +374,14 @@ export function Timeline({
       <time style={{ left: `max(0px, calc(var(--clock-start, 184px) - ${left}))` }}>{time.clock(at)}</time>
     </span>
   }
+  const sample = sampleAtOrBefore(selected.series[0]?.points ?? [], cursor)
+  const focusedBounds = recorded[0]?.scale === "focus" && chartStats.min !== null && chartStats.max !== null
+    ? scaleRange("focus", [chartStats.min, chartStats.max]).map((value) => format(value, selected.key, locale)).join(" – ") : ""
+  const scaleControl = <button type="button" className="chart-action" data-testid="focus-scale" aria-pressed={focus} title={comparing || !focusedBounds ? t("chart.scale") : `${t("chart.scale")} · ${focusedBounds}`} onClick={() => setFocus(!focus)}>{focus ? t("chart.focus") : "0–100%"}</button>
+  const tools = <>
+    {PERCENT_LANES.has(selected.key) && selected.key !== "health" && scaleControl}
+    {lanes.length > 1 && <button className="chart-action" type="button" data-testid="compare-series" onClick={() => setComparing(true)}>{t("chart.compare")}</button>}
+  </>
   const chartHeadExtra = <>
     <label className="tile-lane-picker">
       <select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>
@@ -380,6 +395,16 @@ export function Timeline({
         <b data-testid={index === 0 ? "tile-hero-value" : undefined}>{part.value}</b>
       </span>)}
     </span>
+    {recorded.length === 1 && chartStats.min !== null && chartStats.max !== null && chartStats.mean !== null && <>
+      <span className="chart-samples" style={{ maxWidth: `max(0px, calc(${timeX(cursor)} - 264px))` }}>
+        {sample && <time title={time.timestamp(sample.timestamp)}>{t("table.sample")} {time.clock(sample.timestamp)}</time>}
+      </span>
+      {hoverAt === null && <span className="chart-range" style={cursor > start + .7 * (stop - start)
+        ? { left: 346, width: `max(0px, calc(${timeX(cursor)} - 396px))` }
+        : { right: 10, width: `max(0px, min(100% - 350px, 100% - ${timeX(cursor)} - 54px))` }}>
+        <span>min {format(chartStats.min, selected.key, locale)} · avg {format(chartStats.mean, selected.key, locale)} · max {format(chartStats.max, selected.key, locale)}</span>
+      </span>}
+    </>}
     {clock(cursor)}
     {hoverAt !== null && Math.abs(hoverAt - cursor) * plotWidth > 100 * (stop - start) && Math.min(hoverAt, cursor) > start + 0.12 * (stop - start) && clock(hoverAt, true)}
   </>
@@ -387,7 +412,7 @@ export function Timeline({
     return (
       <section aria-busy={requestPhase === "pending"} aria-label={t("hour.range", { range: time.hourRange(hour).primary })} className={`timeline-shell timeline-shell--tiles timeline-shell--events${chartMode === "flat" ? " timeline-shell--flat" : ""} mt-2 flex flex-col overflow-hidden border-y border-line2 bg-s1 timeline-${presentation}`} data-export-from={exportSelection?.from} data-export-to={exportSelection?.to} data-presentation={presentation} data-lane={selected.key}
         style={laneSlotWidth > 0 && !compactPicker ? { minHeight: 44 + Math.ceil(choices.length / laneGridColumns(laneSlotWidth)) * 24 } : undefined}>
-        <Tile kind="state" title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
+        <Tile kind="state" actions={tools} title={t("tile.state")} sub={time.clock(cursor)} testid="tile-state" t={t}>
           {rail}
         </Tile>
         {chartMode === "flat" ? (
@@ -399,23 +424,24 @@ export function Timeline({
           <Tile kind="chart" title={t(`lane.${selected.key}.label`)} headExtra={chartHeadExtra} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t}  actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
             {chart}
             {hoverAt !== null && <span className="chart-preview-line" aria-hidden="true" style={{ left: timeX(hoverAt) }} />}
-            {presentation === "preview" && <ThresholdStrip cursor={cursor} groups={markGroups} hour={hour} range={axisWindow} t={t} />}
+            {presentation === "preview" && <ThresholdStrip cursor={cursor} minutes={totals.minutes} hour={hour} range={axisWindow} t={t} />}
             {presentation === "preview" && <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />}
           </Tile>
         )}
-        <Tile className="timeline-events" kind="events" sub={t("events.marks.count", { groups: markGroups.length, count: findings.length })} testid="tile-events" title={t("tile.events")} t={t}>
+        <Tile className="timeline-events" kind="events" sub={t("events.marked", { rows: totals.rows, signals: totals.signals })} testid="tile-events" title={t("tile.events")} t={t}>
           {markGroups.length === 0
             ? <p className="tile-empty" role="status">{t("events.marks.none")}</p>
             : <ul className="tile-list">{markGroups.map((group) => <li key={group.key}>
                 <button className="tile-list__row" onClick={() => { const first = group.findings[0]; if (first !== undefined) onFinding(first, group.findings) }} type="button">
                   <time className="tile-list__time">{time.clock(group.findings[0]?.timestamp ?? cursor).slice(0, 5)}</time>
-                  <span aria-hidden="true" className="tile-list__badge" data-kind={group.kind}>{group.kind === "spike" ? "▲" : group.kind === "event" ? "◆" : "!"}</span>
+                  <span aria-hidden="true" className="tile-list__badge" data-kind={group.kind}>{group.kind === "event" ? "●" : "▲"}</span>
                   <span className="tile-list__label">{group.metric.label}</span>
                   <span className="tile-list__source">{group.source}</span>
                   <strong className="tile-list__count">×{group.findings.length}</strong>
                 </button>
               </li>)}</ul>}
         </Tile>
+        {comparing && <Comparison cursor={cursor} hour={hour} lanes={lanes} focus={focus} initial={selected.key} locale={locale} onClose={() => setComparing(false)} onCursor={onCursor} scaleControl={scaleControl} t={t} times={cursorTimes} />}
       </section>
     )
   }
@@ -465,6 +491,80 @@ export function timelineSeriesHelpKey(lane: string, field: string): string {
   return lane === "health" ? `lane.health.${field}.help` : `lane.${lane}.help`
 }
 
+function Comparison({ cursor, focus, hour, initial, lanes, locale, onClose, onCursor, scaleControl, t, times }: {
+  readonly cursor: number
+  readonly focus: boolean
+  readonly hour: number
+  readonly initial: string
+  readonly lanes: readonly TimelineLane[]
+  readonly locale: Locale
+  readonly onClose: () => void
+  readonly onCursor: (timestamp: number) => void
+  readonly scaleControl: React.ReactNode
+  readonly t: Translate
+  readonly times: readonly number[]
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const node = dialog.current!
+    node.showModal()
+    return () => node.close()
+  }, [])
+  const time = useDisplayTime()
+  const [hover, setHover] = useState<number | null>(null)
+  const [zoom, setZoom] = useState(false)
+  const [keys, setKeys] = useState(() => [...new Set([initial, "io_stall", "oldest_xact", "disk_busy", ...lanes.map((lane) => lane.key)])]
+    .filter((key) => lanes.some((lane) => lane.key === key)).slice(0, 3))
+  const from = zoom ? Math.floor(cursor / FINDING_INTERVAL_US) * FINDING_INTERVAL_US : hour
+  const to = from + (zoom ? FINDING_INTERVAL_US : 3_600_000_000)
+  const navigationTimes = useMemo(() => times.filter((at) => at >= from && at < to), [from, times, to])
+  const active = hover !== null && hover >= from && hover < to ? hover : cursor
+  const rows = useMemo(() => keys.map((key) => {
+    const lane = lanes.find((item) => item.key === key)
+    const series = lane ? toRecordedSeries(lane, locale, t, focus).map((line) => ({
+      ...line, tickAxis: "aligned" as const,
+      points: line.points.filter((point) => point.timestamp >= from && point.timestamp < to),
+    })) : []
+    const values = series.flatMap((line) => line.points.flatMap(({ value }) => value === null ? [] : [value]))
+    const bounds = scaleRange(series[0]?.scale ?? "nonnegative", values)
+    return { key, lane, series, bounds }
+  }), [focus, from, keys, lanes, locale, t, to])
+  return <dialog aria-label={t("chart.compare")} className="comparison" data-testid="comparison" ref={dialog}
+    onCancel={(event) => { event.preventDefault(); onClose() }} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation() }}>
+    <header>
+      <strong>{t("chart.compare")} · <time>{time.clock(active)}</time></strong>
+      {scaleControl}
+      <button className="chart-action" type="button" aria-pressed={!zoom} onClick={() => setZoom(false)}>{t("chart.period")}</button>
+      <button className="chart-action" type="button" aria-pressed={zoom} onClick={() => setZoom(true)}>{t("chart.window")}</button>
+      <button className="chart-action" type="button" onClick={onClose}>{t("common.close")}</button>
+    </header>
+    {rows.map(({ key, lane, series, bounds }, index) => {
+      const reading = lane ? laneReading(lane, active, locale, t) : "—"
+      const sample = sampleAtOrBefore(lane?.series[0]?.points ?? [], active)
+      return <div key={index} className="comparison-row">
+        <div className="comparison-data">
+          <select aria-label={`${t("chart.stats.series")} ${index + 1}`} value={key} onChange={(event) => {
+            const next = event.currentTarget.value
+            setKeys(keys.map((current, position) => position === index ? next : current === next ? key : current))
+          }}>
+            {!lane && <option value={key}>{t(`lane.${key}.label`)}</option>}
+            {lanes.map(({ key }) => <option key={key} value={key}>{t(`lane.${key}.label`)}</option>)}
+          </select>
+          <b>{reading}</b>
+          <time title={sample ? time.timestamp(sample.timestamp) : undefined}>{t("table.sample")} {sample ? time.clock(sample.timestamp) : "—"}</time>
+          <span>{bounds.map((n) => format(n, key, locale)).join(" – ")}</span>
+        </div>
+        <div className="comparison-plot">
+          <UPlotChart cursor={cursor} hour={hour} grid locale={locale} navigationTimestamps={navigationTimes}
+            onCursor={onCursor} onPreview={setHover} reading={reading} series={series} seriesWidth={1.4} t={t}
+            testId={`comparison-${index}`} variant="preview" window={[from, to]} />
+          {active !== cursor && <span className="chart-preview-line" aria-hidden="true" style={{ left: `calc(var(--plot-left) + var(--plot-width) * ${(active - from) / (to - from)})` }} />}
+        </div>
+      </div>
+    })}
+  </dialog>
+}
+
 const PERCENT_LANES: ReadonlySet<string> = new Set(["health", "disk_busy", "host_disk", "cpu_busy", "cpu_stall", "memory", "io_stall", "cg_cpu_share", "cg_cpu_psi", "cg_memory", "cg_io_psi"])
 
 function laneUnit(key: string, locale: Locale): string {
@@ -474,7 +574,7 @@ function laneUnit(key: string, locale: Locale): string {
   return locale === "ru" ? "количество" : "count"
 }
 
-function toRecordedSeries(lane: TimelineLane, locale: Locale, t: Translate): readonly RecordedSeries[] {
+function toRecordedSeries(lane: TimelineLane, locale: Locale, t: Translate, focus: boolean): readonly RecordedSeries[] {
   const percent = PERCENT_LANES.has(lane.key)
   const unit = laneUnit(lane.key, locale)
   return lane.series.map((line) => ({
@@ -485,7 +585,7 @@ function toRecordedSeries(lane: TimelineLane, locale: Locale, t: Translate): rea
     labelKey: lane.key === "health" ? `lane.health.${line.field}` : `lane.${lane.key}.label`,
     points: line.points,
     pointsOnly: lane.key === "pg_lock_waiting",
-    scale: percent ? "percent" as const : "nonnegative" as const,
+    scale: !percent ? "nonnegative" : focus && lane.key !== "health" ? "focus" : "percent",
     tick: (number: number, place: Locale) => format(number, lane.key, place),
     unit,
     value: (number: number, place: Locale) => format(number, lane.key, place),
@@ -493,9 +593,7 @@ function toRecordedSeries(lane: TimelineLane, locale: Locale, t: Translate): rea
 }
 
 // Threshold crossings per minute under the chart: one bar per recorded minute, the cursor marked.
-export function ThresholdStrip({ cursor, groups, hour, range, t }: { readonly cursor: number; readonly groups: readonly { readonly minutes: readonly number[] }[]; readonly hour: number; readonly range?: readonly [number, number] | undefined; readonly t: Translate }) {
-  const minutes = Array.from({ length: 60 }, () => 0)
-  for (const group of groups) group.minutes.forEach((count, minute) => { minutes[minute] = (minutes[minute] ?? 0) + count })
+export function ThresholdStrip({ cursor, minutes, hour, range, t }: { readonly cursor: number; readonly minutes: readonly number[]; readonly hour: number; readonly range?: readonly [number, number] | undefined; readonly t: Translate }) {
   const total = minutes.reduce((sum, count) => sum + count, 0)
   const max = Math.max(1, ...minutes)
   const [start, stop] = range ?? [hour, hour + 3_600_000_000]
@@ -514,9 +612,9 @@ export function ThresholdStrip({ cursor, groups, hour, range, t }: { readonly cu
   </div>
 }
 
-function LaneLabel({ label, help, fullReading, onSelect, primary, reading, sizer, t }: { readonly label: string; readonly help: string; readonly fullReading: string; readonly onSelect: () => void; readonly primary: boolean; readonly reading: string; readonly sizer: string; readonly t: Translate }) {
-  const accessible = `${t(label)}: ${fullReading} · ${t("tile.show_in_chart")}`
-  return <div data-primary={primary || undefined} className={`lane-label timeline-lane-label flex h-7 min-w-0 items-center gap-1.5 overflow-hidden rounded-t-[var(--radius-xs)] px-[7px] text-left font-sans text-xs font-medium text-fg3 hover:bg-accent-soft hover:text-accent3${primary ? " bg-s3 text-fg2 shadow-[inset_0_-2px_var(--color-accent)]" : ""}`} title={accessible}>
+function LaneLabel({ warning, label, help, fullReading, onSelect, primary, reading, sizer, t }: { readonly warning: boolean; readonly label: string; readonly help: string; readonly fullReading: string; readonly onSelect: () => void; readonly primary: boolean; readonly reading: string; readonly sizer: string; readonly t: Translate }) {
+  const accessible = `${t(label)}: ${fullReading}${warning ? " · CPU ≥ 80%" : ""} · ${t("tile.show_in_chart")}`
+  return <div data-warning={warning || undefined} data-primary={primary || undefined} className={`lane-label timeline-lane-label flex h-7 min-w-0 items-center gap-1.5 overflow-hidden rounded-t-[var(--radius-xs)] px-[7px] text-left font-sans text-xs font-medium text-fg3 hover:bg-accent-soft hover:text-accent3${primary ? " bg-s3 text-fg2 shadow-[inset_0_-2px_var(--color-accent)]" : ""}`} title={accessible}>
     <button aria-label={accessible} aria-pressed={primary} className="lane-select flex min-w-0 flex-auto cursor-pointer items-center gap-1.5 self-stretch overflow-hidden border-0 bg-transparent p-0 text-left [font-family:inherit]" onClick={onSelect} type="button">
       <span className="timeline-lane-name min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{t(label)}</span>
       <span className={`timeline-lane-reading ml-auto min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-right font-mono font-normal tabular-nums ${primary ? "text-md text-accent3" : "text-sm text-fg"}`}><span data-testid="lane-reading" title={reading}>{reading}</span><span aria-hidden="true">{sizer}</span></span>
@@ -719,7 +817,7 @@ export function findingShape(kind: Finding["kind"]): FindingShape {
 }
 
 function FindingGlyph({ kind }: { readonly kind: Finding["kind"] }) {
-  if (kind === "known_bad") return <svg aria-hidden="true" data-marker-shape="diamond" height="11" viewBox="0 0 12 12" width="11"><path d="M6 1 11 6 6 11 1 6Z" fill="var(--color-bad)" stroke="var(--color-bad-edge)" /></svg>
+  if (kind === "known_bad") return <svg aria-hidden="true" data-marker-shape="diamond" height="11" viewBox="0 0 12 12" width="11"><path d="M6 1 11 6 6 11 1 6Z" fill="var(--color-warn)" stroke="var(--color-warn)" /></svg>
   if (kind === "spike") return <svg aria-hidden="true" data-marker-shape="triangle" height="11" viewBox="0 0 12 12" width="12"><path d="M6 1 11 10.5H1Z" fill="none" stroke="var(--color-warn)" strokeWidth="1.5" /></svg>
   return <svg aria-hidden="true" data-marker-shape="circle" height="10" viewBox="0 0 12 12" width="10"><circle cx="6" cy="6" fill="var(--color-event)" r="4.5" stroke="var(--color-event-edge)" /></svg>
 }

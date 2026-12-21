@@ -32,7 +32,7 @@ const compiled = await build({
     typeId: "1005004",
   }])],
   stdin: {
-    contents: 'export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow, EventsVariantChip } from "../src/events-view.tsx"; export { summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"; export { derive, STANDARD_TEMPLATE } from "../src/adaptive.ts"',
+    contents: 'export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow, EventsVariantChip } from "../src/events-view.tsx"; export { markTotals, summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"; export { derive, STANDARD_TEMPLATE } from "../src/adaptive.ts"',
     loader: "tsx",
     resolveDir: directory,
   },
@@ -128,6 +128,10 @@ test("Events uses the selected log marks as an exact query interval without doub
   const spike = { ...threshold, kind: "spike", rowOrdinal: "3", timestamp: hour + 9 }
   const scope = [spike, pairedSeverity, otherSource, representative, threshold]
 
+  const totals = events.markTotals(scope, hour)
+  assert.equal(totals.rows, 2)
+  assert.equal(totals.signals, 3)
+  assert.equal(totals.minutes[0], 4)
   assert.deepEqual(events.summarizeFindings(scope), {
     event: 2,
     from: hour,

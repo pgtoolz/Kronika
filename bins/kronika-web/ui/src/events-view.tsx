@@ -5,13 +5,14 @@ import { Diamond, TriangleAlert } from "lucide-react"
 import { derive, eventsVariant, STANDARD_TEMPLATE, type EventsVariant, type Geometry, type ViewOverrides } from "./adaptive"
 import { acceptResponse, loadEventGroups, type Finding, type HourData } from "./api"
 import { useDisplayTime } from "./display-time-context"
+import { InspectorPortal } from "./inspector"
 import { EventTierSection, MinuteStrip, SECTION_ICONS, entryChips, entryTitle, sectionLabel, tiersOf } from "./events-console"
 import { categoryLabel } from "./events-format"
 import { MINUTE_COLUMNS, type EventEntry } from "./events-groups"
-import { findingKey, findingMetric, findingOrder, findingSource, isEventFindingSource, summarizeFindings, type FindingMetric } from "./finding-presentation"
+import { findingKey, findingMetric, findingOrder, findingSource, findingSummary, summarizeFindings, type FindingMetric } from "./finding-presentation"
 import type { Translate } from "./help"
 import { globMatcher } from "./glob"
-import { compact, type Locale } from "./model"
+import type { Locale } from "./model"
 import { ReasonChip } from "./reason-chip"
 import { evaluateExpr, parseSearch } from "./search"
 import { TableFilter } from "./table-filter"
@@ -69,7 +70,11 @@ export function EventsView({
   const events = useEventGroups(eventSelection, revision, onReady)
   const entries = events.rows
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
-  useEffect(() => setExpandedKey(null), [hour])
+  const [scopeLimit, setScopeLimit] = useState(MARK_ROWS)
+  useEffect(() => {
+    setExpandedKey(scope === null ? null : "selection")
+    setScopeLimit(MARK_ROWS)
+  }, [hour, scope])
   const selectedEntry = useMemo(() => selected === null || entries === null ? null : entryOf(entries, selected), [entries, selected])
   // A refetch must not reopen an entry that the user collapsed.
   const expandedFor = useRef<string | null>(null)
@@ -92,7 +97,7 @@ export function EventsView({
   }, [expandedKey, selectedEntry])
   const parsedSearch = useMemo(() => parseSearch(pattern, "events"), [pattern])
   const [digest, setDigest] = useState<string | null>(null)
-  useEffect(() => setDigest(null), [hour])
+  useEffect(() => setDigest(null), [hour, scope])
   const scoped = entries
   const chosen = useMemo(() => {
     if (scoped === null || digest === null) return scoped
@@ -120,7 +125,7 @@ export function EventsView({
     return evaluateExpr(parsedSearch.query.expr, (clause) => matches({ key: clause.key, value: clause.value }))
   }), [chosen, locale, parsedSearch, t])
   const marks = useMemo(() => (scope ?? data.findings)
-    .filter((finding) => finding.kind !== "event" && !isEventFindingSource(finding.logicalName))
+    .filter((finding) => finding.kind !== "event")
     .slice()
     .sort((left, right) => findingOrder(right, left)), [data.findings, scope])
   const markGroups = useMemo(() => groupMarks(marks, hour, t), [hour, marks, t])
@@ -134,22 +139,30 @@ export function EventsView({
       aria-label={t("events.scope")}
       className="flex min-h-[38px] items-center gap-3 border-b border-line2 bg-s2 px-1.5 py-1 max-[620px]:flex-wrap max-[620px]:gap-x-2 max-[620px]:gap-y-1"
       data-event-marks={scopeSummary.event}
-      data-sharp-rise-marks={scopeSummary.spike}
+      data-sharp-rise-marks={scope?.filter((item) => item.kind === "spike").length}
       data-testid="events-scope"
-      data-threshold-marks={scopeSummary.knownBad}
+      data-threshold-marks={scope?.filter((item) => item.kind === "known_bad").length}
     >
-      <span className="text-xs font-medium text-fg2">{t("events.scope")}</span>
+      <button className="chart-action" type="button" onClick={() => setExpandedKey("selection")}>{t("events.scope")}</button>
       <time className="font-mono text-xs tabular-nums text-fg3">{scopeSummary.from === scopeSummary.to ? time.timestamp(scopeSummary.from) : `${time.timestamp(scopeSummary.from)}–${time.timestamp(scopeSummary.to)}`}</time>
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-fg3">
-        {scopeSummary.event > 0 && <span>{t("events.scope.event", { count: scopeSummary.event })}</span>}
-        {scopeSummary.knownBad > 0 && <span>{t("events.scope.known_bad", { count: scopeSummary.knownBad })}</span>}
-        {scopeSummary.spike > 0 && <span>{t("events.scope.spike", { count: scopeSummary.spike })}</span>}
+        {scope !== null && findingSummary(scope, t)}
       </span>
       <span className="sr-only" id="events-scope-help">{t("events.scope.help")}</span>
       <button className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-line3 bg-s1 px-2.5 text-xs font-medium text-accent3 transition-colors hover:bg-s3 coarse:min-h-11" onClick={onShowAll} type="button">{t("events.show_all")}</button>
     </section>}
+    {scope !== null && expandedKey === "selection" && <InspectorPortal identity="event:selection" title={t("events.scope")} onClose={() => setExpandedKey(null)}>
+      <div className="marked-rows" data-testid="marked-rows">
+        {scope.slice(0, scopeLimit).map((finding) => <button key={findingKey(finding)} type="button" onClick={() => onFinding(finding)}>
+          <time>{time.timestamp(finding.timestamp)}</time>
+          <span data-kind={finding.kind}>{findingMetric(finding, t).label}</span>
+          <span>{findingSource(finding, t)}</span>
+        </button>)}
+      </div>
+      {scope.length > scopeLimit && <button className="chart-action" type="button" onClick={() => setScopeLimit(scopeLimit + MARK_ROWS)}>{t("events.marks.more", { count: scope.length - scopeLimit })}</button>}
+    </InspectorPortal>}
     {markGroups.length > 0 && (digest === null || digest === MARKS_TILE)
-      ? <Tile className="mt-2" headExtra={<span className="ml-auto text-xs tabular-nums text-fg3">{t("events.marks.count", { groups: markGroups.length, count: marks.length })}</span>} kind="events" testid="event-marks" t={t} title={<span className="flex items-center gap-2"><Diamond aria-hidden="true" className="text-bad" size={13} /><span className="text-xs font-medium text-fg2">{t("events.marks")}</span></span>}>
+      ? <Tile className="mt-2" headExtra={<span className="ml-auto text-xs tabular-nums text-fg3">{t("events.marks.count", { groups: markGroups.length, count: marks.length })}</span>} kind="events" testid="event-marks" t={t} title={<span className="flex items-center gap-2"><Diamond aria-hidden="true" className="text-warn" size={13} /><span className="text-xs font-medium text-fg2">{t("events.marks")}</span></span>}>
         {markGroups.map((group) => <MarkGroupRow
           expanded={expandedKey === group.key}
           group={group}
@@ -163,7 +176,7 @@ export function EventsView({
         />)}
       </Tile>
       : null}
-    <Tile className="mt-2" headExtra={<span className="ml-auto flex items-center gap-2"><EventsVariantChip count={groupCount} geometry={geometry} override={viewOverrides.events} onOverride={onViewOverride} t={t} /><span aria-live="polite" className="text-xs tabular-nums text-fg3" role={events.failed ? "alert" : "status"}>{consoleCount}</span></span>} kind="data" testid="events-console" t={t} title={<span className="text-xs font-medium text-fg2">{t("events.console")}</span>}>
+    <Tile className="mt-2" headExtra={<span className="ml-auto flex items-center gap-2"><EventsVariantChip count={groupCount} geometry={geometry} override={viewOverrides.events} onOverride={onViewOverride} t={t} /><span aria-live="polite" className="text-xs tabular-nums text-fg3" role={events.failed ? "alert" : "status"}>{consoleCount}</span></span>} kind="data" testid="events-console" t={t} title={<span className="text-xs font-medium text-fg2">{t(scope === null ? "events.console" : "events.journal_scope")}</span>}>
       {scoped !== null && scoped.length > 0 && <EventsDigest active={digest} entries={scoped} locale={locale} marks={markGroups} onChoose={(key) => setDigest((current) => current === key ? null : key)} t={t} />}
       <TableFilter kept={visible?.length ?? 0} onPattern={onPattern} pattern={pattern} surface="events" t={t} total={chosen?.length ?? 0} />
       {events.truncated && <EventsIncompleteNotice locale={locale} t={t} />}
@@ -305,7 +318,7 @@ function EventsDigest({ active, entries, locale, marks, onChoose, t }: {
       >
         <Icon aria-hidden="true" className={tile.bad ? "text-bad" : "text-fg3"} size={13} />
         <span className="text-xs text-fg3">{tile.label}</span>
-        <strong title={String(tile.count)} className="font-mono text-[13px] font-semibold tabular-nums text-fg">{compact(tile.count, locale)}</strong>
+        <strong title={String(tile.count)} className="font-mono text-[13px] font-semibold tabular-nums text-fg">{tile.count.toLocaleString(locale)}</strong>
         <DigestStrip bad={tile.bad} minutes={tile.minutes} />
       </button>
     })}
@@ -396,7 +409,7 @@ export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFindin
       onClick={onToggle}
       type="button"
     >
-      <span aria-hidden="true" className={`flex h-[24px] w-[24px] items-center justify-center rounded-[var(--radius-sm)] ${group.kind === "spike" ? "bg-warn/15 text-warn" : "bg-bad/15 text-bad"}`}>
+      <span aria-hidden="true" className={`flex h-[24px] w-[24px] items-center justify-center rounded-[var(--radius-sm)] bg-warn/15 text-warn`}>
         <Icon size={13} />
       </span>
       <span className="min-w-0">
@@ -406,9 +419,9 @@ export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFindin
           {group.metric.boundary !== null && <><span aria-hidden="true"> · </span><span data-testid="event-mark-boundary">{group.metric.boundary}</span></>}
         </small>
       </span>
-      <span className="whitespace-nowrap text-right font-mono text-[13px] font-semibold tabular-nums text-fg">×{compact(group.findings.length, locale)}</span>
+      <span className="whitespace-nowrap text-right font-mono text-[13px] font-semibold tabular-nums text-fg">×{group.findings.length.toLocaleString(locale)}</span>
       <span className="max-[760px]:hidden"><MinuteStrip
-        fill={group.kind === "spike" ? "fill-warn" : "fill-bad"}
+        fill="fill-warn"
         hour={hour}
         minutes={group.minutes}
         onCursor={onCursor}
@@ -416,7 +429,7 @@ export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFindin
       /></span>
       <time className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-fg3 max-[760px]:hidden">{moments}</time>
     </button>
-    {expanded && <div className="border-t border-line2 bg-s2 px-[9px] py-[7px]">
+    {expanded && <InspectorPortal identity={group.key} title={group.metric.label} onClose={onToggle}><div className="px-[9px] py-[7px]">
       <p className="mb-[7px] mt-0 text-xs leading-[1.45] text-fg3" data-testid="event-mark-help">{t(group.metric.helpKey)}</p>
       <div className="grid gap-px overflow-hidden rounded-[var(--radius-sm)] border border-line2 bg-s1">
         {group.findings.slice(0, shown).map((finding) => <button
@@ -431,7 +444,7 @@ export function MarkGroupRow({ expanded, group, hour, locale, onCursor, onFindin
         </button>)}
       </div>
       {group.findings.length > shown && <button className="mt-1.5 cursor-pointer rounded-[var(--radius-xs)] border-0 bg-s3 px-2 py-1 text-xs font-medium text-accent3 transition-colors hover:bg-s4" onClick={() => setShown((current) => current + MARK_ROWS)} type="button">{t("events.marks.more", { count: group.findings.length - shown })}</button>}
-    </div>}
+    </div></InspectorPortal>}
   </div>
 }
 

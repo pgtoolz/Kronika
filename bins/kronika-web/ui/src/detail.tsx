@@ -105,6 +105,12 @@ export function DetailDock({
   readonly ticksPerSecond: number | null
   readonly t: Translate
 }) {
+  const time = useDisplayTime()
+  const fields = processDetailFields(lens, process)
+  const context = new Set(["user", "effective_user", "ppid", "curcpu", "nice", "prio", "rtprio", "policy", "state", "tty", "starttime", "exit_signal"])
+  const renderFields = (identity: boolean) => <DetailList>
+    {fields.filter((field) => context.has(field.field ?? "") === identity).map((field) => <DetailField help={field.help} key={field.id} label={field.label} t={t} value={<CellValue field={field} linked={false} locale={locale} row={process} t={t} ticksPerSecond={ticksPerSecond} />} valueRole={processDetailValueRole(field)} />)}
+  </DetailList>
   const commandCell = value(process, "cmdline")
   const pid = identifier(value(process, "pid"))
   const commandPath = rawText(commandCell)?.trim() ? `/proc/${pid}/cmdline` : `/proc/${pid}/comm`
@@ -126,17 +132,18 @@ export function DetailDock({
   return (
     <aside
       aria-label={t("detail.process.title")}
-      className="process-detail-dock min-h-0 bg-s2 p-3"
+      className="process-detail-dock session-grid min-h-0 py-2.5"
       data-testid={activity === null ? "process-dock" : "pg-linked-dock"}
     >
-      <section className="mt-2 flex items-center gap-1.5 border-y border-line2 bg-s1 px-1.5 py-[5px]" title={commandPath}>
-        <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm leading-[1.5] text-fg font-mono hover:overflow-visible hover:whitespace-normal hover:[text-overflow:clip] hover:[overflow-wrap:anywhere]" data-testid="process-cmdline">{processCommand(process)}</code>
-        <button aria-label={t("common.raw")} className="inline-flex flex-none cursor-pointer items-center justify-center rounded-[var(--radius-xs)] border-0 bg-transparent p-1 text-accent3 transition-colors hover:bg-s3" onClick={() => void copyText(processCommand(process), t("clipboard.manual"))} type="button"><Copy aria-hidden="true" size={12} /></button>
+      <section><h3>{t(`lens.${lens}`)}</h3>{renderFields(false)}</section>
+      <section className="process-command">
+        <h3>{t("col.command.label")} · {time.timestamp(process.timestamp)}</h3>
+        <div className="mt-1 flex items-start gap-1.5 rounded border border-line2 bg-s1 p-2" title={commandPath}>
+          <code className="min-w-0 flex-1 whitespace-pre-wrap font-mono text-sm leading-[1.5] text-fg [overflow-wrap:anywhere]" data-testid="process-cmdline">{processCommand(process)}</code>
+          <button aria-label={t("common.raw")} className="inline-flex flex-none cursor-pointer items-center justify-center rounded-[var(--radius-xs)] border-0 bg-transparent p-1 text-accent3 transition-colors hover:bg-s3" onClick={() => void copyText(processCommand(process), t("clipboard.manual"))} type="button"><Copy aria-hidden="true" size={12} /></button>
+        </div>
       </section>
-      <DetailList>
-        <DetailField help="col.pid.help" label="col.pid.label" t={t} value={identifier(value(process, "pid"))} valueRole="machine" />
-        {processDetailFields(lens, process).map((field) => <DetailField help={field.help} key={field.id} label={field.label} t={t} value={<CellValue field={field} linked={false} locale={locale} row={process} t={t} ticksPerSecond={ticksPerSecond} />} valueRole={processDetailValueRole(field)} />)}
-      </DetailList>
+      <section><h3>{t("detail.process.title")}</h3>{renderFields(true)}</section>
       <InspectorChartPortal identity={`process:${identifier(value(process, "pid"))}`}>
       <section aria-label={t(`lens.${lens}`)} className="process-history grid min-w-0 gap-[7px]" data-testid="process-history">
         <div aria-label={t(`lens.${lens}`)} className="history-selector flex max-w-full gap-[5px] overflow-x-auto p-px pb-[3px] [scrollbar-width:thin]" role="group">
@@ -162,6 +169,7 @@ export function DetailDock({
             labelKey={`${selectedHistory.key}.label`}
             locale={locale}
             format={(reading, place) => formatProcessChartValue(selectedHistory.kind, reading, place, t, ticksPerSecond)}
+            tickFormat={selectedHistory.kind === "cores" ? measure : undefined}
             onCursor={onCursor}
             points={selectedHistoryPoints}
             scale={selectedHistory.scale ?? "nonnegative"}
@@ -179,7 +187,7 @@ export function DetailDock({
 
 export function processDetailFields(lens: Lens, process: DataRow): readonly Field[] {
   const fields = lens === "generic" ? LENS_FIELDS[lens] : [...PROCESS_USER_FIELDS, ...LENS_FIELDS[lens]]
-  return fields.filter((field) => field.id !== "command" && field.id !== "pid" && field.field !== undefined && (field.kind === "user" || value(process, field.field) !== null))
+  return fields.filter((field, index) => fields.findIndex((other) => other.id === field.id) === index && field.id !== "command" && field.id !== "pid" && field.field !== undefined && (field.kind === "user" || value(process, field.field) !== null))
 }
 
 export function processDetailValueRole(field: Pick<Field, "kind">): DetailValueRole {
