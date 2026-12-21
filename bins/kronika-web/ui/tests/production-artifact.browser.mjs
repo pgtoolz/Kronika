@@ -2634,7 +2634,7 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     }))()`)
     assert.equal(browserMode.at, String(AT))
     assert.equal(browserMode.zone, "browser")
-    assert.equal(browserMode.zoneLabel, "Browser time")
+    assert.equal(browserMode.zoneLabel, "Local")
     assert.equal(browserMode.zoneSelectors, 1)
     assert.match(browserMode.cursor, /08:30:00/)
     assert.match(browserMode.hour, /08:00–09:00/)
@@ -2668,9 +2668,9 @@ test("display timezone and human chart precision stay global", { timeout: 60_000
     }
     assert.equal(requests.filter(({ path }) => path.startsWith("/api/")).length, apiBeforeSwitch)
     await switchZone(cdp, "browser")
-    await cdp.waitFor(`document.querySelector('[data-testid="timezone-value"]')?.textContent === "Browser time" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("08:30:00") === true`, "the Browser display restore")
+    await cdp.waitFor(`document.querySelector('[data-testid="timezone-value"]')?.textContent === "Local" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("08:30:00") === true`, "the Browser display restore")
     await cdp.send("Page.reload")
-    await cdp.waitFor(`document.querySelector('[data-testid="timezone-select"]')?.getAttribute("data-value") === "browser" && document.querySelector('[data-testid="timezone-value"]')?.textContent === "Browser time" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("08:30:00") === true`, "the persisted Browser display", 15_000)
+    await cdp.waitFor(`document.querySelector('[data-testid="timezone-select"]')?.getAttribute("data-value") === "browser" && document.querySelector('[data-testid="timezone-value"]')?.textContent === "Local" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("08:30:00") === true`, "the persisted Browser display", 15_000)
 
     await cdp.evaluate(`document.querySelector('[data-testid="process-tab"]').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="process-tab"]')?.getAttribute("aria-current") === "page"`, "the Processes history destination")
@@ -3377,7 +3377,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     assert.equal(utcClocks.hourZoneSuffix, false)
     await cdp.evaluate(`document.querySelector('[data-testid="locale-en"]').click()`)
     await switchZone(cdp, "browser")
-    await cdp.waitFor(`document.documentElement.lang === "en" && ${ZONE_VALUE} === "browser" && ${ZONE_LABEL} === "Browser time" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("01:30:00")`, "the local-time restore")
+    await cdp.waitFor(`document.documentElement.lang === "en" && ${ZONE_VALUE} === "browser" && ${ZONE_LABEL} === "Local" && document.querySelector('[data-testid="cursor-time"]')?.textContent.includes("01:30:00")`, "the local-time restore")
 
     await cdp.evaluate(`([...document.querySelectorAll(".section-bar__tabs button")].find((button) => button.textContent === "Tables")).click()`)
     await cdp.waitFor(`document.querySelectorAll('[data-testid="pg-tables-table"] .entity-row').length === 1`, "the relation wire row")
@@ -4382,7 +4382,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     assert.doesNotMatch(utcSample, /GMT|UTC|\.\d{3}(?!\d)/)
     await cdp.evaluate(`document.querySelector('[data-testid="locale-en"]').click()`)
     await switchZone(cdp, "browser")
-    await cdp.waitFor(`document.documentElement.lang === "en" && ${ZONE_VALUE} === "browser" && ${ZONE_LABEL} === "Browser time" && document.querySelector('[data-testid="hour-timeline"] input.chart-navigator').getAttribute("aria-valuetext")?.startsWith("01:30:07;")`, "the chart local-time restore")
+    await cdp.waitFor(`document.documentElement.lang === "en" && ${ZONE_VALUE} === "browser" && ${ZONE_LABEL} === "Local" && document.querySelector('[data-testid="hour-timeline"] input.chart-navigator').getAttribute("aria-valuetext")?.startsWith("01:30:07;")`, "the chart local-time restore")
 
     const navigateTo = async (timestamp) => {
       const target = await cdp.evaluate(`(() => {
