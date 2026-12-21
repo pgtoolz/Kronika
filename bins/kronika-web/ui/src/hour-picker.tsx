@@ -162,7 +162,7 @@ export function HourPicker({
       ref={trigger}
       type="button"
     >
-      {label !== null && <span className="whitespace-nowrap text-xs text-fg3">{label.date}</span>}
+      {label !== null && <span className="hour-trigger-date whitespace-nowrap text-xs text-fg3">{label.date}</span>}
       <strong className="whitespace-nowrap text-[13px] font-semibold text-fg">{label?.primary ?? "—"}</strong>
     </button>
     <button aria-label={t("hour.next")} className="flex h-8 w-6 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent p-0 text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" data-testid="hour-next" disabled={currentIndex < 0 || currentIndex >= selectable.length - 1} onClick={() => move(currentIndex + 1)} type="button"><ChevronRight aria-hidden="true" size={15} /></button>
