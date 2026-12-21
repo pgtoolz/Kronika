@@ -1291,7 +1291,7 @@ body {
 
 .workspace { background: var(--color-chrome); }
 .s-grid { display: grid; gap: 8px; min-height: 0; min-width: 0; flex: 1; }
-.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto minmax(96px, calc(var(--h-top-row, 196px) + 8px)) auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
+.s-grid--processes { grid-template-columns: 330px 1fr 1fr 350px; grid-template-rows: auto auto auto minmax(140px, 1fr); grid-template-areas: "sec sec sec sec" "tl tl tl tl" "act act act act" "tbl tbl tbl tbl"; }
 .ga-sec { grid-area: sec; }
 .ga-tl { grid-area: tl; min-height: 0; overflow: hidden; }
 .ga-act { grid-area: act; }
@@ -1309,8 +1309,8 @@ body {
   .section-bar__tabs > button { min-height: 44px; }
 }
 
-.timeline-shell--tiles { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 8px; height: var(--h-top-row, 196px); min-height: var(--h-top-row, 196px); }
-.timeline-shell.timeline-shell--flat { height: auto; max-height: calc(var(--h-top-row, 196px) + 8px); min-height: 0; }
+.timeline-shell--tiles { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 8px; height: auto; min-height: var(--h-top-row, 196px); }
+.timeline-shell.timeline-shell--flat { height: auto; min-height: 0; }
 .timeline-shell--tiles > .tile { min-width: 0; }
 .timeline-shell--tiles .timeline-rail { height: auto; min-height: 0; overflow: visible; border-bottom: 0; }
 .timeline-shell--tiles .timeline-lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 3px 12px; overflow: visible; }
@@ -1360,7 +1360,8 @@ body {
 .tile--state .timeline-lane-label[data-primary="true"] .timeline-lane-name { color: var(--color-acc); }
 .tile--state .timeline-lane-label:not([data-primary="true"]):hover { background: var(--color-s3); }
 .tile--state .timeline-lane-label:not([data-primary="true"]):hover .timeline-lane-name { color: var(--color-acc); text-decoration: underline dotted; text-underline-offset: 3px; }
-.tile--state .timeline-lane-name { font-size: 12px; font-weight: 400; }
+.tile--state .timeline-lane-name { flex: none; font-size: 12px; font-weight: 400; }
+.tile--state .timeline-lane-reading { flex: 0 1 auto; min-width: 0; }
 .tile--state .timeline-lane-reading { color: var(--color-fg); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .tile--activity .lens-tabs { border: 1px solid var(--color-ctrl); border-radius: var(--radius-sm); display: inline-flex; overflow: hidden; }

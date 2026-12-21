@@ -118,7 +118,7 @@ test("shared shells join the timeline directly to real content", async () => {
   assert.match(postgres, /<SectionBar\s+title=\{t\("nav.postgresql"\)\}/)
 })
 
-test("every workspace grid template keeps a shrinkable timeline track and a table floor", async () => {
+test("every workspace grid template keeps a content-sized timeline track and a table floor", async () => {
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
   const templates = [...css.matchAll(/\.s-grid--[a-z]+ \{[^}]*grid-template-rows: ([^;]+);/g)].map((match) => match[1])
   assert.ok(templates.length > 0)
@@ -126,7 +126,9 @@ test("every workspace grid template keeps a shrinkable timeline track and a tabl
     assert.match(tracks, /minmax\(140px, 1fr\)$/)
     assert.doesNotMatch(tracks, /(^| )\d+px( |$)/)
   }
-  assert.match(css, /\.s-grid--processes \{[^}]*grid-template-rows: auto minmax\(96px, calc\(var\(--h-top-row, 196px\) \+ 8px\)\) auto minmax\(140px, 1fr\);/)
+  // The timeline track sizes to its content (the shell keeps a 196 px floor); the table keeps its floor.
+  assert.match(css, /\.s-grid--processes \{[^}]*grid-template-rows: auto auto auto minmax\(140px, 1fr\);/)
+  assert.match(css, /\.timeline-shell--tiles \{[^}]*height: auto; min-height: var\(--h-top-row, 196px\); \}/)
   assert.match(css, /\.ga-tl \{ grid-area: tl; min-height: 0; overflow: hidden; \}/)
   // Phones: the grid grows with its content (the workspace scrolls) with one column and the same table floor.
   const phoneBlock = css.slice(css.lastIndexOf("@media (max-width: 760px) {", css.indexOf(".s-grid--processes { flex: 0 0 auto;")))

@@ -643,8 +643,8 @@ test("the collapsed chart shrinks the tiles row", async () => {
   const source = await readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8")
   assert.match(source, /chartMode === "flat" \? " timeline-shell--flat" : ""/)
   const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
-  // Flat: the row shrinks to the state tile, never past the full tile height.
-  assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; max-height: calc\(var\(--h-top-row, 196px\) \+ 8px\); min-height: 0; \}/)
+  // Flat: the row shrinks to the state tile; the tiles row otherwise grows with the state list.
+  assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; min-height: 0; \}/)
 })
 
 test("the state tile leads with the selected lane and the events tile sits right of the chart", async () => {
