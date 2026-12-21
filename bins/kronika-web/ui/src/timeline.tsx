@@ -310,7 +310,7 @@ export function Timeline({
       {presentation === "inspector"
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
         : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}>{presentation === "preview" && !compactPicker && selected !== undefined && <div className="tile-hero" data-tone={heroTone}><strong className="tile-hero__value" data-testid="tile-hero-value">{heroValue}</strong><span className="tile-hero__sub">{heroSub}</span></div>}<div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
-          {choices.filter((lane) => compactPicker || presentation !== "preview" || lane.key !== selected.key).map((lane) => <LaneLabel
+          {choices.map((lane) => <LaneLabel
             help={`lane.${lane.key}.help`}
             key={lane.key}
             label={`lane.${lane.key}.label`}
@@ -484,7 +484,6 @@ function LaneLabel({ label, help, fullReading, onSelect, primary, reading, sizer
     <button aria-label={accessible} aria-pressed={primary} className="lane-select flex min-w-0 flex-auto cursor-pointer items-center gap-1.5 self-stretch overflow-hidden border-0 bg-transparent p-0 text-left [font-family:inherit]" onClick={onSelect} type="button">
       <span className="timeline-lane-name min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{t(label)}</span>
       <span className={`timeline-lane-reading ml-auto min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-right font-mono font-normal tabular-nums ${primary ? "text-md text-accent3" : "text-sm text-fg"}`}><span data-testid="lane-reading" title={reading}>{reading}</span><span aria-hidden="true">{sizer}</span></span>
-      <span aria-hidden="true" className="timeline-lane-show">↗</span>
     </button>
     <LabelHelp helpKey={help} iconOnly labelKey={label} t={t} />
   </div>

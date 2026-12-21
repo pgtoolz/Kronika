@@ -483,9 +483,9 @@ test("an all-null lock-waiting lane renders the chart tile as missing, not colla
 test("automatic lanes remain automatic while explicit unavailable lanes keep their picker", () => {
   const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
   const automatic = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints })
-  // Preview: the selected lane is the state tile's hero, not a pressed tab in the list.
+  // Preview: the selected lane is the hero above a list that keeps every lane in place (pressed row = charted lane).
   assert.match(automatic, /data-testid="tile-hero-value">3</)
-  assert.doesNotMatch(automatic, /aria-pressed="true"/)
+  assert.match(automatic, /aria-pressed="true"[^>]*>[^]*?lane.pg_waiting.label/)
   const pending = requestTimeline.render("pending", [], "preview", { selectedLane: null, primaryLane: "pg_waiting" })
   assert.match(pending, /value="pg_waiting"/)
   for (const presentation of ["preview", "inspector"]) {
@@ -503,7 +503,7 @@ test("preview lane readings do not reserve a widest-reading sizer", () => {
   ]
   const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints })
   assert.match(html, /data-testid="tile-hero-value">3</)
-  assert.doesNotMatch(html, /data-testid="lane-reading"/)
+  assert.match(html, /<span data-testid="lane-reading" title="3">3<\/span><span aria-hidden="true"><\/span>/)
 })
 
 test("a lane whose every value is null is not offered", () => {

@@ -1354,12 +1354,12 @@ body {
 .tile-hero[data-tone="critical"] .tile-hero__value { color: var(--color-bad); }
 .tile--state .timeline-lanes { align-content: start; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px 12px 6px; }
 .tile--state .timeline-lanes[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
-.tile--state .timeline-lane-label { background: transparent; border-radius: 0; box-shadow: none; height: 24px; padding: 0 6px 0 4px; }
-/* Each lane row charts its line: a faint arrow on every row, accent and a lift on hover. */
-.tile--state .timeline-lane-label:hover { background: var(--color-accent-soft); }
-.tile--state .timeline-lane-label:hover .timeline-lane-name { color: var(--color-acc); text-decoration: underline dotted; text-underline-offset: 3px; }
-.tile--state .timeline-lane-show { color: var(--color-acc); flex: none; font-size: 12px; opacity: .45; padding-left: 2px; }
-.tile--state .timeline-lane-label:hover .timeline-lane-show { opacity: 1; }
+.tile--state .timeline-lane-label { background: transparent; border-radius: 0; box-shadow: none; height: 24px; padding: 0 6px 0 6px; }
+/* The list never reorders: the charted lane stays in place, marked with an accent bar; hover invites a click. */
+.tile--state .timeline-lane-label[data-primary="true"] { background: var(--color-accent-soft); box-shadow: inset 2px 0 var(--color-acc); }
+.tile--state .timeline-lane-label[data-primary="true"] .timeline-lane-name { color: var(--color-acc); }
+.tile--state .timeline-lane-label:not([data-primary="true"]):hover { background: var(--color-s3); }
+.tile--state .timeline-lane-label:not([data-primary="true"]):hover .timeline-lane-name { color: var(--color-acc); text-decoration: underline dotted; text-underline-offset: 3px; }
 .tile--state .timeline-lane-name { font-size: 12px; font-weight: 400; }
 .tile--state .timeline-lane-reading { color: var(--color-fg); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
 
