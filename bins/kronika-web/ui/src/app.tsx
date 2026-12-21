@@ -36,7 +36,7 @@ import {
   recordedEnvironmentFromContexts,
 } from "./api"
 import type { TableOrder } from "./entity-table"
-import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TableVariant, TilesVariant, ViewOverrides } from "./adaptive"
+import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TilesVariant, ViewOverrides } from "./adaptive"
 import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type PgLens, type Source } from "./address"
 import { ActivityFacts } from "./detail-activity"
 import { DetailDock, PROCESS_HISTORY_FIELDS } from "./detail"
@@ -226,8 +226,6 @@ function App({ locale, onLocale, t }: {
 }) {
   const time = useDisplayTime()
   const opened = useRef(readAddress(window.location.search))
-  // The activity map opens by itself when the table overflows into the groups variant (the user's own toggle wins).
-  const [processTableVariant, setProcessTableVariant] = useState<TableVariant | null>(null)
   const [viewOverrides, setViewOverrides] = useState<ViewOverrides>(() => withoutViewReset(readAddress(window.location.search).viewOverrides))
   const setViewOverride = useCallback((kind: Exclude<keyof ViewOverrides, "reset">, value: string | undefined) => {
     setViewOverrides((current) => {
@@ -351,6 +349,7 @@ function App({ locale, onLocale, t }: {
     setSystemFocus(null)
   }, [])
   const [helpOpen, setHelpOpen] = useState(false)
+  useEffect(() => { document.documentElement.classList.toggle("help-mode", helpOpen) }, [helpOpen])
   const [mcpOpen, setMcpOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
@@ -1224,10 +1223,12 @@ function App({ locale, onLocale, t }: {
     setRelationSelectedKey(key)
     if (key !== null) setInspectorPanel("detail")
   }, [])
+  // «Running» sessions open first wherever they were recorded; the other lanes stay one click away.
+  const runningLane = data.lanePoints.some((point) => point.lane === "pg_running" && point.value !== null) ? "pg_running" : "health"
   const timelinePrimary = visibleSource === "processes"
-    ? lens === "cpu" ? "cpu_busy" : lens === "memory" ? "memory" : lens === "disk" ? "io_stall" : "health"
-    : visibleSource === "postgresql" ? postgresTimelineLane(pgSection)
-      : visibleSource === "host" ? hostTimelineLane(systemMetric, environment) : "health"
+    ? lens === "cpu" ? "cpu_busy" : lens === "memory" ? "memory" : lens === "disk" ? "io_stall" : runningLane
+    : visibleSource === "postgresql" ? postgresTimelineLane(pgSection) === "health" ? runningLane : postgresTimelineLane(pgSection)
+      : visibleSource === "host" ? runningLane : runningLane
   const timelineActions = {
     disk: (point: import("./api").LanePoint) => {
       if (point.device === undefined) return
@@ -1289,7 +1290,7 @@ function App({ locale, onLocale, t }: {
         </div>
         {!KRONIKA_REPORT && <button aria-label={t("auth.logout")} className="icon-button disabled:cursor-wait disabled:opacity-45" data-testid="logout-action" disabled={exportBusy} onClick={() => { if (!exportActive.current) void logout() }} title={t("auth.logout")} type="button"><LogOut aria-hidden="true" size={14} /></button>}
         {!KRONIKA_REPORT && <button aria-expanded={mcpOpen} aria-label={t("mcp.open")} className="icon-button disabled:cursor-wait disabled:opacity-45" data-testid="mcp-trigger" disabled={exportBusy} onClick={() => { if (!exportActive.current) { setMcpOpen((current) => !current); setHelpOpen(false); closeExport() } }} ref={mcpTrigger} title={t("mcp.open")} type="button"><Plug aria-hidden="true" size={14} /></button>}
-        <button aria-expanded={helpOpen} aria-label={t("help.open")} className="icon-button disabled:cursor-wait disabled:opacity-45" data-testid="help-trigger" disabled={exportBusy} onClick={() => { if (!exportActive.current) { setHelpOpen((current) => !current); setMcpOpen(false); closeExport() } }} title={t("help.open")} type="button"><CircleHelp aria-hidden="true" size={14} /></button>
+        <button aria-expanded={helpOpen} aria-label={t("help.open")} className="pill-button disabled:cursor-wait disabled:opacity-45" data-testid="help-trigger" disabled={exportBusy} onClick={() => { if (!exportActive.current) { setHelpOpen((current) => !current); setMcpOpen(false); closeExport() } }} title={t("help.open")} type="button"><CircleHelp aria-hidden="true" size={14} /><span className="max-[1400px]:hidden">{t("help.open.short")}</span></button>
       </div>
     </header>
 
@@ -1314,10 +1315,10 @@ function App({ locale, onLocale, t }: {
           />
         </div>
         <div className="ga-tl"><Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onOpenChart={openChart} onPreview={previewClock} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} /></div>
-        <div className="ga-act"><ProcessesActivity defaultOpen={processTableVariant === "groups"} refreshRevision={refreshVersion} cursor={cursor} hour={hour} locale={locale} onCursor={chooseCursor} onPattern={applyFind} t={t} ticksPerSecond={ticksPerSecond} /></div>
+        <div className="ga-act"><ProcessesActivity refreshRevision={refreshVersion} cursor={cursor} hour={hour} locale={locale} onCursor={chooseCursor} onPattern={applyFind} t={t} ticksPerSecond={ticksPerSecond} /></div>
         <div className="ga-tbl">
           <div className="process-main grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden">
-            <ProcessTable onVariant={setProcessTableVariant} contextLabel={lens !== "tree" && context?.logicalName === "os_process" ? context.label : undefined} densePageState={lens === "tree" ? "idle" : densePageState} finding={selectedFinding?.logicalName === "os_process" ? selectedFinding : null} findingField={selectedFinding?.logicalName === "os_process" ? fieldNameForLocator(selectedFinding) : null} lens={lens} linkedPids={linkedPids} locale={locale} metadata={lens === "tree" ? undefined : denseMetadata} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onOrder={setOrder} onPattern={applyFind} onRetry={retryDense} onSelect={selectProcess} order={requestOrder} pattern={find} requestPhase={currentTableRequest} rows={processTableRows} searchRequest={visibleSearchRequest} selectedKey={selectedKey} t={t} ticksPerSecond={ticksPerSecond} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("table", value)} />
+            <ProcessTable contextLabel={lens !== "tree" && context?.logicalName === "os_process" ? context.label : undefined} densePageState={lens === "tree" ? "idle" : densePageState} finding={selectedFinding?.logicalName === "os_process" ? selectedFinding : null} findingField={selectedFinding?.logicalName === "os_process" ? fieldNameForLocator(selectedFinding) : null} lens={lens} linkedPids={linkedPids} locale={locale} metadata={lens === "tree" ? undefined : denseMetadata} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onOrder={setOrder} onPattern={applyFind} onRetry={retryDense} onSelect={selectProcess} order={requestOrder} pattern={find} requestPhase={currentTableRequest} rows={processTableRows} searchRequest={visibleSearchRequest} selectedKey={selectedKey} t={t} ticksPerSecond={ticksPerSecond} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("table", value)} />
           </div>
         </div>
       </div>}
