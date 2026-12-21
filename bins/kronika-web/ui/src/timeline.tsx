@@ -302,7 +302,7 @@ export function Timeline({
       {presentation === "inspector"
         ? <label className="timeline-metric-picker"><span>{t("inspector.timeline")}</span><select aria-label={t("inspector.timeline")} data-testid="timeline-metric-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>{choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}</select></label>
         : <div className="timeline-lane-slot relative min-w-0 flex-1" data-compact={compactPicker || undefined} data-density={laneDensity}>{presentation === "preview" && !compactPicker && selected !== undefined && <div className="tile-hero" data-tone={heroTone}><strong className="tile-hero__value" data-testid="tile-hero-value">{selectedReading}</strong><span className="tile-hero__sub">{t(`lane.${selected.key}.label`)}</span></div>}<div aria-hidden={compactPicker || undefined} data-columns={laneGridColumns(laneSlotWidth)} inert={compactPicker} ref={laneStrip} className="timeline-lanes flex min-w-0 flex-1 gap-0.5 overflow-hidden px-1">
-          {choices.map((lane) => <LaneLabel
+          {choices.filter((lane) => compactPicker || presentation !== "preview" || lane.key !== selected.key).map((lane) => <LaneLabel
             help={`lane.${lane.key}.help`}
             key={lane.key}
             label={`lane.${lane.key}.label`}

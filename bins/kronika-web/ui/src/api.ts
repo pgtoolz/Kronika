@@ -353,7 +353,7 @@ export async function loadTimeline(
   if (fixture !== null && range !== null) {
     return {
       hour: requested, availableHours: unique([floorHour(range.from), floorHour(range.to)]),
-      segments: [], lanePoints: fixture.lanePoints, laneContexts: [], lanes: fixture.sections, health: fixture.health, points: fixture.points,
+      segments: [], lanePoints: fixture.lanePoints, laneContexts: fixture.laneContexts, lanes: fixture.sections, health: fixture.health, points: fixture.points,
       findings: fixture.findings,
       findingGroups: fixture.findingGroups,
       availableSections: fixture.availableSections,

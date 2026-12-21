@@ -18,35 +18,35 @@
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-bg: #080c10;
-  --color-s1: #111820;
-  --color-s2: #19232e;
-  --color-s3: #243240;
-  --color-s4: #31465a;
-  --color-zebra: #141b22;
+  --color-bg: #0a0d11;
+  --color-s1: #121820;
+  --color-s2: #1a212a;
+  --color-s3: #1f2732;
+  --color-s4: #28323e;
+  --color-zebra: #151b23;
   --color-s-sticky: #0e151df2;
-  --color-line: #ffffff0b;
-  --color-line2: #ffffff1c;
-  --color-line3: #30414e;
-  --color-line4: #455866;
+  --color-line: #2c3540;
+  --color-line2: #42505d;
+  --color-line3: #42505d;
+  --color-line4: #56636f;
   --color-fg-hi: #f2f6fa;
-  --color-fg: #dfe7ee;
-  --color-fg2: #b8c5d1;
-  --color-fg3: #97a8b7;
-  --color-fg4: #8b9cab;
+  --color-fg: #eef2f6;
+  --color-fg2: #c9d2dc;
+  --color-fg3: #97a4b1;
+  --color-fg4: #6e7b88;
   --color-fg-null: #778898;
   --color-accent: #5aa9ff;
   --color-accent2: #8ec6ff;
   --color-accent3: #cfe6ff;
   --color-accent-soft: #5aa9ff1c;
   --color-accent-line: #5aa9ff59;
-  --color-bad: #ef6577;
+  --color-bad: #ff7b86;
   --color-bad-edge: #f79aa6;
-  --color-warn: #dfa73f;
+  --color-warn: #f3b55c;
   --color-warn-edge: #efc87e;
   --color-event: #45b5c6;
   --color-event-edge: #8fd7e2;
-  --color-ok: #82c179;
+  --color-ok: #6fd08f;
   --color-cursor: #f4f4f5;
   --color-series-1: #4f96d8;
   --color-series-2: #c98500;
@@ -330,11 +330,11 @@
   --kronika-edge: #ffffff17;
 
   /* Tiles redesign tokens (docs/superpowers/plans/2026-12-19-tiles-redesign.md §4) */
-  --color-chrome: #060809;
-  --color-panel: #18202a;
-  --color-panel2: #111820;
-  --color-head: #212b37;
-  --color-line-strong: #37434f;
+  --color-chrome: #0a0d11;
+  --color-panel: #121820;
+  --color-panel2: #0e1319;
+  --color-head: #1a212a;
+  --color-line-strong: #2c3540;
   --color-ctrl: #5e6c7b;
   --color-acc: #5aa9ff;
   --color-acc2: #f0a23c;
@@ -357,35 +357,35 @@
   --kronika-elev: inset 0 1px 0 #ffffff, 0 12px 26px #1e293b2b;
   --kronika-edge: #0f172a14;
   --shadow-pop: 0 1px 2px #64748b29, 0 12px 30px #1e293b3d;
-  --color-bg: #e9eef2;
-  --color-s1: #fafcfd;
-  --color-s2: #f0f4f7;
-  --color-s3: #e4ebf0;
-  --color-s4: #d8e4eb;
-  --color-zebra: #f4f7f9;
+  --color-bg: #e6eaef;
+  --color-s1: #ffffff;
+  --color-s2: #eef2f6;
+  --color-s3: #e4eaf0;
+  --color-s4: #d8e0e8;
+  --color-zebra: #f6f8fa;
   --color-s-sticky: #fafcfdf2;
-  --color-line: #0f172a12;
-  --color-line2: #0f172a1f;
-  --color-line3: #b5c2ca;
+  --color-line: #cdd5dd;
+  --color-line2: #a9b4c0;
+  --color-line3: #a9b4c0;
   --color-line4: #8fa0ab;
   --color-fg-hi: #0d1822;
-  --color-fg: #1d2b36;
-  --color-fg2: #3d4e5b;
-  --color-fg3: #4e5d6a;
-  --color-fg4: #5c6b78;
+  --color-fg: #111827;
+  --color-fg2: #37414d;
+  --color-fg3: #5c6875;
+  --color-fg4: #8a94a0;
   --color-fg-null: #6b7a86;
   --color-accent: #1d6fd8;
   --color-accent2: #22558f;
   --color-accent3: #17497a;
   --color-accent-soft: #1d6fd812;
   --color-accent-line: #1d6fd852;
-  --color-bad: #bc3a4c;
+  --color-bad: #c62837;
   --color-bad-edge: #8e2020;
-  --color-warn: #96650d;
+  --color-warn: #b45309;
   --color-warn-edge: #684204;
   --color-event: #137c8a;
   --color-event-edge: #0a5963;
-  --color-ok: #39762d;
+  --color-ok: #1a7f4a;
   --color-cursor: #0f172a;
   --color-series-1: #2a6db8;
   --color-series-2: #9a6a00;
@@ -411,11 +411,11 @@
   --color-shadow-b: #64748b29;
 
   /* Tiles redesign tokens (docs/superpowers/plans/2026-12-19-tiles-redesign.md §4) */
-  --color-chrome: #dde3ea;
+  --color-chrome: #e6eaef;
   --color-panel: #ffffff;
-  --color-panel2: #f3f6f9;
-  --color-head: #e8edf3;
-  --color-line-strong: #c0c9d3;
+  --color-panel2: #f6f8fa;
+  --color-head: #eef2f6;
+  --color-line-strong: #cdd5dd;
   --color-ctrl: #74808e;
   --color-acc: #1f6fd6;
   --color-acc2: #c26a05;
@@ -1210,7 +1210,7 @@ body {
 }
 
 
-.tile, .process-main { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: var(--radius-md); min-height: 0; min-width: 0; overflow: hidden; }
+.tile, .process-main { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: 7px; box-shadow: 0 1px 0 #00000040; min-height: 0; min-width: 0; overflow: hidden; }
 .tile { display: flex; flex-direction: column; }
 .tile-title { color: var(--color-fg2); font-size: 12px; font-weight: 600; padding: 0 8px 0 4px; white-space: nowrap; }
 @media (max-width: 760px) { .tile-title { display: none; } }

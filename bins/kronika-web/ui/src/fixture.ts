@@ -171,7 +171,8 @@ export function bundledFixtureHour(start: number): HourData | null {
     health,
     points,
     lanePoints,
-    laneContexts: [],
+    // The recording comes from a machine (host m1-postgresql): say so, or the timeline hides the host lanes.
+    laneContexts: [{ segmentId: lanePoints[0]?.segmentId ?? "", postgresqlIntervalSeconds: null, environment: 0 }],
     findings,
     findingGroups,
   }

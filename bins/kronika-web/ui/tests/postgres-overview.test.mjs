@@ -83,7 +83,7 @@ test("Overview bands render as data tiles whose rows share the fixed vital grid"
 
 test("Overview passport renders as an info tile keeping its chips", async () => {
   const source = await readFile(new URL("../src/postgres-overview.tsx", import.meta.url), "utf8")
-  assert.match(source, /<Tile\n\s+kind="info"\n\s+t=\{t\}\n\s+testid="vitals-passport"\n\s+title=\{t\("pg\.vitals\.passport"\)\}/)
+  assert.match(source, /<Tile\n\s+className="min-\[1025px\]:col-span-2"\n\s+kind="info"\n\s+t=\{t\}\n\s+testid="vitals-passport"\n\s+title=\{t\("pg\.vitals\.passport"\)\}/)
   assert.match(source, /data-testid="vitals-setting-changes"/)
 })
 

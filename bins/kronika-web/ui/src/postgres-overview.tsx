@@ -153,7 +153,7 @@ function VitalsBody({ cursor, data, hour, locale, onCursor, status, streams, t }
       : <p className="table-empty flex items-baseline" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none mr-[7px] h-[11px] w-[11px] align-[-1px]" />{t("table.loading")}</p>
   }
   const shown = bands.map((band) => ({ ...band, rows: band.rows.filter((row) => row.points.length > 0) })).filter((band) => band.rows.length > 0)
-  return <div className={`flex flex-col gap-1.5${status === "loading" ? " animate-pulse opacity-55" : ""}`}>
+  return <div className={`grid grid-cols-1 gap-2 min-[1025px]:grid-cols-2${status === "loading" ? " animate-pulse opacity-55" : ""}`}>
     <Passport cursor={cursor} locale={locale} onCursor={onCursor} streams={streams} t={t} />
     {shown.length === 0 && <p className="table-empty" role="status">{t("pg.vitals.empty")}</p>}
     {shown.map((band) => <Band band={band} cursor={cursor} hour={hour} key={band.key} locale={locale} onCursor={onCursor} t={t} />)}
@@ -256,6 +256,7 @@ function Passport({ cursor, locale, onCursor, streams, t }: {
   ].filter((shown) => shown !== null)
   if (chips.length === 0 && changes.length === 0 && restarts.length === 0) return null
   return <Tile
+    className="min-[1025px]:col-span-2"
     kind="info"
     t={t}
     testid="vitals-passport"
