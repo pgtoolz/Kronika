@@ -59,6 +59,23 @@ jobs:
           chmod 0644 "$RUNNER_TEMP/site/index.html"
           test "$(find "$RUNNER_TEMP/site" -mindepth 1 | wc -l)" -eq 1
 
+      - name: Prepare the tested offline report for the release
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          report="kronika-v${version}.html"
+          install -d "$RUNNER_TEMP/offline-report"
+          cd "$RUNNER_TEMP/offline-report"
+          cp "$RUNNER_TEMP/site/index.html" "$report"
+          sha256sum "$report" > "$report.sha256"
+
+      - name: Upload offline report and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: kronika-${{ github.event.pull_request.head.sha || github.sha }}-html
+          path: ${{ runner.temp }}/offline-report/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Keep versioned examples available
         shell: bash
         run: |
