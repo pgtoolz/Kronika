@@ -100,6 +100,12 @@ fn public_result(result: &EventsResult) -> Result<Value, String> {
         return Err("events item count changed during encoding".to_owned());
     }
     for (item, detail_ref) in items.iter_mut().zip(refs) {
+        if key == "occurrences" {
+            let ts = item["detail_locator"]["at"]
+                .as_str()
+                .ok_or("missing event timestamp")?;
+            item["ts"] = Value::from(ts.to_owned());
+        }
         super::semantics::set_detail_ref(item, detail_ref)?;
     }
     Ok(structured)

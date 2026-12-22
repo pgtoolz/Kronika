@@ -244,7 +244,7 @@ impl SnapshotPreparation {
             {
                 search
                     .validate_grouped_phase()
-                    .map_err(|_| QueryError::BadFilter("search".to_owned()))?;
+                    .map_err(|_invalid_phase| QueryError::BadFilter("search".to_owned()))?;
             }
             self.search = Some(Box::new(search));
         }

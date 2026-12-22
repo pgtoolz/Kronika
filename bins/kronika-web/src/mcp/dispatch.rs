@@ -7,6 +7,7 @@ use super::catalog::{
     FIND_POSTGRESQL_INDEXES_TOOL, FIND_POSTGRESQL_LOCKS_TOOL, FIND_POSTGRESQL_PLANS_TOOL,
     FIND_POSTGRESQL_STATEMENTS_TOOL, FIND_POSTGRESQL_TABLES_TOOL, FIND_POSTGRESQL_VACUUM_TOOL,
     FIND_PROCESSES_TOOL, GET_CONTEXT_TOOL, GET_INSTANCE_TOOL, GET_ROW_DETAIL_TOOL, OVERVIEW_TOOL,
+    PLAN_TEXT_TOOL, QUERY_TEXT_TOOL,
 };
 use super::{
     context, events, filter, instance, overview, postgresql, processes, row_detail, semantics,
@@ -33,7 +34,16 @@ pub(crate) fn dispatch(
         FIND_POSTGRESQL_PLANS_TOOL => Some("pg_store_plans"),
         _ => None,
     };
-    if finder_section.is_some() && !semantics::arguments_within_budget(&arguments) {
+    if (finder_section.is_some()
+        || matches!(
+            request.name.as_ref(),
+            QUERY_TEXT_TOOL
+                | PLAN_TEXT_TOOL
+                | super::catalog::OS_TOOL
+                | super::catalog::SERIES_TOOL
+        ))
+        && !semantics::arguments_within_budget(&arguments)
+    {
         return Ok(semantics::mcp_error(format!(
             "{} arguments exceed {} encoded bytes; narrow filters or time input",
             request.name,
@@ -62,6 +72,11 @@ pub(crate) fn dispatch(
         FIND_PROCESSES_TOOL => processes::call(config, arguments, cancelled),
         GET_ROW_DETAIL_TOOL => row_detail::call(config, arguments, cancelled),
         FIND_EVENTS_TOOL => events::call(config, arguments, cancelled),
+        super::catalog::OS_TOOL => super::os::call(config, arguments, cancelled),
+        super::catalog::SERIES_TOOL => super::series::call(config, arguments, cancelled),
+        QUERY_TEXT_TOOL | PLAN_TEXT_TOOL => {
+            super::text::call(config, request.name.as_ref(), arguments, cancelled)
+        }
         other => {
             return Err(ErrorData::invalid_params(
                 format!("unknown tool: {other}"),

@@ -5,6 +5,8 @@ mod lanes;
 mod postgres_summary;
 pub(crate) mod process_summary;
 mod relation;
+mod series;
+pub use series::{MetricPoint, MetricSeries, metric_series};
 
 pub use relation::{
     GroupKey, Metric, RelationAggregate, RelationField, RelationKind, RelationSource,

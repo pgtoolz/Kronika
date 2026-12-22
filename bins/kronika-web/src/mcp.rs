@@ -1,9 +1,8 @@
 //! Stateless, tools-only MCP transport over Streamable HTTP.
 //!
-//! Results are structured-content only: `content` carries a one-line
-//! summary and every row lives in `structuredContent` — a client that
-//! ignores structured content gets no rows. Cancellation covers HTTP
-//! response abandonment only: the stateless transport keeps no request-id
+//! Successful results mirror structuredContent as JSON in text content.
+//! Cancellation covers HTTP response abandonment only: the stateless
+//! transport keeps no request-id
 //! state, so a client-issued `notifications/cancelled` cannot reach an
 //! in-flight call.
 
@@ -33,14 +32,18 @@ mod context;
 mod dispatch;
 mod events;
 mod filter;
+mod finder_schema;
 mod input;
 mod instance;
+mod os;
 mod overview;
 mod postgresql;
 mod processes;
 mod row_detail;
 mod schema;
 mod semantics;
+mod series;
+mod text;
 mod time;
 
 /// Runs one typed snapshot query against a fresh native capture, replaying once

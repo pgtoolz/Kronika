@@ -85,10 +85,80 @@ fn section_value(section: &CatalogSection) -> Value {
     json!({
         "logical_name": section.logical_name,
         "source_family": section.source_family,
+        "source": source(section.logical_name),
         "rows": section.rows.to_string(),
         "bytes": section.bytes.to_string(),
         "fields": section.fields.iter().map(field_value).collect::<Vec<_>>(),
     })
+}
+
+fn source(section: &str) -> &str {
+    match section {
+        "instance_metadata" => {
+            "Recorded environment, host clock and collection settings; fields vary by version."
+        }
+        "pg_stat_user_tables" => {
+            "pg_stat_user_tables + pg_statio_user_tables, pg_class, tablespaces, size functions and TOAST statistics. Tuple counts are estimates; last_* are timestamps, not an event log."
+        }
+        "pg_stat_user_indexes" => {
+            "pg_stat_user_indexes + pg_statio_user_indexes, pg_index flags, pg_am and pg_get_indexdef()."
+        }
+        "pg_locks" => {
+            "pg_locks + pg_blocking_pids() + pg_stat_activity; sampled direct blocking edges."
+        }
+        "pg_stat_activity" => {
+            "pg_stat_activity; current or last backend SQL, possibly literal or already shortened."
+        }
+        "pg_stat_progress_vacuum" => {
+            "pg_stat_progress_vacuum; sampled work in progress, not completed runs."
+        }
+        "pg_stat_statements" | "pg_stat_statements_info" => {
+            "pg_stat_statements extension; representative SQL and statistics since entry creation/reset."
+        }
+        "pg_store_plans" | "pg_store_plans_info" => {
+            "pg_store_plans extension; recorded plans, not newly executed EXPLAIN. Layout varies by extension."
+        }
+        "pg_settings" => "pg_settings snapshot; defaults and values depend on server version.",
+        "pg_wal_storage" => "PostgreSQL WAL storage observations.",
+        "pgbouncer_events" => "Parsed PgBouncer log entries.",
+        "os_cpu" => {
+            "/proc/stat; cpu_id=-1 is the aggregate, not another core. Counters in jiffies."
+        }
+        "os_process" => {
+            "Linux /proc per process; pid + starttime distinguish lifetimes. CPU in jiffies, resident memory in KiB."
+        }
+        "os_process_status" => "/proc/PID/status; process memory and context switches.",
+        "os_diskstats" => {
+            "/proc/diskstats; device major:minor. io_time_ms is cumulative busy time, not a percentage."
+        }
+        "os_block_topology" => {
+            "Linux sysfs block device relationships; stacked devices may see the same I/O."
+        }
+        "os_mountinfo" => "Linux mount information and filesystem capacity, space and inodes.",
+        "os_psi" => {
+            "Linux PSI; resource 0 CPU, 1 memory, 2 I/O. some/full totals in microseconds; scope distinguishes host and cgroup."
+        }
+        "os_user" => "Recorded UID to username mapping.",
+        "os_cpufreq" | "os_cpufreq_policy" | "os_topology" => {
+            "Linux CPU topology or frequency policy from sysfs and CPU metadata."
+        }
+        "os_numa" => "Per-node Linux NUMA observations.",
+        "os_kernel_limits" => "Linux kernel limits from procfs.",
+        "os_netdev" => "/proc/net/dev and interface metadata; per-interface traffic.",
+        "os_softirq" => "/proc/softirqs; counts by vector.",
+        name if name.starts_with("os_cgroup") => {
+            "Linux cgroup controller data and membership; v1/v2, scope, quotas and availability depend on the recorded environment."
+        }
+        name if name.starts_with("pg_log_") => {
+            "Parsed PostgreSQL server logs; coverage depends on logging settings and capture."
+        }
+        name if name.starts_with("pg_") => {
+            "Recorded PostgreSQL system view; available columns depend on version."
+        }
+        "os_snmp" | "os_snmp6" | "os_netstat" => "Linux /proc/net protocol statistics.",
+        name if name.starts_with("os_") => "Linux procfs system observations.",
+        _ => section,
+    }
 }
 
 fn field_value(field: &CatalogField) -> Value {

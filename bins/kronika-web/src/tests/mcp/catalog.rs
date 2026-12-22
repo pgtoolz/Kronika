@@ -2,8 +2,8 @@ use super::{
     FIND_EVENTS_TOOL, FIND_POSTGRESQL_ACTIVITY_TOOL, FIND_POSTGRESQL_DATABASES_TOOL,
     FIND_POSTGRESQL_INDEXES_TOOL, FIND_POSTGRESQL_LOCKS_TOOL, FIND_POSTGRESQL_PLANS_TOOL,
     FIND_POSTGRESQL_STATEMENTS_TOOL, FIND_POSTGRESQL_TABLES_TOOL, FIND_POSTGRESQL_VACUUM_TOOL,
-    FIND_PROCESSES_TOOL, GET_CONTEXT_TOOL, GET_INSTANCE_TOOL, GET_ROW_DETAIL_TOOL, OVERVIEW_TOOL,
-    tools,
+    FIND_PROCESSES_TOOL, GET_CONTEXT_TOOL, GET_INSTANCE_TOOL, GET_ROW_DETAIL_TOOL, OS_TOOL,
+    OVERVIEW_TOOL, PLAN_TEXT_TOOL, QUERY_TEXT_TOOL, SERIES_TOOL, tools,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -90,7 +90,7 @@ fn complete_tool_catalog_matches_stable_golden() {
     let catalog = serde_json::to_value(tools()).expect("encode complete tool catalog");
     assert_eq!(
         schema_digest(&catalog),
-        "cfa266c9467fe30f4a08b367108cfd88fe31e80d5160ea806ce203713a314d35"
+        "90e4b0f084cfc9a8a4f61fcf7e2b7dc2403f36878542e217257aa7e41b703731"
     );
 }
 
@@ -100,12 +100,12 @@ fn mass_tool_schemas_match_stable_goldens() {
         (
             OVERVIEW_TOOL,
             "f8a4fc079c35b2ec5d95e4a2a6875cd2444144153e6da8ffd6438bef0f403ac9",
-            "581adc479906f5e17a2e0a1730f80585d1a93745c61b535694a7906bad40c455",
+            "1f102d55357fe7ba6171e6bcccb6e05320189307d39883913a72965ba6a54079",
         ),
         (
             FIND_EVENTS_TOOL,
             "6c4cb6472bfdff67bd2b7c2c5897ddc99ab683572e23618ef50eaf076e72a408",
-            "b415050c33d094b3e73a4bc5a77a028c71c1bdc1c80bb029aec78b1bc9abea10",
+            "69bf921bc2a5f4d821f85ea332e08c6bc05a35de89cbffcc0beef5d15ca504fb",
         ),
     ] {
         let tool = tools()
@@ -126,7 +126,7 @@ fn mass_tool_schemas_match_stable_goldens() {
 }
 
 #[test]
-fn catalog_has_exactly_fourteen_tools() {
+fn catalog_has_exactly_eighteen_tools() {
     let catalog = tools();
     let names: Vec<&str> = catalog.iter().map(|tool| tool.name.as_ref()).collect();
     assert_eq!(
@@ -146,6 +146,10 @@ fn catalog_has_exactly_fourteen_tools() {
             FIND_PROCESSES_TOOL,
             GET_ROW_DETAIL_TOOL,
             FIND_EVENTS_TOOL,
+            SERIES_TOOL,
+            OS_TOOL,
+            QUERY_TEXT_TOOL,
+            PLAN_TEXT_TOOL,
         ]
     );
 }
@@ -330,7 +334,7 @@ fn mass_event_schema_has_opaque_detail_refs_without_embedded_raw_rows() {
 }
 
 #[test]
-fn typed_query_docs_do_not_change_the_stable_mass_output_schemas() {
+fn mass_outputs_document_opaque_references_and_occurrence_times() {
     for (tool_name, expected_detail_descriptions) in [(OVERVIEW_TOOL, 1), (FIND_EVENTS_TOOL, 2)] {
         let tool = tools()
             .into_iter()
@@ -345,10 +349,17 @@ fn typed_query_docs_do_not_change_the_stable_mass_output_schemas() {
         );
         let mut descriptions = Vec::new();
         collect_descriptions(&schema, &mut descriptions);
-        assert_eq!(descriptions.len(), expected_detail_descriptions);
-        assert!(descriptions.iter().all(|description| {
-            *description == "Opaque server-produced row-detail reference; copy it unchanged."
-        }));
+        let expected = "Opaque server-produced row-detail reference; copy it unchanged.";
+        assert_eq!(
+            descriptions.iter().filter(|d| **d == expected).count(),
+            expected_detail_descriptions
+        );
+        if tool_name == FIND_EVENTS_TOOL {
+            assert!(
+                descriptions
+                    .contains(&"Recorded event timestamp, Unix microseconds as a decimal string.")
+            );
+        }
     }
 }
 
@@ -419,6 +430,10 @@ fn every_limit_or_top_field_documents_its_runtime_cap_in_the_json_schema() {
         (FIND_POSTGRESQL_PLANS_TOOL, "limit", 5_000),
         (FIND_PROCESSES_TOOL, "limit", 5_000),
         (FIND_EVENTS_TOOL, "limit", 5_000),
+        (OS_TOOL, "limit", 5_000),
+        (SERIES_TOOL, "limit", 5_000),
+        (PLAN_TEXT_TOOL, "limit", 100),
+        (QUERY_TEXT_TOOL, "limit", 100),
     ];
     let catalog = tools();
     for (tool_name, field, max) in capped {
@@ -607,6 +622,47 @@ fn finder_schemas_expose_optional_time_and_the_exact_runtime_envelope() {
                 output["properties"].get(obsolete).is_none(),
                 "{name} advertises obsolete {obsolete}"
             );
+        }
+    }
+}
+
+#[test]
+fn finder_rows_describe_measurement_boundaries_sources_and_text() {
+    let catalog = tools();
+    for (name, keys) in [
+        (
+            FIND_POSTGRESQL_TABLES_TOOL,
+            &["last_vacuum", "last_autoanalyze", "last_autovacuum_latest"][..],
+        ),
+        (
+            FIND_POSTGRESQL_INDEXES_TOOL,
+            &["indexdef", "amname", "indexrelid"],
+        ),
+        (FIND_POSTGRESQL_LOCKS_TOOL, &["blocked_by", "query"]),
+        (FIND_POSTGRESQL_ACTIVITY_TOOL, &["query_id", "pid", "query"]),
+        (FIND_POSTGRESQL_VACUUM_TOOL, &["pid", "phase"]),
+        (FIND_POSTGRESQL_DATABASES_TOOL, &["xact_commit", "datname"]),
+        (
+            FIND_POSTGRESQL_STATEMENTS_TOOL,
+            &["calls", "derived_rows_per_call", "queryid"],
+        ),
+        (
+            FIND_POSTGRESQL_PLANS_TOOL,
+            &["calls_per_second", "planid", "statement_query_id"],
+        ),
+        (FIND_PROCESSES_TOOL, &["pid", "starttime", "read_bytes"]),
+        (OS_TOOL, &["scope", "detail_ref"]),
+        (QUERY_TEXT_TOOL, &["query", "source", "queryid", "query_id"]),
+        (PLAN_TEXT_TOOL, &["plan", "source", "statement_query_id"]),
+    ] {
+        let tool = catalog.iter().find(|t| t.name == name).expect("tool");
+        let schema = tool.output_schema.as_ref().expect("output");
+        let fields = &schema["properties"]["rows"]["items"]["properties"];
+        for field in keys.iter().copied().chain(["ts"]) {
+            assert!(fields[field].is_object(), "{name}: {field}");
+        }
+        if !matches!(name, QUERY_TEXT_TOOL | PLAN_TEXT_TOOL) {
+            assert!(fields["sample_from"].is_object(), "{name}");
         }
     }
 }

@@ -28,6 +28,8 @@ struct RecordedSectionOutput {
     logical_name: String,
     /// Recorded source family, or null when the registry has none.
     source_family: Option<String>,
+    /// View, extension, log or Linux subsystem and interpretation of this section.
+    source: String,
     /// Recorded row count as an exact decimal integer string.
     rows: String,
     /// Recorded encoded byte count as an exact decimal integer string.
@@ -41,7 +43,7 @@ struct RecordedSectionOutput {
 struct RecordedFieldOutput {
     /// Public field name.
     name: String,
-    /// Metric class such as `counter`, `gauge`, or `identity`.
+    /// Stored class: cumulative counter, gauge, timestamp or label. Finder rates and rank totals are derived, not stored.
     class: String,
     /// Field unit, or null when the field has no unit.
     unit: Option<String>,
@@ -57,7 +59,7 @@ struct HeatmapItemResult {
     ranking: NormalizedRanking,
     coverage: HeatmapCoverage,
     class: String,
-    /// Summary reduction: `sum`, `max`, or `mean`.
+    /// Reduction across entities; the unit describes a counter change or a gauge, not a per-second rate.
     summary: String,
     unit: Option<String>,
     entities: Vec<HeatmapEntity>,
@@ -96,7 +98,9 @@ enum CoverageState {
 struct HeatmapEntity {
     identity: std::collections::BTreeMap<String, Value>,
     labels: std::collections::BTreeMap<String, Value>,
+    /// Entity row reference; not necessarily the sample at the maximum.
     detail_ref: String,
+    /// Nonnegative change for a cumulative counter, observed maximum for a gauge.
     total: Option<f64>,
 }
 
@@ -139,6 +143,7 @@ pub(super) struct EventGroup {
     count: f64,
     first_ts: i64,
     last_ts: i64,
+    /// Time of one representative event, Unix microseconds.
     representative_ts: i64,
     minutes: Vec<f64>,
     stat: EventStat,
@@ -219,6 +224,8 @@ pub(super) struct EventOccurrence {
     #[serde(flatten)]
     fields: Map<String, Value>,
     source: String,
+    /// Recorded event timestamp, Unix microseconds as a decimal string.
+    ts: String,
     detail_ref: String,
 }
 
@@ -256,6 +263,12 @@ pub(super) fn row_detail_output_schema() -> Arc<JsonObject> {
         json!({
             "type": "object",
             "description": "One recorded row. Property names and scalar value types depend on the section. Long text values are objects with stored_text, full_len, truncated, and sha256.",
+            "properties": {
+                "at":{"type":"string","description":"Recorded timestamp in Unix microseconds."},
+                "sample_from":{"type":["string","null"],"description":"Compatible predecessor time for rates, Unix microseconds."},
+                "raw_counters":{"type":"object","description":"Exact recorded cumulative fields before conversion to rates. 64-bit integers are decimal strings."}
+            },
+            "required":["at"],
             "additionalProperties": {
                 "description": "A stored row field. Long text uses {stored_text:string, full_len:decimal-string, truncated:boolean, sha256:string|null}."
             }
@@ -281,7 +294,6 @@ pub(super) fn opaque_output_schema<T: JsonSchema>() -> Arc<JsonObject> {
 fn normalize_opaque_schema(value: &mut Value) {
     match value {
         Value::Object(object) => {
-            object.remove("description");
             for child in object.values_mut() {
                 normalize_opaque_schema(child);
             }

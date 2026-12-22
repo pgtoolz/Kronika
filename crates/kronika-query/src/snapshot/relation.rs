@@ -85,8 +85,10 @@ pub struct RelationRow {
     /// Requested semantic metrics keyed by public field name.
     pub metrics: BTreeMap<String, Option<Metric>>,
     source: RelationSource,
-    from: Option<i64>,
-    to: Option<i64>,
+    /// Earliest predecessor used by a contributing rate, in Unix microseconds.
+    pub from: Option<i64>,
+    /// Latest observation in this row, in Unix microseconds.
+    pub to: Option<i64>,
 }
 
 impl PreparedSnapshot {

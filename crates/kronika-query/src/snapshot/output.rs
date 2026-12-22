@@ -33,7 +33,11 @@ impl PreparedSnapshot {
         let (records, truncated, as_of) = self.ranked_records(limit, cancelled)?;
         let rows = records
             .into_iter()
-            .map(|(plan, record, identity)| process_row_out(plan, record, identity))
+            .map(|(plan, record, identity, elapsed)| {
+                let mut row = process_row_out(plan, record, identity)?;
+                add_sample_from(&mut row.fields, row.at, elapsed);
+                Ok::<_, QueryError>(row)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(FinderResult {
             rows,
@@ -52,23 +56,34 @@ impl PreparedSnapshot {
         let [section] = self.sections.as_slice() else {
             return Err(QueryError::BadCursor);
         };
-        if !matches!(
-            section.logical_name.as_str(),
-            "pg_stat_activity"
-                | "pg_locks"
-                | "pg_stat_progress_vacuum"
-                | "pg_stat_database"
-                | "pg_stat_statements"
-                | "pg_store_plans"
-                | "pg_settings"
-                | "instance_metadata"
-        ) {
+        if !section.logical_name.starts_with("os_")
+            && !matches!(
+                section.logical_name.as_str(),
+                "pg_stat_activity"
+                    | "pg_locks"
+                    | "pg_stat_progress_vacuum"
+                    | "pg_stat_database"
+                    | "pg_stat_statements"
+                    | "pg_store_plans"
+                    | "pg_settings"
+                    | "instance_metadata"
+            )
+        {
             return Err(QueryError::NoSuchSection);
         }
         let (records, truncated, as_of) = self.ranked_records(limit, cancelled)?;
         let rows = records
             .into_iter()
-            .map(|(plan, record, identity)| plain_row_out(plan, record, identity))
+            .map(|(plan, record, identity, elapsed)| {
+                let mut row = plain_row_out(plan, record, identity)?;
+                if !matches!(
+                    section.logical_name.as_str(),
+                    "pg_settings" | "instance_metadata"
+                ) {
+                    add_sample_from(&mut row.fields, row.at, elapsed);
+                }
+                Ok::<_, QueryError>(row)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(FinderResult {
             rows,
@@ -270,10 +285,18 @@ impl PreparedSnapshot {
             )?;
             let locator_identity = crate::identity(context.plan.type_id, &ranked.staged.row)
                 .map_err(|error| row_locator_invalid(&error))?;
-            records.push((context.plan, record, locator_identity));
+            let elapsed = before.and_then(|_| context.elapsed_for(&ranked.staged.row));
+            records.push((context.plan, record, locator_identity, elapsed));
         }
         Ok(records)
     }
+}
+
+fn add_sample_from(fields: &mut BTreeMap<String, Value>, at: i64, elapsed: Option<i64>) {
+    let from = elapsed
+        .and_then(|us| at.checked_sub(us))
+        .map(|ts| ts.to_string());
+    fields.insert("sample_from".to_owned(), Value::from(from));
 }
 
 fn row_locator_invalid(message: &str) -> QueryError {

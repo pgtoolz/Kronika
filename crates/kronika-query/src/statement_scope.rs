@@ -100,7 +100,9 @@ pub(crate) fn statement_key(row: &Row) -> Option<[i64; 3]> {
     (*queryid != 0).then_some([i64::from(*dbid), i64::from(*userid), *queryid])
 }
 
-pub(crate) const fn plan_statement_query_id_columns(type_id: u32) -> &'static [&'static str] {
+/// Statement identifier columns, in lookup order, for this plan layout.
+#[must_use]
+pub const fn plan_statement_query_id_columns(type_id: u32) -> &'static [&'static str] {
     match type_id {
         1_004_001 => &["queryid_stat_statements"],
         _ => &["queryid"],
