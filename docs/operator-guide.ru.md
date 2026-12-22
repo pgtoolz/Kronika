@@ -2,7 +2,7 @@
 
 [English version](operator-guide.md) · [Элементы управления](features.ru.md#контролы) · [Справочник метрик](features.ru.md)
 
-Четыре примера используют записанную демонстрационную нагрузку Linux/PostgreSQL за **5 сентября 2026, 19:00–20:00 UTC**. Иллюстрации получены из указанного HTML; отображаемые числа округлены. [Установка и запись собственной машины](../INSTALL.ru.md).
+Четыре примера используют запись демонстрационной нагрузки Linux и PostgreSQL за **5 сентября 2026, 19:00–20:00 UTC**. Ссылки открывают архивный отчёт 1.2.0, а снимки экрана показывают ту же запись в 1.4.0. Значения округлены. [Установка и запись собственной машины](../INSTALL.ru.md).
 
 ## Выбрать время и объект
 
@@ -47,7 +47,7 @@
 
 [Processes CPU, 19:03:39 UTC](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.0.html?at=1788635019201666&lens=cpu)
 
-![Вклад команд за час и таблица CPU процессов](images/processes.png)
+![Вклад команд за час и таблица CPU процессов](images/guide-processes.png)
 
 1. Откройте **Processes → CPU → Activity → CPU time** со шкалой **Global**.
 2. Нажмите `postgres`, чтобы отобрать эту команду. Удалите условие поиска, выберите PID **64** с командой `/usr/local/bin/kronika-demo` и откройте его историю CPU.
@@ -75,7 +75,7 @@ select id, status, total_cents from shop.orders
 where customer_id = $1 order by placed_at desc limit $2
 ```
 
-![SQL, интервальные показатели и вклад запроса за час](images/statements.png)
+![SQL и показатели запроса за интервал](images/guide-statements.png)
 
 | Показание | Формула |
 | --- | --- |
@@ -89,12 +89,12 @@ where customer_id = $1 order by placed_at desc limit $2
 3. Нажмите **Open plans** и выберите Plan ID **`1544266440`**. В Inspector записаны `Parallel Seq Scan on orders`, `Sort` по `placed_at DESC`, `Gather Merge`, `Limit`, `Workers Planned: 1` и `(customer_id = 4244)`.
 4. Нажмите **Related statements** или Назад в браузере. Откройте **Tables**, примените `schema:shop AND table_name:orders`, выберите **Access**, **Size and buffers**, затем индексы таблицы.
 
-![Текст записанного плана и связанный SQL](images/plans.png)
+![Текст записанного плана и связанный SQL](images/guide-plans.png)
 
 <a id="4-цепочка-blockers-и-состояние-backend"></a>
 ## 4. Цепочка блокировок и состояние сеанса
 
-[Locks, 19:00:33 UTC](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.0.html?at=1788634833931637&view=pg.locks)
+[Locks, 19:00:23 UTC](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.0.html?at=1788634823919644&view=pg.locks)
 
 ![Исходный блокирующий процесс и два ожидающих](images/locks.png)
 

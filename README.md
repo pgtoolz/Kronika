@@ -10,14 +10,21 @@ and how they changed over time.
 
 ![Process CPU activity and the process snapshot for a recorded hour](docs/images/processes.png)
 
-[Open the interactive preview](https://pgtoolz.github.io/Kronika/).
+[Open the interactive demo](https://pgtoolz.github.io/Kronika/) ·
+[Download the offline HTML report (1.4.0)](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html) ·
+[SHA-256](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html.sha256)
 
 A recorded hour, 21 September 2026, 08:59:46–09:59:46 UTC:
-[Processes](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=processes) · [Statements](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=pg.statements) · [Plans](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=pg.plans) · [Host](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=host) · [Events](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=events).
+[Processes](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=processes&lens=cpu&lane=cg_cpu_share) ·
+[Activity](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=pg.activity) ·
+[Statements](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=pg.statements) ·
+[Plans](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=pg.plans) ·
+[Host](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=host.overview) ·
+[Events](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=events).
 
 ## Install and run
 
-[Install Kronika 1.2.4](INSTALL.md) from a [Linux release archive](docs/releases.md#download),
+[Install Kronika 1.4.0](INSTALL.md) from a [Linux release archive](docs/releases.md#download),
 or [build from source](docs/build.md).
 
 Choose `local` to record Linux and, optionally, PostgreSQL in the same VM or pod.
@@ -120,8 +127,8 @@ for the rotation rules and automatic mode.
 | PostgreSQL sessions | Overview, Activity, Locks, Vacuum: session states and waits, blocking chains, query/transaction durations and table cleanup progress. | [PostgreSQL metrics](docs/metrics-postgresql.md) |
 | Queries and plans | Statements and Plans: calls, execution/planning time, page and temporary-file reads, write-ahead log (WAL) output, SQL and plan text. | [PostgreSQL metrics](docs/metrics-postgresql.md) |
 | PostgreSQL objects | Databases, Tables and Indexes: settings, size, reads and changes, maintenance and transaction ages. Grouping by database, schema and tablespace. | [PostgreSQL metrics](docs/metrics-postgresql.md) |
-| Events | Grouped PostgreSQL/PgBouncer log events, occurrences, durations and recorded context, metric marks. | [Views and controls](docs/features.md) |
-| Time and charts | Choose an hour and a time within it. View changes, activity maps, totals and the distribution of measurements. | [Time and calculations](docs/metrics-time.md) |
+| Events | Diagnostic signals and PostgreSQL/PgBouncer journal entries. Open the matching log entry from a Deadlocks mark when the match is unique. | [Views and controls](docs/features.md) |
+| Time and charts | Keep the metric and cursor when switching views. Compare up to three metrics over an hour or five minutes, explore activity maps and measurement distributions. | [Time and calculations](docs/metrics-time.md) |
 
 [Views and controls](docs/features.md) explains how to select measurements, group,
 search and sort rows, inspect details in Inspector, view charts and export. The
