@@ -32,7 +32,7 @@ const compiled = await build({
     typeId: "1005004",
   }])],
   stdin: {
-    contents: 'export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow, EventsVariantChip } from "../src/events-view.tsx"; export { markTotals, summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"; export { derive, STANDARD_TEMPLATE } from "../src/adaptive.ts"',
+    contents: 'export { isDeadlockSignal, deadlockEntry } from "../src/deadlock.ts"; export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow, EventsVariantChip } from "../src/events-view.tsx"; export { markTotals, summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"; export { derive, STANDARD_TEMPLATE } from "../src/adaptive.ts"',
     loader: "tsx",
     resolveDir: directory,
   },
@@ -103,6 +103,22 @@ test("Events groups repeated crossings before rendering metric metadata", () => 
   assert.equal(group.metric.label, "Checksum failures")
   assert.equal(group.metric.helpKey, "pg.field.checksum_failures.help")
   assert.equal(group.metric.boundary, "any increase from the previous value")
+})
+
+test("Deadlocks opens only a unique same-database log group inside its counter interval", () => {
+  assert.equal(events.isDeadlockSignal(finding(16)), true)
+  assert.equal(events.isDeadlockSignal(finding(25)), false)
+  const error = { section: "pg_log_errors", stat: { kind: "pg.errors", sqlstate: null, database: "db" },
+    firstTs: 37, lastTs: 37, label: "deadlock detected" }
+  const match = (...entries) => events.deadlockEntry(entries, "db", 30, 60)
+  const coded = { ...error, label: "localized", stat: { ...error.stat, sqlstate: "40P01" } }
+  assert.equal(match(error, { ...error, label: "could not obtain lock" }), error)
+  assert.equal(match(coded), coded)
+  assert.equal(match(error, coded), null)
+  assert.equal(match({ ...error, stat: { ...error.stat, database: "other" } }), null)
+  assert.equal(match({ ...error, stat: { ...error.stat, sqlstate: "55P03" } }), null)
+  assert.equal(match({ ...error, firstTs: 30 }), null)
+  assert.equal(match({ ...error, lastTs: 61 }), null)
 })
 
 test("Events uses the selected log marks as an exact query interval without double-counting log severity", () => {
@@ -364,7 +380,9 @@ test("Events renders the metric marks and the log console as tiles", async () =>
   assert.match(source, /<Tile className="mt-2" headExtra=\{<span className="ml-auto text-xs tabular-nums text-fg3">\{t\("events\.marks\.count", \{ groups: markGroups\.length, count: marks\.length \}\)\}<\/span>\} kind="events" testid="event-marks" t=\{t\}/)
   assert.match(source, /<Tile className="mt-2" headExtra=\{<span className="ml-auto flex items-center gap-2"><EventsVariantChip[\s\S]*?role=\{events\.failed \? "alert" : "status"\}>\{consoleCount\}<\/span><\/span>\} kind="data" testid="events-console" t=\{t\}/)
   assert.match(source, /testid="events-console" t=\{t\} title=[\s\S]*?<TableFilter kept=\{visible\?\.length \?\? 0\} onPattern=\{onPattern\} pattern=\{pattern\} surface="events"/)
-  assert.match(source, /data-loading=\{busy \|\| undefined\} ref=\{list\}/)
+  assert.match(source, /data-loading=\{busy \|\| undefined\}/)
+  const journal = await readFile(new URL("../src/events-console.tsx", import.meta.url), "utf8")
+  assert.match(journal, /new ResizeObserver\(\(\) => node\.scrollIntoView\(\{ block: "nearest" \}\)\)/)
   assert.match(source, /return <div className="tile-row" data-testid="event-mark">/)
   assert.match(source, /text-\[12\.5px\] font-medium text-fg" data-testid="event-mark-label"/)
 })

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Diamond, TriangleAlert } from "lucide-react"
 
 import { derive, eventsVariant, STANDARD_TEMPLATE, type EventsVariant, type Geometry, type ViewOverrides } from "./adaptive"
-import { acceptResponse, loadEventGroups, type Finding, type HourData } from "./api"
+import { acceptResponse, loadEventGroups, loadSnapshotNeighbor, type DataRow, type Finding, type HourData } from "./api"
+import { deadlockEntry, isDeadlockSignal } from "./deadlock"
 import { useDisplayTime } from "./display-time-context"
 import { InspectorPortal } from "./inspector"
 import { EventTierSection, MinuteStrip, SECTION_ICONS, entryChips, entryTitle, sectionLabel, tiersOf } from "./events-console"
@@ -43,6 +44,7 @@ export function EventsView({
   scope,
   pattern,
   selected,
+  selectedRow,
   t,
   viewOverrides,
   onViewOverride,
@@ -53,7 +55,7 @@ export function EventsView({
   readonly loading?: boolean | undefined
   readonly locale: Locale
   readonly onCursor: (timestamp: number) => void
-  readonly onFinding: (finding: Finding) => void
+  readonly onFinding: (finding: Finding, grouped?: readonly Finding[], openSource?: boolean) => void
   readonly onPattern: (pattern: string) => void
   readonly onReady: () => void
   readonly onShowAll: () => void
@@ -61,6 +63,7 @@ export function EventsView({
   readonly scope: readonly Finding[] | null
   readonly pattern: string
   readonly selected: Finding | null
+  readonly selectedRow: DataRow | null
   readonly t: Translate
   readonly viewOverrides: ViewOverrides
   readonly onViewOverride: (value: EventsVariant | undefined) => void
@@ -75,26 +78,31 @@ export function EventsView({
     setExpandedKey(scope === null ? null : "selection")
     setScopeLimit(MARK_ROWS)
   }, [hour, scope])
-  const selectedEntry = useMemo(() => selected === null || entries === null ? null : entryOf(entries, selected), [entries, selected])
-  // A refetch must not reopen an entry that the user collapsed.
-  const expandedFor = useRef<string | null>(null)
+  // Resolve an explicit selection once; a refresh must not reopen a dismissed row.
+  const expandedFor = useRef<Finding | null>(null)
   useEffect(() => {
-    if (selected === null || selectedEntry === null) return
-    const key = findingKey(selected)
-    if (expandedFor.current === key) return
-    expandedFor.current = key
-    setExpandedKey(selectedEntry.key)
-  }, [selected, selectedEntry])
-  const list = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (expandedKey === null || selectedEntry?.key !== expandedKey) return
-    for (const node of list.current?.querySelectorAll("[data-entry-key]") ?? []) {
-      if (node.getAttribute("data-entry-key") === expandedKey) {
-        node.scrollIntoView({ block: "nearest" })
-        return
-      }
+    if (selected === null || entries === null || expandedFor.current === selected) return
+    const open = (key: string | null) => {
+      expandedFor.current = selected
+      setDigest(null)
+      setExpandedKey(key)
     }
-  }, [expandedKey, selectedEntry])
+    if (!isDeadlockSignal(selected)) {
+      const entry = entryOf(entries, selected)
+      if (entry !== null) open(entry.key)
+      return
+    }
+    if (selectedRow === null) return
+    const database = selectedRow.values["datname"]
+    const fallback = () => open(markGroupKey(selected))
+    if (typeof database !== "string" || database === "" || events.truncated) return fallback()
+    const controller = new AbortController()
+    acceptResponse(loadSnapshotNeighbor(["pg_stat_database"], selected.timestamp, "previous", controller.signal), controller.signal, (previous) => {
+      const match = previous === null ? null : deadlockEntry(entries, database, previous.at, selected.timestamp)
+      open(match?.key ?? markGroupKey(selected))
+    }, fallback)
+    return () => controller.abort()
+  }, [entries, events.truncated, selected, selectedRow])
   const parsedSearch = useMemo(() => parseSearch(pattern, "events"), [pattern])
   const [digest, setDigest] = useState<string | null>(null)
   useEffect(() => setDigest(null), [hour, scope])
@@ -170,8 +178,12 @@ export function EventsView({
           key={group.key}
           locale={locale}
           onCursor={onCursor}
-          onFinding={onFinding}
-          onToggle={() => setExpandedKey((current) => current === group.key ? null : group.key)}
+          onFinding={(finding) => onFinding(finding, undefined, true)}
+          onToggle={() => {
+            const [first] = group.findings
+            if (first !== undefined && group.findings.length === 1 && isDeadlockSignal(first) && expandedKey !== group.key) onFinding(first)
+            else setExpandedKey((current) => current === group.key ? null : group.key)
+          }}
           t={t}
         />)}
       </Tile>
@@ -180,7 +192,7 @@ export function EventsView({
       {scoped !== null && scoped.length > 0 && <EventsDigest active={digest} entries={scoped} locale={locale} marks={markGroups} onChoose={(key) => setDigest((current) => current === key ? null : key)} t={t} />}
       <TableFilter kept={visible?.length ?? 0} onPattern={onPattern} pattern={pattern} surface="events" t={t} total={chosen?.length ?? 0} />
       {events.truncated && <EventsIncompleteNotice locale={locale} t={t} />}
-      <div className={`${digest === MARKS_TILE ? "" : "max-[520px]:min-h-0 min-h-[390px] "}${busy && visible !== null ? "animate-pulse opacity-55" : ""}`} data-loading={busy || undefined} ref={list}>
+      <div className={`${digest === MARKS_TILE ? "" : "max-[520px]:min-h-0 min-h-[390px] "}${busy && visible !== null ? "animate-pulse opacity-55" : ""}`} data-loading={busy || undefined}>
         {digest === MARKS_TILE && <p className="table-empty" role="status">{t("events.marks.only")}</p>}
         {digest !== MARKS_TILE && <>
         {visible === null && events.failed && <p className="table-empty" role="status">{t("events.console.error")}</p>}
@@ -351,10 +363,14 @@ export interface MarkGroup {
   readonly minutes: readonly number[]
 }
 
+function markGroupKey(finding: Finding): string {
+  return `${finding.kind}\u{1f}${finding.logicalName}\u{1f}${finding.typeId}\u{1f}${finding.fieldOrdinal}`
+}
+
 export function groupMarks(marks: readonly Finding[], hour: number, t: Translate): readonly MarkGroup[] {
   const groups = new Map<string, Finding[]>()
   for (const finding of marks) {
-    const key = `${finding.kind}\u{1f}${finding.logicalName}\u{1f}${finding.typeId}\u{1f}${finding.fieldOrdinal}`
+    const key = markGroupKey(finding)
     const members = groups.get(key)
     if (members === undefined) groups.set(key, [finding])
     else members.push(finding)

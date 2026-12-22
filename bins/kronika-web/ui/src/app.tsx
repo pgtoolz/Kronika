@@ -49,6 +49,7 @@ import { EventsView } from "./events-view"
 import { ExportProvider } from "./export-context"
 import { hourRange, rangeOnHour, type ExportRange } from "./export-range"
 import { ExportDialog } from "./export-dialog"
+import { isDeadlockSignal } from "./deadlock"
 import { findingProjection } from "./finding-presentation"
 import { trackOpeners } from "./focus"
 import { HelpPanel, type Translate, versionLabel } from "./help"
@@ -1160,7 +1161,7 @@ function App({ locale, onLocale, t }: {
     setSelectedKey(processKey(row))
     setInspectorPanel("detail")
   }, [])
-  const selectFinding = useCallback((finding: Finding, grouped: readonly Finding[] = [finding]) => {
+  const selectFinding = useCallback((finding: Finding, grouped: readonly Finding[] = [finding], openSource = false) => {
     followsLatest.current = false
     setCursor(reportVisibleCursor(finding.timestamp, reportRange))
     setFindingRow(null)
@@ -1172,12 +1173,13 @@ function App({ locale, onLocale, t }: {
       setSource("events")
       return
     }
-    setSelectedFinding(finding)
+    const toJournal = !openSource && isDeadlockSignal(finding)
+    setSelectedFinding(toJournal ? { ...finding } : finding)
     setEventScope(null)
     setOrder(null)
     const resolved = resolveLocator(data, finding)
     if (resolved !== null) setFindingRow(resolved.row)
-    const route = findingRoute(finding)
+    const route = toJournal ? "events" : findingRoute(finding)
     if (route === "processes") {
       navigateSearchSurface("os_process")
       setSource("processes")
@@ -1207,7 +1209,7 @@ function App({ locale, onLocale, t }: {
       setInspectorPanel("detail")
       return
     }
-    navigateSearchSurface("events")
+    navigateSearchSurface("events", toJournal ? "" : undefined)
     setSource("events")
     setInspectorPanel("detail")
   }, [data, navigateSearchSurface, reportRange])
@@ -1336,7 +1338,7 @@ function App({ locale, onLocale, t }: {
         </div>
       </div>}
       {!loading && error === null && hour !== null && visibleSource === "postgresql" && <PostgresView context={context} densePageState={densePageState} searchRequest={visibleSearchRequest} requestPhase={currentTableRequest} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onRetry={retryDense} onRelated={openRelated} onOrder={setOrder} onPattern={applyFind} onSelectedKey={selectDetailKey} order={order ?? undefined} pattern={find} cursor={cursor} data={data} focus={pgFocus} focusFinding={selectedFinding} historyRevision={refreshVersion} hour={hour} locale={locale} onCursor={chooseCursor} onPlanLens={(next) => { setOrder(null); setPlanLens(next) }} onRelationLens={chooseRelationLens} onRelationNavigate={navigateRelation} onRelationSelectedKey={selectRelationDetail} onSection={choosePgSection} onStatementLens={(next) => { setOrder(null); setStatementLens(next) }} planLens={planLens} relationFilters={relationFilters} relationLens={activeRelationLens} relationLevel={relationLevel} relationSelectedKey={relationSelectedKey} section={pgSection} segments={segments} selectedKey={selectedKey} statementLens={statementLens} monitorQueries={monitorQueries} onMonitorQueries={setMonitorQueries} statementScope={statementScope} t={t} />}
-      {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} onCursor={chooseCursor} onFinding={selectFinding} onPattern={applyFind} onReady={eventsReady} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} t={t} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("events", value)} />}
+      {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} onCursor={chooseCursor} onFinding={selectFinding} onPattern={applyFind} onReady={eventsReady} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} selectedRow={contextRow} t={t} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("events", value)} />}
     </section>
 
     {inspectorOpen && hour !== null && <Inspector

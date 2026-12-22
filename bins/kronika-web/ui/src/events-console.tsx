@@ -208,6 +208,16 @@ export function EventEntryRow({ entry, expanded, hour, locale, onCursor, onToggl
   readonly onToggle: () => void
   readonly t: Translate
 }) {
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = row.current
+    const viewport = node?.closest(".workspace-view")
+    if (!expanded || !node || !viewport) return
+    // Opening the bottom inspector shrinks the viewport after the selection renders.
+    const observer = new ResizeObserver(() => node.scrollIntoView({ block: "nearest" }))
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [expanded])
   const request = useRef<AbortController | null>(null)
   const [detail, setDetail] = useState<EventRowDetail | null>(null)
   const [detailStatus, setDetailStatus] = useState<"idle" | "loading" | "failed">("idle")
@@ -230,6 +240,7 @@ export function EventEntryRow({ entry, expanded, hour, locale, onCursor, onToggl
     : `${time.timestamp(entry.firstTs)}–${time.timestamp(entry.lastTs)}`
   return <div
     className={`border-b border-line ${critical ? "border-l-2 border-l-bad bg-bad/[0.04]" : ""} ${expanded ? "border-l-2 border-l-accent3" : ""}`}
+    ref={row}
     data-entry-key={entry.key}
     data-testid="event-entry"
     data-tier={entry.tier}
