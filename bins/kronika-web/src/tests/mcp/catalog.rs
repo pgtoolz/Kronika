@@ -90,7 +90,7 @@ fn complete_tool_catalog_matches_stable_golden() {
     let catalog = serde_json::to_value(tools()).expect("encode complete tool catalog");
     assert_eq!(
         schema_digest(&catalog),
-        "90e4b0f084cfc9a8a4f61fcf7e2b7dc2403f36878542e217257aa7e41b703731"
+        "74b4fa652ed248d21f05bb0bdecaaa48c49857d94a27ac59cd5f0e83e0342270"
     );
 }
 
@@ -99,12 +99,12 @@ fn mass_tool_schemas_match_stable_goldens() {
     for (tool_name, input_golden, output_golden) in [
         (
             OVERVIEW_TOOL,
-            "f8a4fc079c35b2ec5d95e4a2a6875cd2444144153e6da8ffd6438bef0f403ac9",
+            "01519fa320a0777e0f7e61dc1690e755c500316cdd8ebf76bee551a88087a96b",
             "1f102d55357fe7ba6171e6bcccb6e05320189307d39883913a72965ba6a54079",
         ),
         (
             FIND_EVENTS_TOOL,
-            "6c4cb6472bfdff67bd2b7c2c5897ddc99ab683572e23618ef50eaf076e72a408",
+            "f3cb1bf55184be06d758c7286818ab0ff825b2fb287a52ba05c1951380a5dd4e",
             "69bf921bc2a5f4d821f85ea332e08c6bc05a35de89cbffcc0beef5d15ca504fb",
         ),
     ] {
@@ -626,44 +626,130 @@ fn finder_schemas_expose_optional_time_and_the_exact_runtime_envelope() {
     }
 }
 
+/// (tool, properties the schema lists, fields that belong to the catalog entry instead)
+type SchemaCase = (
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+const SCHEMA_CASES: &[SchemaCase] = &[
+    (
+        FIND_POSTGRESQL_TABLES_TOOL,
+        &["ts", "sample_from"],
+        &["last_vacuum", "n_live_tup", "xid_age"],
+    ),
+    (
+        FIND_POSTGRESQL_INDEXES_TOOL,
+        &["ts", "sample_from", "indexdef"],
+        &["amname", "indexrelid"],
+    ),
+    (
+        FIND_POSTGRESQL_LOCKS_TOOL,
+        &["ts", "sample_from", "detail_ref", "query"],
+        &["blocked_by", "pid"],
+    ),
+    (
+        FIND_POSTGRESQL_ACTIVITY_TOOL,
+        &["ts", "sample_from", "detail_ref", "query"],
+        &["query_id", "pid"],
+    ),
+    (
+        FIND_POSTGRESQL_VACUUM_TOOL,
+        &["ts", "sample_from", "detail_ref"],
+        &["pid", "phase"],
+    ),
+    (
+        FIND_POSTGRESQL_DATABASES_TOOL,
+        &["ts", "sample_from", "detail_ref"],
+        &["xact_commit", "datname"],
+    ),
+    (
+        FIND_POSTGRESQL_STATEMENTS_TOOL,
+        &["ts", "sample_from", "detail_ref", "query"],
+        &["calls", "queryid"],
+    ),
+    (
+        FIND_POSTGRESQL_PLANS_TOOL,
+        &[
+            "ts",
+            "sample_from",
+            "detail_ref",
+            "plan",
+            "statement_query_id",
+            "calls_per_second",
+        ],
+        &["planid"],
+    ),
+    (
+        FIND_PROCESSES_TOOL,
+        &["ts", "sample_from", "detail_ref"],
+        &["pid", "starttime", "read_bytes"],
+    ),
+    (
+        OS_TOOL,
+        &["ts", "sample_from", "detail_ref", "scope"],
+        &["device", "io_time_ms"],
+    ),
+    (
+        QUERY_TEXT_TOOL,
+        &["ts", "source", "detail_ref", "query"],
+        &["queryid", "query_id", "pid"],
+    ),
+    (
+        PLAN_TEXT_TOOL,
+        &["ts", "source", "detail_ref", "plan", "statement_query_id"],
+        &["planid"],
+    ),
+];
+
 #[test]
-fn finder_rows_describe_measurement_boundaries_sources_and_text() {
+fn finder_rows_list_only_non_catalog_fields_and_point_to_the_catalog() {
     let catalog = tools();
-    for (name, keys) in [
-        (
-            FIND_POSTGRESQL_TABLES_TOOL,
-            &["last_vacuum", "last_autoanalyze", "last_autovacuum_latest"][..],
-        ),
-        (
-            FIND_POSTGRESQL_INDEXES_TOOL,
-            &["indexdef", "amname", "indexrelid"],
-        ),
-        (FIND_POSTGRESQL_LOCKS_TOOL, &["blocked_by", "query"]),
-        (FIND_POSTGRESQL_ACTIVITY_TOOL, &["query_id", "pid", "query"]),
-        (FIND_POSTGRESQL_VACUUM_TOOL, &["pid", "phase"]),
-        (FIND_POSTGRESQL_DATABASES_TOOL, &["xact_commit", "datname"]),
-        (
-            FIND_POSTGRESQL_STATEMENTS_TOOL,
-            &["calls", "derived_rows_per_call", "queryid"],
-        ),
-        (
-            FIND_POSTGRESQL_PLANS_TOOL,
-            &["calls_per_second", "planid", "statement_query_id"],
-        ),
-        (FIND_PROCESSES_TOOL, &["pid", "starttime", "read_bytes"]),
-        (OS_TOOL, &["scope", "detail_ref"]),
-        (QUERY_TEXT_TOOL, &["query", "source", "queryid", "query_id"]),
-        (PLAN_TEXT_TOOL, &["plan", "source", "statement_query_id"]),
+    for (name, keys, catalog_fields) in SCHEMA_CASES {
+        let tool = catalog.iter().find(|t| t.name == *name).expect("tool");
+        let items = &tool.output_schema.as_ref().expect("output")["properties"]["rows"]["items"];
+        let fields = items["properties"].as_object().expect("properties");
+        for key in *keys {
+            assert!(fields.contains_key(*key), "{name}: missing {key}");
+        }
+        for field in *catalog_fields {
+            assert!(
+                !fields.contains_key(*field),
+                "{name}: {field} belongs to the catalog"
+            );
+        }
+        assert_eq!(
+            items["additionalProperties"],
+            serde_json::json!(true),
+            "{name}"
+        );
+        let description = items["description"].as_str().expect("items description");
+        assert!(description.contains("decimal"), "{name}: 64-bit rule");
+        if !matches!(
+            *name,
+            FIND_POSTGRESQL_TABLES_TOOL | FIND_POSTGRESQL_INDEXES_TOOL
+        ) {
+            assert!(
+                description.contains("kronika_list_recorded_sections"),
+                "{name}: {description}"
+            );
+        }
+    }
+}
+
+#[test]
+fn relation_rows_group_metric_names_by_unit_in_the_items_description() {
+    for (name, unit) in [
+        (FIND_POSTGRESQL_TABLES_TOOL, "per_second: "),
+        (FIND_POSTGRESQL_TABLES_TOOL, "Timestamp fields"),
+        (FIND_POSTGRESQL_INDEXES_TOOL, "count: "),
     ] {
-        let tool = catalog.iter().find(|t| t.name == name).expect("tool");
-        let schema = tool.output_schema.as_ref().expect("output");
-        let fields = &schema["properties"]["rows"]["items"]["properties"];
-        for field in keys.iter().copied().chain(["ts"]) {
-            assert!(fields[field].is_object(), "{name}: {field}");
-        }
-        if !matches!(name, QUERY_TEXT_TOOL | PLAN_TEXT_TOOL) {
-            assert!(fields["sample_from"].is_object(), "{name}");
-        }
+        let tool = tools().into_iter().find(|t| t.name == name).expect("tool");
+        let description = tool.output_schema.as_ref().expect("output")["properties"]["rows"]["items"]
+            ["description"]
+            .as_str()
+            .expect("description");
+        assert!(description.contains(unit), "{name}: {unit}\n{description}");
     }
 }
 

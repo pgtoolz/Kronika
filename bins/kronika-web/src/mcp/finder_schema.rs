@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use kronika_query::{RelationGroup, RelationKind, key_fields};
-use kronika_registry::{ColumnClass, ColumnType, logical_section_name, registry};
 use rmcp::model::JsonObject;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use super::catalog::{
     FIND_POSTGRESQL_ACTIVITY_TOOL, FIND_POSTGRESQL_DATABASES_TOOL, FIND_POSTGRESQL_INDEXES_TOOL,
@@ -21,19 +21,26 @@ pub(super) fn finder_output_schema(name: &str) -> Arc<JsonObject> {
     let mut schema = output_schema_object::<FinderOutput>();
     let mut properties = JsonObject::new();
     let mut required = vec!["ts"];
+    let mut items_description = String::from(
+        "Fields not listed here follow the section entry in kronika_list_recorded_sections: class cumulative → number in unit/s (plan calls stay a count); gauge → number in unit; timestamp → decimal-string Unix microseconds; label → string, decimal string or null.",
+    );
     match name {
-        FIND_POSTGRESQL_TABLES_TOOL => relation(&mut properties, RelationKind::Tables),
-        FIND_POSTGRESQL_INDEXES_TOOL => relation(&mut properties, RelationKind::Indexes),
+        FIND_POSTGRESQL_TABLES_TOOL => {
+            items_description = relation(&mut properties, RelationKind::Tables);
+        }
+        FIND_POSTGRESQL_INDEXES_TOOL => {
+            items_description = relation(&mut properties, RelationKind::Indexes);
+        }
         _ => {
             required.push("detail_ref");
             properties.insert(
                 "detail_ref".into(),
-                json!({"type":"string","description":"Exact stored row; opaque."}),
+                json!({"type":"string","description":"One stored row; pass unchanged to kronika_get_row_detail."}),
             );
             plain(&mut properties, name);
         }
     }
-    properties.insert("ts".into(),json!({"type":["string","null"],"description":"Actual observation time in Unix microseconds; not the requested at."}));
+    properties.insert("ts".into(),json!({"type":["string","null"],"description":"Sample time, Unix microseconds; may differ from at and between sections."}));
     if matches!(name, QUERY_TEXT_TOOL | PLAN_TEXT_TOOL) {
         required.push("source");
         properties.insert(
@@ -42,21 +49,24 @@ pub(super) fn finder_output_schema(name: &str) -> Arc<JsonObject> {
         );
     } else {
         required.push("sample_from");
-        properties.entry("sample_from").or_insert_with(|| json!({"type":["string","null"],"description":"Earlier boundary for counter rates, Unix microseconds; null when unavailable. Gauges refer to ts."}));
+        properties.entry("sample_from").or_insert_with(|| json!({"type":["string","null"],"description":"Start of the rate interval, Unix microseconds; null for gauges, labels and missing baselines."}));
     }
     let schema_mut = Arc::make_mut(&mut schema);
     schema_mut["properties"]["truncated"]["description"] =
-        json!("More matching rows exist; independent of stored text truncation.");
+        json!("More rows matched than returned.");
     schema_mut["properties"]["rows"]["items"] = json!({
         "type":"object", "required":required, "properties":properties,
-        "description":"Fields depend on the recorded layout and grouping. Exact 64-bit integers are decimal strings. Null means unavailable.",
+        "description":format!("{items_description} 64-bit integers are decimal strings; null is unavailable."),
         "additionalProperties":true
     });
     schema
 }
 
-fn relation(properties: &mut JsonObject, kind: RelationKind) {
-    properties.insert("sample_from".into(), json!({"type":["string","null"],"description":"Earliest contributing boundary in Unix microseconds. Grouped rates may span different sample pairs."}));
+fn relation(properties: &mut JsonObject, kind: RelationKind) -> String {
+    let mut keys = Vec::new();
+    let mut numbers: Vec<(&str, &str)> = Vec::new();
+    let mut flags = Vec::new();
+    let mut times = Vec::new();
     for group in [
         RelationGroup::Object,
         RelationGroup::Database,
@@ -64,78 +74,95 @@ fn relation(properties: &mut JsonObject, kind: RelationKind) {
         RelationGroup::Tablespace,
     ] {
         for key in key_fields(kind, group) {
-            properties.insert((*key).into(), json!({"type":["string","null"]}));
+            keys.push(*key);
         }
         for field in kind.fields(group) {
-            let mut spec = match field.kind_name() {
-                "bool" => json!({"type":["boolean","null"]}),
-                "timestamp" => {
-                    json!({"type":["string","null"],"description":"Last known time, Unix microseconds; null is not proof of absence."})
-                }
-                "number" => json!({"type":["number","string","null"]}),
-                _ => json!({"type":["string","null"]}),
-            };
-            if let Some(unit) = field.unit() {
-                spec["description"] = json!(unit);
+            match field.kind_name() {
+                "bool" => flags.push(field.name()),
+                "timestamp" => times.push(field.name()),
+                _ => numbers.push((field.name(), field.unit().unwrap_or("count"))),
             }
-            properties.insert(field.name().into(), spec);
         }
     }
-    if kind == RelationKind::Indexes {
-        properties.insert("indexdef".into(),json!({"type":["string","null"],"description":"Recorded pg_get_indexdef() for group=object."}));
+    for list in [&mut keys, &mut flags, &mut times] {
+        list.sort_unstable();
+        list.dedup();
     }
+    numbers.sort_unstable();
+    numbers.dedup();
+    let mut by_unit: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (name, unit) in &numbers {
+        by_unit.entry(unit).or_default().push(name);
+    }
+    let mut parts = vec![format!(
+        "Identity fields, present by group: {}.",
+        keys.join(", ")
+    )];
+    if !flags.is_empty() {
+        parts.push(format!("Boolean fields: {}.", flags.join(", ")));
+    }
+    if !times.is_empty() {
+        parts.push(format!(
+            "Timestamp fields (decimal-string Unix microseconds; null is not proof of absence): {}.",
+            times.join(", ")
+        ));
+    }
+    parts.push(format!(
+        "Numeric fields by unit (number or decimal string): {}.",
+        by_unit
+            .iter()
+            .map(|(unit, names)| format!("{unit}: {}", names.join(", ")))
+            .collect::<Vec<_>>()
+            .join("; ")
+    ));
+    properties.insert("ts".into(), json!({"type":["string","null"]}));
+    properties.insert("sample_from".into(), json!({"type":["string","null"]}));
+    if kind == RelationKind::Indexes {
+        properties.insert(
+            "indexdef".into(),
+            json!({"type":["string","null"],"description":"Recorded pg_get_indexdef() text; group=object only."}),
+        );
+    }
+    parts.join(" ")
 }
 
 fn plain(properties: &mut JsonObject, name: &str) {
-    let sections: &[&str] = match name {
-        FIND_PROCESSES_TOOL => &["os_process"],
-        FIND_POSTGRESQL_ACTIVITY_TOOL => &["pg_stat_activity"],
-        FIND_POSTGRESQL_LOCKS_TOOL => &["pg_locks"],
-        FIND_POSTGRESQL_DATABASES_TOOL => &["pg_stat_database"],
-        FIND_POSTGRESQL_VACUUM_TOOL => &["pg_stat_progress_vacuum"],
-        FIND_POSTGRESQL_STATEMENTS_TOOL => &["pg_stat_statements"],
-        FIND_POSTGRESQL_PLANS_TOOL | PLAN_TEXT_TOOL => &["pg_store_plans"],
-        QUERY_TEXT_TOOL => &["pg_stat_activity", "pg_stat_statements"],
+    match name {
+        FIND_PROCESSES_TOOL
+        | FIND_POSTGRESQL_ACTIVITY_TOOL
+        | FIND_POSTGRESQL_LOCKS_TOOL
+        | FIND_POSTGRESQL_DATABASES_TOOL
+        | FIND_POSTGRESQL_VACUUM_TOOL
+        | FIND_POSTGRESQL_STATEMENTS_TOOL
+        | FIND_POSTGRESQL_PLANS_TOOL
+        | PLAN_TEXT_TOOL
+        | QUERY_TEXT_TOOL => {}
         OS_TOOL => {
-            properties.insert("scope".into(),json!({"type":["integer","null"],"description":"Recorded collection scope. Other properties follow the requested section in kronika_list_recorded_sections; cumulative fields use registry units/s."}));
+            properties.insert("scope".into(),json!({"type":["integer","null"],"description":"Recorded collection scope; other fields follow the requested section in kronika_list_recorded_sections."}));
             return;
         }
         _ => return,
-    };
-    for layout in registry() {
-        if !logical_section_name(layout.type_id.get()).is_some_and(|s| sections.contains(&s)) {
-            continue;
-        }
-        for col in layout.columns {
-            if col.name == "cmdline"
-                || (matches!(name, PLAN_TEXT_TOOL | QUERY_TEXT_TOOL)
-                    && !super::text::includes(col.name))
-            {
-                continue;
-            }
-            let spec = if matches!(col.name, "query" | "plan") {
-                stored_text()
-            } else if col.class == ColumnClass::Cumulative
-                && !(col.name == "calls" && name == FIND_POSTGRESQL_PLANS_TOOL)
-            {
-                let unit = col.unit.map_or("units", kronika_registry::Unit::code);
-                json!({"type":["number","null"],"description":format!("{unit}/s")})
-            } else {
-                match col.ty {
-                    ColumnType::Ts => {
-                        json!({"type":["string","null"],"description":"Unix microseconds"})
-                    }
-                    ColumnType::I64 | ColumnType::U64 => json!({"type":["string","null"]}),
-                    ColumnType::StrId => json!({"type":["string","object","null"]}),
-                    ColumnType::Bool => json!({"type":["boolean","null"]}),
-                    ColumnType::ListI32 => {
-                        json!({"type":["array","null"],"items":{"type":"integer"}})
-                    }
-                    ColumnType::F32 | ColumnType::F64 => json!({"type":["number","null"]}),
-                    _ => json!({"type":["integer","null"]}),
-                }
-            };
-            properties.insert(col.name.into(), spec);
+    }
+    // Field names, classes and units are in kronika_list_recorded_sections for this section.
+    // Only the non-catalog shapes are listed here; listing every column costs ~5 KB per tool.
+    for (key, owners) in [
+        (
+            "query",
+            [
+                FIND_POSTGRESQL_ACTIVITY_TOOL,
+                FIND_POSTGRESQL_LOCKS_TOOL,
+                FIND_POSTGRESQL_STATEMENTS_TOOL,
+                QUERY_TEXT_TOOL,
+            ]
+            .as_slice(),
+        ),
+        (
+            "plan",
+            [FIND_POSTGRESQL_PLANS_TOOL, PLAN_TEXT_TOOL].as_slice(),
+        ),
+    ] {
+        if owners.contains(&name) {
+            properties.insert(key.into(), stored_text());
         }
     }
     if matches!(name, PLAN_TEXT_TOOL | FIND_POSTGRESQL_PLANS_TOOL) {
@@ -174,7 +201,7 @@ fn plain(properties: &mut JsonObject, name: &str) {
 fn stored_text() -> Value {
     json!({
         "type":["object","null"],
-        "description":"Captured text. In finder lists only when the ID is unavailable or zero. The source may already have shortened it.",
+        "description":"Present only when the row has no usable ID. Empty stored_text with a null ID is a background backend, not an empty statement.",
         "properties":{
             "stored_text":{"type":"string"},
             "full_len":{"type":"string","description":"Byte length before storage truncation."},

@@ -75,7 +75,9 @@ pub fn metric_series(
     }
     if section == "timeline" {
         if !filters.is_empty() {
-            return Err(QueryError::BadFilter("labels".into()));
+            return Err(QueryError::BadFilter(
+                "timeline lanes do not accept labels".into(),
+            ));
         }
         return timeline(context, field, range, cancelled);
     }
@@ -258,7 +260,7 @@ impl Tracks {
             self.count += 1;
             if self.count > MAX_SAMPLES || self.key_bytes > 16 * 1024 * 1024 {
                 return Err(QueryError::BadFilter(
-                    "series too large; narrow the interval or labels".into(),
+"series too large: more than 250000 input samples or 16 MiB of entity labels; narrow from/to or select fewer entities with labels".into()
                 ));
             }
             // An ambiguous duplicate must not generate a fictitious rate.
@@ -308,26 +310,55 @@ impl Track {
     }
 }
 
+/// Derived dashboard lanes: name, display unit, whether values are interval rates.
+const LANES: &[(&str, &str, bool)] = &[
+    ("cpu_busy", "percent", true),
+    ("cpu_stall", "percent", true),
+    ("io_stall", "percent", true),
+    ("disk_busy", "percent", true),
+    ("cg_cpu_share", "percent", true),
+    ("cg_cpu_throttle", "percent", true),
+    ("cg_cpu_psi", "percent", true),
+    ("cg_mem_psi", "percent", true),
+    ("cg_io_psi", "percent", true),
+    ("memory", "percent", false),
+    ("cg_memory", "percent", false),
+    ("cg_pids_share", "percent", false),
+    ("disk_queue", "requests", true),
+    ("net_rx", "bytes/s", true),
+    ("net_tx", "bytes/s", true),
+    ("cg_io_read", "bytes/s", true),
+    ("cg_io_write", "bytes/s", true),
+    ("net_drop", "count/s", true),
+    ("net_errors", "count/s", true),
+    ("mem_oom", "count/s", true),
+    ("cg_oom", "count/s", true),
+    ("mem_swap", "pages/s", true),
+    ("cg_cpu_cores", "cores", true),
+    ("cg_memory_bytes", "bytes", false),
+    ("cg_pids", "count", false),
+];
+
 fn timeline(
     context: &QueryContext,
     field: &str,
     range: TimeRange,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<MetricSeries, QueryError> {
-    // Derived values already carry display units, not registry counter units.
-    let (unit, interval) = match field {
-        "cpu_busy" | "cpu_stall" | "io_stall" | "disk_busy" | "cg_cpu_share"
-        | "cg_cpu_throttle" | "cg_cpu_psi" | "cg_mem_psi" | "cg_io_psi" => ("percent", true),
-        "memory" | "cg_memory" | "cg_pids_share" => ("percent", false),
-        "disk_queue" => ("requests", true),
-        "net_rx" | "net_tx" | "cg_io_read" | "cg_io_write" => ("bytes/s", true),
-        "net_drop" | "net_errors" | "mem_oom" | "cg_oom" => ("count/s", true),
-        "mem_swap" => ("pages/s", true),
-        "cg_cpu_cores" => ("cores", true),
-        "cg_memory_bytes" => ("bytes", false),
-        "cg_pids" => ("count", false),
-        _ => return Err(QueryError::NoSuchColumn(field.into())),
-    };
+    let (_, unit, interval) = LANES
+        .iter()
+        .find(|(lane, _, _)| *lane == field)
+        .copied()
+        .ok_or_else(|| {
+            QueryError::BadFilter(format!(
+                "unknown timeline lane {field:?}; lanes: {}",
+                LANES
+                    .iter()
+                    .map(|(lane, _, _)| *lane)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })?;
     let start = range.from().saturating_sub(MAX_GAP_US);
     let listing =
         context

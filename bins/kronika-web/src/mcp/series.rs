@@ -76,11 +76,12 @@ pub(super) struct SeriesOutput<'a> {
     to: String,
     unit: String,
     sort: Sort,
-    /// All matched readings before truncation, including unavailable values.
+    /// Readings inside [from,to) before limit, including unavailable ones.
     samples: usize,
     /// Nonzero if catalog discovery reported potentially missing recordings.
     catalog_warnings: usize,
-    /// Missing values, resets or absent/incompatible predecessors, not zeroes.
+    /// Null values: first sample of an entity, a process started inside the window, a counter
+    /// reset, a missing baseline or a gap over 15 minutes. Normal for `os_process`; compare with samples.
     unavailable: usize,
     minimum: Option<Point<'a>>,
     maximum: Option<Point<'a>>,
@@ -160,7 +161,11 @@ pub(super) fn call(
             );
         }
     };
-    let range = match resolve_bounded_range(&input.from, &input.to, 3_600_000_000) {
+    let range = match resolve_bounded_range(
+        &input.from,
+        &input.to,
+        kronika_query::MAX_EVENTS_WINDOW_MICROS,
+    ) {
         Ok(v) => v,
         Err(error) => return mcp_error(error.to_string()),
     };
@@ -189,9 +194,14 @@ pub(super) fn call(
             range.to_exclusive(),
             limit,
         )),
-        Err(crate::api::ApiError::BadFilter(_)) => mcp_error(
-            "invalid labels or series too large (250000 samples or 16 MiB of entity labels); narrow the interval or select labels",
-        ),
+        // A bare column name comes from label validation; anything else already explains itself.
+        Err(crate::api::ApiError::BadFilter(reason)) => mcp_error(if reason.contains(' ') {
+            reason
+        } else {
+            format!(
+                "labels: {reason} is not a label field of this section; labels accept exact text or decimal-string label values"
+            )
+        }),
         Err(error) => super::semantics::storage_error(&error),
     }
 }

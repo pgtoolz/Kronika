@@ -46,9 +46,10 @@ pub(crate) fn tools() -> Vec<Tool> {
             OVERVIEW_TOOL,
             "Ranks recorded numeric fields over the half-open interval `[from,to)`. \
              Each requested field produces a separate result in request order. Counter \
-             totals are non-negative changes across the interval; gauge totals are \
-             maximum recorded values. A detail_ref identifies an entity sample, not necessarily \
-             the maximum. kronika_metric_series returns timed Linux extrema.",
+             Counter totals are the sum of non-negative increments over [from,to) in the field's \
+             unit, not a rate or the last value; gauge totals are the maximum observed value. \
+             A detail_ref identifies one entity sample, not the moment of that maximum; \
+             kronika_metric_series returns timed Linux extrema.",
             opaque_output_schema::<HeatmapBatchResult>(),
         ),
         tool::<GetContextInput>(
@@ -156,7 +157,7 @@ fn detail_and_series_tools() -> [Tool; 6] {
         ),
         finder_tool::<super::os::OsInput>(
             OS_TOOL,
-            "Linux snapshots: /proc, sysfs, mount, network, PSI, process and cgroup data, including reference-only sections. Recorded gauges and labels; cumulative fields are rates per second. ts and sample_from are Unix microseconds. Processes also have kronika_find_processes.",
+            "Linux snapshot of one recorded os_* section, including reference-only sections such as topology, users and cgroup mappings. Cumulative fields are rates per second between sample_from and ts. For os_process prefer kronika_find_processes: it adds text filters (contains/in) and user names; this tool takes exact labels only.",
         ),
         finder_tool::<super::text::QueryInput>(
             QUERY_TEXT_TOOL,

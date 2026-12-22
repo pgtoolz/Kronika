@@ -2380,8 +2380,8 @@ fn find_events_rejects_a_3_600_000_000_microsecond_endpoint_difference() {
         .text
         .clone();
     assert!(
-        message.contains("3600000000") || message.contains("one hour"),
-        "error must name the window limit: {message}"
+        message.contains("the limit is 3600 s"),
+        "error must name the window limit in seconds: {message}"
     );
 }
 

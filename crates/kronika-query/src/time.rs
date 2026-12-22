@@ -33,8 +33,18 @@ impl TimeRange {
             format!("window is invalid: to ({to_exclusive}) minus from ({from}) overflows")
         })?;
         if width > max_width {
+            fn seconds(micros: i64) -> String {
+                let (s, ms) = (micros / 1_000_000, micros % 1_000_000);
+                if ms == 0 {
+                    s.to_string()
+                } else {
+                    format!("{s}.{:03}", ms.abs())
+                }
+            }
             return Err(format!(
-                "window too wide: to - from is {width} microseconds, the limit is {max_width} microseconds"
+                "window too wide: to - from is {} s, the limit is {} s",
+                seconds(width),
+                seconds(max_width)
             ));
         }
         Self::new(from, to_exclusive)
