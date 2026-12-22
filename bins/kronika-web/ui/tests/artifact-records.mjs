@@ -187,8 +187,8 @@ export function systemSnapshotRecords(cgroupContext = false, at = AT) {
 }
 
 export function cgroupSnapshotRecords(url) {
-  const section = url.searchParams.get("section")
-  const fields = url.searchParams.getAll("field")
+  const sections = url.searchParams.getAll("section")
+  const requestedFields = url.searchParams.getAll("field")
   const at = Number(url.searchParams.get("at") ?? AT)
   const path = url.searchParams.get("where.cgroup_path") ?? (at === BEFORE_AT ? "/collector-before" : "/collector")
   const definitions = {
@@ -209,15 +209,20 @@ export function cgroupSnapshotRecords(url) {
       values: { ts: at, cgroup_path: path, current: 4, max: 128, scope: 3 },
     },
   }
-  const definition = definitions[section]
-  if (definition === undefined) return []
-  const values = section === "os_cgroup_io"
-    ? [definition.values, { ...definition.values, major: 253, minor: 0, rbytes: 4096, wbytes: 8192, rios: 5, wios: 7 }]
-    : [definition.values]
-  return [
-    layout(definition.typeId, section, fields),
-    ...values.map((stored, index) => row(definition.typeId, `${section}-${index}`, fields.map((field) => stored[field] ?? null), at)),
-  ]
+  return sections.flatMap((section) => {
+    const definition = definitions[section]
+    if (definition === undefined) return []
+    const fields = requestedFields.length === 0
+      ? Object.keys(definition.values)
+      : requestedFields.filter((field) => Object.hasOwn(definition.values, field))
+    const values = section === "os_cgroup_io"
+      ? [definition.values, { ...definition.values, major: 253, minor: 0, rbytes: 4096, wbytes: 8192, rios: 5, wios: 7 }]
+      : [definition.values]
+    return [
+      layout(definition.typeId, section, fields),
+      ...values.map((stored, index) => row(definition.typeId, `${section}-${index}`, fields.map((field) => stored[field] ?? null), at)),
+    ]
+  })
 }
 
 export function layout(typeId, logicalName, columns) {

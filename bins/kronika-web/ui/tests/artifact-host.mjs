@@ -51,7 +51,7 @@ import {
   productionSystemTimeline,
 } from "./artifact-system-records.mjs"
 
-test("held first Host snapshot reserves local request frames and filtered cgroup failure keeps primary rows", { timeout: 90_000 }, async () => {
+test("held first Host snapshot reserves local request frames and renders container rows without redundant snapshots", { timeout: 90_000 }, async () => {
   const html = gunzipSync(await readFile(ARTIFACT))
   const authState = { valid: true }
   const systemSeries = new Set(systemIndexRecords(String(AT)).map(({ series }) => series))
@@ -75,7 +75,6 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
   let initial = true
   let initialHost = null
   let failedHost = null
-  let failedMemory = false
   let heldLanes = null
   let holdAfterMemory = false
   let heldAfterMemory = null
@@ -111,6 +110,10 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
     if (url.pathname === `/api/segments/${SEGMENT}/snapshot`) {
       const at = Number(url.searchParams.get("at") ?? AT)
       const sections = url.searchParams.getAll("section")
+      if (at === AFTER_AT && sections.includes("os_cgroup_memory") && holdAfterMemory) {
+        heldAfterMemory = { response, url }
+        return
+      }
       if (sections.includes("os_cpu")) {
         if (at === AT && initial) {
           initialHost = response
@@ -121,17 +124,12 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
           return
         }
         const target = at === AFTER_AT ? "A" : `B${readyAt += 1}`
-        return ndjson(response, primaryRecords(at, target))
+        return ndjson(response, [
+          ...primaryRecords(at, target),
+          ...(sections.some((section) => section.startsWith("os_cgroup")) ? cgroupSnapshotRecords(url) : []),
+        ])
       }
-      if (sections.length === 1 && sections[0].startsWith("os_cgroup")) {
-        if (at === AFTER_AT && sections[0] === "os_cgroup_memory" && holdAfterMemory) {
-          heldAfterMemory = { response, url }
-          return
-        }
-        if (at === AT && sections[0] === "os_cgroup_memory" && !failedMemory) {
-          failedMemory = true
-          return brokenNdjson(response)
-        }
+      if (sections.some((section) => section.startsWith("os_cgroup"))) {
         return ndjson(response, cgroupSnapshotRecords(url))
       }
       return ndjson(response, [])
@@ -198,6 +196,7 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
     const frameState = () => cdp.evaluate(`(() => {
       const read = (name, selector) => {
         const node = document.querySelector(selector)
+        if (node === null) return null
         const box = node.getBoundingClientRect()
         return {
           busy: node.getAttribute('aria-busy'),
@@ -217,8 +216,8 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
       }
     })()`)
     const copy = {
-      en: { empty: "No system metrics in the selected hour", error: "Could not load rows.", loading: "Loading rows…", topology: "No data in the selected hour" },
-      ru: { empty: "В выбранном часу нет системных показателей", error: "Не удалось загрузить строки.", loading: "Загружаем строки…", topology: "В выбранном часу нет данных" },
+      en: { empty: "No system metrics in the selected hour", error: "Could not load rows.", loading: "Loading rows…", notRecorded: "Not recorded this hour", topology: "No data in the selected hour" },
+      ru: { empty: "В выбранном часу нет системных показателей", error: "Не удалось загрузить строки.", loading: "Загружаем строки…", notRecorded: "Не записаны за этот час", topology: "В выбранном часу нет данных" },
     }
     const pending = {}
     for (const locale of ["ru", "en"]) {
@@ -249,7 +248,7 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
     initial = false
     ndjson(response, [])
     await waitForRequests(() => heldLanes !== null)
-    await cdp.waitFor(`document.querySelector('[data-testid="system-request-state"]')?.getAttribute('aria-busy') === 'false'`, "the authoritative empty Host result", 15_000)
+    await cdp.waitFor(`document.querySelector('.system-main')?.textContent.includes('Not recorded this hour') === true`, "the authoritative empty Host result", 15_000)
     const ready = {}
     for (const locale of ["ru", "en"]) {
       await cdp.evaluate(`document.querySelector('[data-testid="locale-${locale}"]').click()`)
@@ -260,18 +259,20 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
         await settleLayout(cdp)
         const measured = await frameState()
         assert.equal(measured.overflow, false, `${locale} ${width}px ready overflow`)
-        assert.equal(measured.system.text, copy[locale].empty, `${locale} ${width}px Host empty copy`)
+        assert.equal(measured.system, null, `${locale} ${width}px obsolete Host placeholder`)
+        assert.ok(measured.surfaceText.includes(copy[locale].notRecorded), `${locale} ${width}px honest unrecorded metrics`)
         assert.equal(measured.topology.text, copy[locale].topology, `${locale} ${width}px topology empty copy`)
-        for (const name of ["system", "topology"]) {
-          assert.equal(measured[name].busy, "false", `${locale} ${width}px ready busy`)
-          assert.equal(measured[name].progress, false, `${locale} ${width}px ready progress`)
-          assert.equal(measured[name].role, null, `${locale} ${width}px ready role`)
-          assert.equal(measured[name].same, true, `${locale} ${width}px stable node`)
-          for (const edge of ["bottom", "height", "left", "right", "top", "width"]) {
-            assert.ok(Math.abs(measured[name].box[edge] - pending[locale][width][name].box[edge]) <= 1, `${locale} ${width}px ${name}.${edge}: ${JSON.stringify({ pending: pending[locale][width], ready: measured })}`)
-          }
+        assert.equal(measured.topology.busy, "false", `${locale} ${width}px ready busy`)
+        assert.equal(measured.topology.progress, false, `${locale} ${width}px ready progress`)
+        assert.equal(measured.topology.role, null, `${locale} ${width}px ready role`)
+        assert.equal(measured.topology.same, true, `${locale} ${width}px stable node`)
+        for (const edge of ["bottom", "height", "left", "top"]) {
+          assert.ok(Math.abs(measured.topology.box[edge] - pending[locale][width].topology.box[edge]) <= 1, `${locale} ${width}px topology.${edge}: ${JSON.stringify({ pending: pending[locale][width], ready: measured })}`)
         }
-        assert.ok(Math.abs((measured.system.box.top - measured.topology.box.bottom) - (pending[locale][width].system.box.top - pending[locale][width].topology.box.bottom)) <= 1, `${locale} ${width}px frame spacing`)
+        for (const edge of ["right", "width"]) {
+          const growth = measured.topology.box[edge] - pending[locale][width].topology.box[edge]
+          assert.ok(growth >= -1 && growth <= 16, `${locale} ${width}px topology.${edge} scrollbar adjustment: ${JSON.stringify({ pending: pending[locale][width], ready: measured })}`)
+        }
         ready[locale][width] = measured
       }
     }
@@ -280,6 +281,12 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
     await cdp.waitFor(`new URL(location.href).searchParams.get("at") === "${BEFORE_AT}"`, "the failed Host target")
     await waitForRequests(() => failedHost !== null)
     await cdp.waitFor(`document.querySelector('[data-testid="system-request-state"]')?.getAttribute('aria-busy') === 'true'`, "the failed target pending state")
+    await cdp.evaluate(`(() => {
+      window.__hostRequestFrames = {
+        system: document.querySelector('[data-testid="system-request-state"]'),
+        topology: document.querySelector('[data-testid="storage-topology-request-state"]'),
+      }
+    })()`)
     const failedPending = {}
     for (const locale of ["ru", "en"]) {
       await cdp.evaluate(`document.querySelector('[data-testid="locale-${locale}"]').click()`)
@@ -341,7 +348,7 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
       && document.querySelector('[data-testid="use-row-cgroup_cpu"]') !== null
       && document.querySelector('[data-testid="use-row-cgroup_pids"]') !== null
       && document.querySelector('[data-testid="use-cell-cgroup_memory-utilisation"]') !== null`, "the container USE rows", 15_000)
-    assert.equal(failedMemory, true)
+    assert.equal(requests.filter(({ path, query }) => path === `/api/segments/${SEGMENT}/snapshot` && query.includes("os_cgroup_memory")).length, 0, "container USE values must not need a duplicate memory snapshot")
     const containerState = await cdp.evaluate(`(() => {
       const table = document.querySelector('[data-testid="use-table"]')
       const cell = (key, column) => document.querySelector('[data-testid="use-cell-' + key + '-' + column + '"]')?.getAttribute("aria-label")
@@ -432,7 +439,7 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
         documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       }))()`)
       assert.deepEqual(controls.headers, ["Ресурс", "Использование", "Насыщение", "Ошибки"], `RU ${width}px: ${JSON.stringify(controls)}`)
-      assert.deepEqual(controls.scopes, ["Контейнер", "Сетевое пространство", "Хост"])
+      assert.deepEqual(controls.scopes, ["Группа cgroup/collector", "Сетевое пространство", "Хост"])
       assert.deepEqual(controls.resources, ["Сеть", "CPU", "Память", "Хранилище"])
       assert.deepEqual(controls.container, ["CPU", "Память", "I/O", "Потоки"])
       assert.equal(controls.errors, "0 за час")
@@ -444,13 +451,14 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 900, mobile: false, width: 800 })
     await cdp.evaluate(`document.querySelector('[data-testid="use-toggle-cgroup_cpu"]').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="system-os_cgroup_cpu"] .entity-row') !== null`, "the successful cgroup CPU rows")
-    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="use-expansion-cgroup_cpu"] [data-testid^="activity-"]') !== null`), true, "the CPU row discloses the cgroup activity ledger")
+    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="system-common-cgroup-path"]')?.textContent`), "/collector", "the CPU row discloses the shared collector cgroup path")
     await cdp.evaluate(`document.querySelector('[data-testid="use-toggle-cgroup_memory"]').click()`)
     await settleLayout(cdp)
-    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="system-panel-os_cgroup_memory"]') === null`), true)
+    await cdp.waitFor(`document.querySelector('[data-testid="system-os_cgroup_memory"] .entity-row') !== null`, "the successful cgroup memory rows")
+    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="system-common-cgroup-path"]')?.textContent`), "/collector", "the memory row discloses the shared collector cgroup path")
     await cdp.evaluate(`document.querySelector('[data-testid="use-toggle-cgroup_io"]').click()`)
     await cdp.waitFor(`document.querySelector('[data-testid="system-os_cgroup_io"] .entity-row') !== null`, "the successful cgroup I/O rows")
-    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="use-expansion-cgroup_io"] [data-testid^="activity-"]') !== null`), true, "the I/O row discloses the cgroup activity ledger")
+    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="system-common-cgroup-path"]')?.textContent`), "/collector", "the I/O row discloses the shared collector cgroup path")
     const ioPresentation = await cdp.evaluate(`(() => {
       const table = document.querySelector('[data-testid="system-os_cgroup_io"]')
       return {
@@ -470,18 +478,21 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
       return path === `/api/segments/${SEGMENT}/snapshot` && params.get("at") === String(AT)
         && params.getAll("section").length === 1 && params.get("section") === "os_cgroup_memory"
     })
-    assert.equal(failedCgroupRequests.length, 1)
+    assert.equal(failedCgroupRequests.length, 1, "the explicitly selected memory ledger needs one snapshot")
 
+    await cdp.evaluate(`document.querySelector('[data-testid="use-toggle-cgroup_memory"]').click()`)
+    await cdp.waitFor(`document.querySelector('[data-testid="system-os_cgroup_memory"] .entity-row') !== null`, "the selected cgroup memory target")
     holdAfterMemory = true
     await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowRight" }))`)
     await cdp.waitFor(`new URL(location.href).searchParams.get("at") === "${AFTER_AT}"`, "the held later cgroup target")
     await waitForRequests(() => heldAfterMemory !== null)
     await cdp.evaluate(`(() => { const toggle = document.querySelector('[data-testid="use-toggle-network"]'); if (toggle.getAttribute("aria-expanded") !== "true") toggle.click() })()`)
-    await cdp.waitFor(`document.querySelector('[data-testid="system-panel-os_netdev"]')?.textContent.includes("interface_B1") === true`, "the retained network rows while the cgroup batch is pending")
+    await cdp.waitFor(`document.querySelector('[data-testid="cursor-behind"]') !== null`, "the pending cgroup target must not show the previous hour")
+    assert.equal(await cdp.evaluate(`document.querySelector('.system-main').textContent.includes("interface_B1")`), false)
     assert.equal(await cdp.evaluate(`document.querySelector('.system-main').textContent.includes("interface_A")`), false)
     await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowLeft" }))`)
     await cdp.waitFor(`new URL(location.href).searchParams.get("at") === "${AT}"`, "the newest Host target")
-    await cdp.waitFor(`document.querySelector('[data-testid="system-panel-os_netdev"]')?.textContent.includes("interface_B2") === true`, "the newest Host snapshot", 15_000)
+    await cdp.waitFor(`document.querySelector('[data-testid="system-os_netdev"]')?.textContent.includes(${JSON.stringify(`interface_B${readyAt}`)}) === true`, "the newest Host snapshot", 15_000)
     const late = heldAfterMemory
     const fields = late.url.searchParams.getAll("field")
     const lateRecords = cgroupSnapshotRecords(late.url).map((record) => record.record === "row"
@@ -492,9 +503,9 @@ test("held first Host snapshot reserves local request frames and filtered cgroup
     await delay(100)
     await cdp.waitFor(`window.__lateHostAbortSuppressed === 1`, "the delivered late Host response")
     await cdp.evaluate(`(() => { const toggle = document.querySelector('[data-testid="use-toggle-cgroup_memory"]'); if (toggle.getAttribute("aria-expanded") !== "true") toggle.click() })()`)
-    await cdp.waitFor(`document.querySelector('[data-testid="system-panel-os_cgroup_memory"] .entity-row') !== null`, "the newest cgroup memory rows")
-    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="system-panel-os_cgroup_memory"]').textContent.includes("stale-target-A")`), false)
-    await cdp.waitFor(`document.querySelector('[data-testid="system-panel-os_netdev"]')?.textContent.includes("interface_B2") === true`, "the newest network rows after the late response")
+    await cdp.waitFor(`document.querySelector('[data-testid="system-os_cgroup_memory"] .entity-row') !== null`, "the newest cgroup memory rows")
+    assert.equal(await cdp.evaluate(`document.querySelector('[data-testid="system-os_cgroup_memory"]').textContent.includes("stale-target-A")`), false)
+    await cdp.waitFor(`document.querySelector('[data-testid="system-os_netdev"]')?.textContent.includes(${JSON.stringify(`interface_B${readyAt}`)}) === true`, "the newest network rows after the late response")
     assert.equal(await cdp.evaluate(`new URL(location.href).searchParams.get("at")`), String(AT))
     assert.equal(late.response.writableEnded, true)
     // Every view of a container recording keeps the container rail: the recorded
@@ -570,12 +581,13 @@ test("production health keeps staggered components on one stored evaluation", { 
       const evaluation = hour + 1_800_000_000
       await cdp.send("Page.navigate", { url: `${origin}/?at=${evaluation}&view=host.overview` })
       await cdp.waitFor(`document.querySelector('[data-primary] [data-testid="lane-reading"]') !== null`, "the health contract reading", 15_000)
+      await cdp.evaluate(`document.querySelector('[data-testid="charts-toggle"]').click()`)
+      await cdp.waitFor(`document.querySelector('.timeline-inspector .chart-current') !== null`, "the health component reading", 15_000)
       await cdp.waitFor(`(() => {
-        const text = document.querySelector('[data-primary] [data-testid="lane-reading"]')?.textContent ?? ''
+        const text = document.querySelector('.timeline-inspector .chart-current')?.textContent ?? ''
         return ${JSON.stringify(fragments)}.every((fragment) => text.includes(fragment))
       })()`, "the expected health component values", 15_000)
-      const reading = await cdp.evaluate(`document.querySelector('[data-primary] [data-testid="lane-reading"]').textContent`)
-      return reading
+      return cdp.evaluate(`document.querySelector('.timeline-inspector .chart-current').textContent`)
     }
 
     const fresh = await readAt(HOUR, ["Overall 70%", "OS 80%", "PostgreSQL 90%"])
@@ -584,12 +596,9 @@ test("production health keeps staggered components on one stored evaluation", { 
     assert.match(fresh, /PostgreSQL[^\d]*90%/)
 
     const staleHour = HOUR + HOUR_US
-    const stale = await readAt(staleHour, ["Overall —", "OS 80%", "PostgreSQL —"])
-    assert.match(stale, /Overall[^\d]*—/)
+    const stale = await readAt(staleHour, ["OS 80%"])
     assert.match(stale, /OS[^\d]*80%/)
-    assert.match(stale, /PostgreSQL[^\d]*—/)
-    assert.doesNotMatch(stale, /PostgreSQL[^\d]*90%/)
-
+    assert.doesNotMatch(stale, /Overall|PostgreSQL|90%/)
     const disabledHour = HOUR + 2 * HOUR_US
     const disabled = await readAt(disabledHour, ["Overall 84%", "OS 84%"])
     assert.match(disabled, /Overall[^\d]*84%/)

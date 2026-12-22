@@ -324,10 +324,11 @@ export const SYSTEM_ENTITIES: readonly {
 
 export const CGROUP_TABLE_SECTIONS = ["os_cgroup_v2_cpu", "os_cgroup_v2_memory", "os_cgroup_v2_io", "os_cgroup_v2_pids"] as const
 
-export function cgroupTableSection(metric: string | null): string | null {
+export function cgroupTableSection(metric: string | null, availableSections?: readonly string[]): string | null {
   const resource = metric?.split(".")[0]
-  return resource !== undefined && ["cgroup_cpu", "cgroup_memory", "cgroup_io", "cgroup_pids"].includes(resource)
-    ? `os_cgroup_v2_${resource.slice(7)}` : null
+  if (resource === undefined || !["cgroup_cpu", "cgroup_memory", "cgroup_io", "cgroup_pids"].includes(resource)) return null
+  const current = `os_cgroup_v2_${resource.slice(7)}`
+  return availableSections === undefined || availableSections.includes(current) ? current : `os_cgroup_${resource.slice(7)}`
 }
 
 export function cgroupTableRequest(section: string): SectionRequest {

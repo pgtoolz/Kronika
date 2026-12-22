@@ -78,10 +78,11 @@
   padding-inline: 7px;
   width: 100%;
 }
-.inspector-chart-open .timeline-preview {
+.inspector-chart-open .workspace > .timeline-preview {
+  display: flex;
   flex-basis: 30px;
   height: 30px;
-  min-height: 30px;
+  min-height: 30px !important; /* Wins over the lane list's inline min-height. */
 }
 .inspector-chart-open .timeline-preview .timeline-rail { border-bottom: 0; }
 .inspector-chart-open .timeline-preview .uplot-figure { display: none; }

@@ -636,6 +636,7 @@ test("narrow controls stay contained and help never changes selection", { timeou
     const headerHelp = await cdp.evaluate(`(() => {
       const button = document.querySelector('[data-testid="pg-activity-table"] .entity-header-cell > .label-help .help-dot')
       button.scrollIntoView({ block: "nearest", inline: "nearest" })
+      button.click()
       const rect = button.getBoundingClientRect()
       const style = getComputedStyle(button.closest('.label-help'))
       const after = getComputedStyle(button, "::after")
@@ -651,7 +652,6 @@ test("narrow controls stay contained and help never changes selection", { timeou
         }
         return grown
       }
-      button.click()
       return {
         afterContent: after.content,
         afterInset: after.inset,

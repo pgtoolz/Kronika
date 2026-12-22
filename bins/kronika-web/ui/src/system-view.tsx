@@ -171,12 +171,12 @@ export function SystemView({
         return frequency !== undefined && frequency !== null && Number.isFinite(frequency)
       }))), [data])
   const selectedDisk = selectedKey !== null && cgroupSelectionRequest(selectedKey, "os_diskstats") !== null
-  const activeCgroup = cgroupTableSection(metric)
+  const activeCgroup = cgroupTableSection(metric, data.availableSections)
   const cgroupMetric = metric?.split(".")[1] ?? null
   const selectedSpec = metric === null ? undefined : SYSTEM_METRICS.find((spec) => spec.id === metric)
   // The address owns the chosen metric and opens its ledger row.
   const [expanded, setExpanded] = useState<ReadonlySet<LedgerKey>>(() => {
-    const key = activeCgroup === null ? (selectedSpec === undefined ? null : metricResource(selectedSpec)) : activeCgroup.replace("os_cgroup_v2_", "cgroup_") as LedgerKey
+    const key = activeCgroup === null ? (selectedSpec === undefined ? null : metricResource(selectedSpec)) : activeCgroup.replace(/^os_cgroup(?:_v2)?_/, "cgroup_") as LedgerKey
     return new Set<LedgerKey>(selectedDisk ? ["disk"] : key === null ? [] : [key])
   })
   const openRow = (key: LedgerKey) => { if (isContainerResource(key)) onMetric(key); setExpanded((current) => current.has(key) ? current : new Set([...current, key])) }
@@ -211,7 +211,7 @@ export function SystemView({
   }, [selectedSpec])
   useEffect(() => {
     if (activeCgroup === null) return
-    const key = activeCgroup.replace("os_cgroup_v2_", "cgroup_") as LedgerKey
+    const key = activeCgroup.replace(/^os_cgroup(?:_v2)?_/, "cgroup_") as LedgerKey
     setExpanded((current) => new Set([...current].filter((item) => !isContainerResource(item)).concat(key)))
   }, [activeCgroup])
   const appliedFocus = useRef<Finding | null>(null)
@@ -249,7 +249,9 @@ export function SystemView({
     return groupMetric[key] ?? resourceSelection(available, key)
   }
   const renderExpansion = (key: LedgerKey) => {
-    const sectionName = isContainerResource(key) ? LEDGER_SECTION[key].replace("os_cgroup_", "os_cgroup_v2_") : LEDGER_SECTION[key]
+    const legacy = LEDGER_SECTION[key]
+    const current = legacy.replace("os_cgroup_", "os_cgroup_v2_")
+    const sectionName = isContainerResource(key) && data.availableSections.includes(current) ? current : legacy
     const modes = LEDGER_MODES[key] ?? []
     const mode = groupMode[key] === undefined ? LEDGER_DEFAULT_MODE[key] ?? null : groupMode[key]!
     const entities = isContainerResource(key) ? [sectionName] : sectionEntities(sectionName, mode)
@@ -270,7 +272,7 @@ export function SystemView({
         t={t}
       />}
       {entities.length > 0 && <section className="entity-panels grid grid-cols-1 content-start gap-2">
-        {[...SYSTEM_ENTITIES, ...Object.entries(CGROUP_TABLE_COLUMNS).map(([section, columns]) => ({ section, columns, label: `system.entities.cgroup_${section.endsWith("pids") ? "tasks" : section.split("_").at(-1)}` }))].filter((entity) => entities.includes(entity.section)).map((entity) => {
+        {[...SYSTEM_ENTITIES, ...Object.entries(CGROUP_TABLE_COLUMNS).flatMap(([section, columns]) => [section, section.replace("_v2_", "_")].map((name) => ({ section: name, columns, label: `system.entities.cgroup_${name.endsWith("pids") ? "tasks" : name.split("_").at(-1)}` })))].filter((entity) => entities.includes(entity.section)).map((entity) => {
           const snapshotRows = systemEntityRows(data, entity.section, cursor)
           const diskFacts = entity.section === "os_diskstats" ? hostDiskSnapshot(data, cursor) : null
           const allRows = diskFacts === null ? snapshotRows : snapshotRows.map((row) => hostDiskFacts(row, diskFacts, t))

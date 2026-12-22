@@ -279,7 +279,7 @@ function App({ locale, onLocale, t }: {
   const viewKey = pgSection === "statements" && visibleSource === "postgresql"
     ? `${baseViewKey}:${statementLens}`
     : pgSection === "plans" && visibleSource === "postgresql" ? `${baseViewKey}:${planLens}` : baseViewKey
-  const foregroundView = visibleSource === "host" && cgroupTableSection(systemMetric) !== null ? `${viewKey}:${cgroupTableSection(systemMetric)}` : visibleSource === "processes"
+  const foregroundView = visibleSource === "host" && cgroupTableSection(systemMetric, timelineData.availableSections) !== null ? `${viewKey}:${cgroupTableSection(systemMetric, timelineData.availableSections)}` : visibleSource === "processes"
     ? `${viewKey}:${lens}`
     : activeRelation ? `${viewKey}:${activeRelationLens}:${relationLevel}` : viewKey
   const foregroundKey = `${hour ?? "pending"}:${foregroundView}`
@@ -288,7 +288,7 @@ function App({ locale, onLocale, t }: {
     foregroundReadyKey.current = foregroundKey
     setBackgroundReadyHour(hour)
   }, [foregroundKey, hour, visibleSource])
-  const activeCgroupSection = visibleSource === "host" ? cgroupTableSection(systemMetric) : null
+  const activeCgroupSection = visibleSource === "host" ? cgroupTableSection(systemMetric, timelineData.availableSections) : null
   const viewRequests = useMemo(() => {
     if (visibleSource === "host" && activeCgroupSection !== null) return [...(VIEW_REQUESTS.host ?? []), cgroupTableRequest(activeCgroupSection)]
     if (visibleSource === "processes") return [

@@ -756,6 +756,8 @@ test("the usage chart draws the recorded share components under its own line", (
 
 test("cgroup tables keep server rate order and a bounded page", () => {
   assert.equal(helpers.cgroupTableSection("cgroup_cpu.cgroup_used_cores"), "os_cgroup_v2_cpu")
+  assert.equal(helpers.cgroupTableSection("cgroup_cpu.cgroup_used_cores", ["os_cgroup_cpu"]), "os_cgroup_cpu")
+  assert.equal(helpers.cgroupTableSection("cgroup_cpu.cgroup_used_cores", ["os_cgroup_cpu", "os_cgroup_v2_cpu"]), "os_cgroup_v2_cpu")
   assert.equal(helpers.cgroupTableSection("cpu_used_cores"), null)
   const cpu = helpers.cgroupTableRequest("os_cgroup_v2_cpu")
   assert.equal(cpu.pageSize, 200)

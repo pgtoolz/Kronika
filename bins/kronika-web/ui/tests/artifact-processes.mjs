@@ -67,7 +67,9 @@ test("the first Process table does not wait for lanes, summary, or enrichment", 
     return path.includes("/snapshot") && params.get("at") === String(at)
       && sections.includes("instance_metadata") && !sections.includes("os_process")
   })
-  const baseRecords = timelineRecords(HOUR, true).map((record) => record.record !== "finished_segment"
+  const baseRecords = timelineRecords(HOUR, true).map((record) => record.record === "lane_context"
+    ? { ...record, postgresql_processes_shared: true }
+    : record.record !== "finished_segment"
     ? record
     : {
         ...record,
@@ -142,6 +144,7 @@ test("the first Process table does not wait for lanes, summary, or enrichment", 
     const cdp = cdpSession(socket)
     trackPage(socket, origin, page)
     await enablePage(cdp)
+    await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 900, mobile: false, width: 800 })
     await cdp.send("Network.setCookie", {
       name: "kronika_session",
       url: origin,
@@ -231,7 +234,7 @@ test("the first Process table does not wait for lanes, summary, or enrichment", 
     ndjson(held.companion, snapshotRecords())
     held.companion = null
     ndjson(held.lanes, [
-      { record: "lane_context", segment_id: SEGMENT, postgresql_interval_seconds: "30", environment: 0 },
+      { record: "lane_context", segment_id: SEGMENT, postgresql_interval_seconds: "30", postgresql_processes_shared: true, environment: 0 },
       { record: "lane", segment_id: SEGMENT, lane: "io_stall", ts: String(AT), value: 12 },
     ])
     held.lanes = null

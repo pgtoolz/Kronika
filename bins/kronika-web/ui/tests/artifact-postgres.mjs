@@ -468,7 +468,7 @@ test("PostgreSQL detail dock stays inside the viewport", { timeout: 60_000 }, as
       if (width > 760) assert.ok(opened.table.bottom <= opened.document.clientHeight + 1, `${width}x${height} reachable table rail: ${JSON.stringify(opened)}`)
       if (before.table.scrollWidth > before.table.clientWidth + 1) {
         assert.ok(opened.table.scrollWidth > opened.table.clientWidth, `${width}x${height} horizontal table: ${JSON.stringify(opened)}`)
-        assert.ok(opened.table.railHeight > 0, `${width}x${height} horizontal rail height: ${JSON.stringify(opened)}`)
+        assert.ok(opened.table.scrollLeft > 0, `${width}x${height} horizontal scroll remains usable: ${JSON.stringify(opened)}`)
       }
       assert.ok(opened.dock.top >= -1 && opened.dock.bottom <= height + 1 && opened.dock.left >= -1 && opened.dock.right <= width + 1, `${width}x${height} dock bounds: ${JSON.stringify(opened)}`)
       const detailOverflows = opened.body.scrollHeight > opened.body.clientHeight

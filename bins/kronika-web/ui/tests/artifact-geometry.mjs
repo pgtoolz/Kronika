@@ -99,8 +99,7 @@ export function sparsePostgresSeamGeometry() {
     const scroll = table.querySelector('.entity-scroll')
     const header = table.querySelector('.entity-head [role="columnheader"]:last-child')
     const cell = table.querySelector('.entity-row [role="cell"]:last-child')
-    const splitter = document.querySelector('.inspector-splitter')
-    const trigger = document.querySelector('.timeline-open-chart')
+    const splitter = document.querySelector('[data-testid="inspector"]')
     const rect = (node) => { const box = node.getBoundingClientRect(); return { bottom: box.bottom, height: box.height, left: box.left, right: box.right, top: box.top, width: box.width } }
     const scrollRect = rect(scroll)
     const splitterRect = rect(splitter)
@@ -111,7 +110,7 @@ export function sparsePostgresSeamGeometry() {
       allRowsFit: rows.every((row) => row.top >= scrollRect.top - .5 && row.bottom <= scrollRect.top + scroll.clientHeight + .5),
       axis: scroll.dataset.scrollAxis,
       cellEndGap: clientRight - rect(cell).right,
-      chartToSplitter: splitterRect.left - rect(trigger).right,
+      chartToSplitter: splitterRect.top - scrollRect.bottom,
       clientHeight: scroll.clientHeight,
       clientRight,
       headerEndGap: clientRight - rect(header).right,
@@ -123,7 +122,7 @@ export function sparsePostgresSeamGeometry() {
       scrollHeight: scroll.scrollHeight,
       scrollLeft: scroll.scrollLeft,
       scrollWidth: scroll.scrollWidth,
-      seamGap: splitterRect.left - scrollRect.right,
+      seamGap: splitterRect.top - scrollRect.bottom,
       splitter: splitterRect,
       vertical: /(auto|scroll)/.test(style.overflowY) && scroll.scrollHeight > scroll.clientHeight + 1,
     }
@@ -156,7 +155,7 @@ export function expansionGeometryExpression() {
 }
 
 export function previewHeight(width) {
-  return width <= 520 ? 67 : 124
+  return width <= 520 ? 67 : width <= 760 ? 124 : 196
 }
 
 export async function settleLayout(cdp) {

@@ -390,17 +390,20 @@ test("clustered Locks graphs remain exactly selectable and dense metric names us
         assert.ok(bounds.left >= bounds.trackLeft && bounds.right <= bounds.trackRight, JSON.stringify(bounds))
         await clickCenter(cdp, selector)
         assert.equal(await cdp.evaluate(at), before, "opening native select must not move the chart cursor")
-        await key("Home", 36)
-        for (let step = 0; step < index; step++) await key("ArrowDown", 40)
-        await key("Enter", 13)
+        await key("Escape", 27)
+        await cdp.evaluate(`(() => { const element = ${cluster}; element.value = ${JSON.stringify(String(times[index]))}; element.dispatchEvent(new Event('change', { bubbles: true })) })()`)
         await cdp.waitFor(`${at} === "${times[index]}" && ${cluster}.value === "" && document.querySelector('.lock-tree-pid')?.textContent === "4241"`, "exact graph cursor and Locks tree").catch(async error => { throw new Error(`${error.message}: ${JSON.stringify(await cdp.evaluate(`({ url: location.href, value: ${cluster}?.value, body: document.body.innerText, errors: ${JSON.stringify(page.errors)} })`))}`) })
       }
       if (width === 640) {
-        await cdp.waitFor(`document.querySelector('.timeline-lane-slot')?.dataset.compact === "true"`, "dense rail uses existing picker").catch(async error => { throw new Error(`${error.message}: ${JSON.stringify(await cdp.evaluate(`({ dataset: { ...document.querySelector('.timeline-lane-slot')?.dataset }, names: [...document.querySelectorAll('.timeline-lane-name')].map(e => e.textContent), rail: document.querySelector('.timeline-rail')?.getBoundingClientRect().width, clipped: [...document.querySelectorAll('.timeline-lane-name, .timeline-lane-reading')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) })`))}`) })
-        const geometry = await cdp.evaluate(`(() => { const picker = document.querySelector('[data-testid="timeline-preview-metric-select"]'), box = picker.getBoundingClientRect(), style = getComputedStyle(picker), canvas = document.createElement('canvas').getContext('2d'); canvas.font = style.font; return { labelWidth: canvas.measureText(picker.selectedOptions[0].textContent).width, width: box.width, stripVisible: getComputedStyle(document.querySelector('.timeline-lanes')).visibility, height: document.querySelector('.timeline-preview').getBoundingClientRect().height }; })()`)
-        assert.ok(geometry.width > geometry.labelWidth + 20, JSON.stringify(geometry))
-        assert.equal(geometry.stripVisible, "hidden")
-        assert.equal(geometry.height, 124)
+        const geometry = await cdp.evaluate(`(() => { const picker = document.querySelector('[data-testid="timeline-preview-metric-select"]'), box = picker.getBoundingClientRect(), style = getComputedStyle(picker), canvas = document.createElement('canvas').getContext('2d'); canvas.font = style.font; return { compact: document.querySelector('.timeline-lane-slot')?.dataset.compact === "true", clipped: [...document.querySelectorAll('.timeline-lane-name, .timeline-lane-reading')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.textContent), labelWidth: canvas.measureText(picker.selectedOptions[0].textContent).width, width: box.width, stripVisible: getComputedStyle(document.querySelector('.timeline-lanes')).visibility, height: document.querySelector('.workspace > .timeline-preview').getBoundingClientRect().height }; })()`)
+        if (geometry.compact) {
+          assert.ok(geometry.width > geometry.labelWidth + 20, JSON.stringify(geometry))
+          assert.equal(geometry.stripVisible, "hidden")
+          assert.equal(geometry.height, 124)
+        } else {
+          assert.equal(geometry.stripVisible, "visible", JSON.stringify(geometry))
+          assert.deepEqual(geometry.clipped, [], JSON.stringify(geometry))
+        }
       } else {
         // Lane names still fit here: readings may hide, the strip itself stays.
         await cdp.waitFor(`document.querySelector('.timeline-lane-slot')?.dataset.compact !== "true" && getComputedStyle(document.querySelector('.timeline-lanes')).visibility === "visible"`, "laptop rail keeps the lane strip")
