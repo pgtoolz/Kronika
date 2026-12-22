@@ -296,7 +296,7 @@ test("a failed following-latest refresh restores one committed view before the r
 test("first table settlement gates slow hour products without gating Process rows", async () => {
   const [app, api, summary] = await Promise.all([
     readFile(new URL("../src/app.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/api-timeline.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/process-table.tsx", import.meta.url), "utf8"),
   ])
   assert.match(api, /new URLSearchParams\(\{ part: "base" \}\)/)

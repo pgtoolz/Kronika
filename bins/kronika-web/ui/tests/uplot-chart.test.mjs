@@ -1,3 +1,4 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -215,7 +216,7 @@ test("tooltip uses seconds only when two samples share a displayed minute", () =
 })
 
 test("y-axis labels carry only the unit, series names live in the caption", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("chart-options.ts", "uplot-chart.tsx")
   assert.match(source, /!compact && initialLine\.unit !== "" && initialLine\.tickAxis === undefined \? \{ label: \(\) => runtime\.current\.series/)
   assert.doesNotMatch(source, /label: `\$\{labels\}/)
   assert.match(source, /chart-series-labels/)
@@ -223,7 +224,7 @@ test("y-axis labels carry only the unit, series names live in the caption", asyn
 
 
 test("chart tile options opt into a strong y grid and larger axes without changing defaults", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("chart-options.ts", "uplot-chart.tsx")
   assert.match(source, /seriesWidth\?: number \| undefined/)
   assert.match(source, /axisFontSize\?: number \| undefined/)
   assert.match(source, /grid = false/)
@@ -240,7 +241,7 @@ test("threshold label baseline stays inside the plot", () => {
 })
 
 test("same-topology chart data updates the existing plot in place", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("uplot-chart.tsx", "chart-options.ts")
   assert.match(source, /chart\.setData\(latest\.frame\.data, false\)/)
   assert.match(source, /chart\.setScale\(partition\.key, \{ min, max \}\)/)
   assert.match(source, /runtime\.current\.frame\.isolated/)
@@ -296,7 +297,7 @@ test("the x-axis splits callback thins the hour grid against the constant minimu
 })
 
 test("the built-in legend stays hidden and chart titles use portal help metadata", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("uplot-chart.tsx", "chart-options.ts")
   const help = await readFile(new URL("../src/help.tsx", import.meta.url), "utf8")
   assert.match(source, /legend: \{ show: false \}/)
   assert.match(source, /chart-series-labels/)
@@ -307,12 +308,12 @@ test("the built-in legend stays hidden and chart titles use portal help metadata
 
 test("full charts live only in the bounded shared Inspector", async () => {
   const [source, markerSource, stylesheet, inspector, relations, system] = await Promise.all([
-    readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readUiSource("uplot-chart.tsx", "chart-options.ts"),
+    readUiSource("timeline.tsx", "timeline-markers.tsx", "timeline-series.tsx"),
+    readStyles(),
     readFile(new URL("../src/inspector.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/postgres-relations-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
+    readUiSource("system-view.tsx", "system-panel.tsx"),
   ])
   assert.doesNotMatch(source, /uplot-expanded|chart-expand|setExpanded/)
   assert.match(inspector, /className=\{`inspector\$\{maximized \? " inspector-maximized" : ""\}`\}/)

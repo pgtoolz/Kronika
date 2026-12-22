@@ -1,193 +1,119 @@
-import { Activity, ChartLine, CircleHelp, Download, LogOut, Moon, Plug, RotateCw, Sun } from "lucide-react"
 import { translation } from "kronika:i18n"
-import { ProcessesActivity } from "./activity"
-import { historyAddress } from "./build-mode"
+import { Activity, ChartLine, CircleHelp, Download, LogOut, Moon, Plug, RotateCw, Sun } from "lucide-react"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-
+import { ProcessesActivity } from "./activity"
+import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type Source } from "./address"
 import {
-  TIMELINE_REQUESTS,
-  acceptResponse,
-  loadTimeline,
-  loadTimelineLanes,
-  loadSeries,
+  fieldNameForLocator,
   hourOf,
+  loadSeries,
   loadSnapshot,
   loadSnapshotGroups,
   loadSnapshotNeighbor,
+  loadTimeline,
+  loadTimelineLanes,
   mergeSnapshotData,
+  POSTGRESQL_CONTEXT_REQUESTS,
+  recordedEnvironmentFromContexts,
+  resolveLocator,
   snapshotRequestGroups,
-  fieldNameForLocator,
+  TIMELINE_REQUESTS,
   viewData,
   withTimelineLanes,
-  resolveLocator,
-  PRODUCT_SECTION_GROUPS,
-  POSTGRESQL_CONTEXT_REQUESTS,
   type DataRow,
-  type SectionRequest,
-  type SegmentBound,
   type Finding,
   type HourData,
-  type SnapshotOptions,
+  type SegmentBound,
   type SnapshotDirection,
-  type StatementScope,
   type SnapshotRequestGroup,
   type TimelineData,
-  recordedEnvironmentFromContexts,
 } from "./api"
-import type { TableOrder } from "./entity-table"
-import type { ChartVariant, EventsVariant, MapOverride, TableOverride, TilesVariant, ViewOverrides } from "./adaptive"
-import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type PgLens, type Source } from "./address"
-import { ActivityFacts } from "./detail-activity"
+import { HELP_EVENTS, HELP_POSTGRESQL, HELP_PROCESS, HELP_SYSTEM } from "./app-help"
+import {
+  EMPTY_CURRENT_SNAPSHOT,
+  EMPTY_DATA,
+  initialLocale,
+  initialPageOptions,
+  initialTheme,
+  planLensOf,
+  processRequest,
+  readLastLoadSeconds,
+  relationFiltersForSection,
+  relationFiltersOf,
+  relationLensOf,
+  relationSectionOf,
+  relationSelectedKeyOf,
+  searchRowsAvailable,
+  snapshotTargetKey,
+  statementLensOf,
+  VIEW_REQUESTS,
+  writeLastLoadSeconds,
+  type CurrentSnapshot,
+  type Theme,
+} from "./app-state"
+import { historyAddress } from "./build-mode"
+import { CursorNavigationContext, snapshotNavigationSections } from "./cursor-navigation"
+import { mergeObservationTimestamps, observationTimestamps } from "./cursor-timestamps"
+import { isDeadlockSignal } from "./deadlock"
 import { DetailDock, PROCESS_HISTORY_FIELDS } from "./detail"
+import { ActivityFacts } from "./detail-activity"
 import { loadDisplayTimeZone, saveDisplayTimeZone, type DisplayTimeZone } from "./display-time"
 import { DisplayTimeProvider, DisplayTimeScope, useDisplayTime } from "./display-time-context"
-import { contextualRows, entityContext, findingRoute, type EntityContext } from "./entity-context"
-import { mergeObservationTimestamps, observationTimestamps } from "./cursor-timestamps"
-import { CursorNavigationContext, snapshotNavigationSections } from "./cursor-navigation"
+import { entityContext, findingRoute } from "./entity-context"
+import type { TableOrder } from "./entity-table"
 import { EventsView } from "./events-view"
 import { ExportProvider } from "./export-context"
-import { hourRange, rangeOnHour, type ExportRange } from "./export-range"
 import { ExportDialog } from "./export-dialog"
-import { isDeadlockSignal } from "./deadlock"
-import { findingProjection } from "./finding-presentation"
-import { trackOpeners } from "./focus"
-import { HelpPanel, type Translate, versionLabel } from "./help"
-import { McpPanel } from "./mcp-connect"
-import { MobileControls } from "./mobile-controls"
+import { hourRange, rangeOnHour } from "./export-range"
+import { HelpPanel, versionLabel, type Translate } from "./help"
 import { useHistoryRequest } from "./history-request"
-import { HourSkeleton, type LoadProgress } from "./hour-skeleton"
 import { HourPicker } from "./hour-picker"
+import { HourSkeleton, type LoadProgress } from "./hour-skeleton"
 import { Inspector, InspectorPortalProvider, InspectorRelatedPortal } from "./inspector"
 import { keyboardTargetOwnsArrows, overlayShortcut } from "./keyboard"
-import { rowMatchesLocator } from "./locator"
 import { Login } from "./login"
-import { parseSearch, type SearchSurface } from "./search"
+import { McpPanel } from "./mcp-connect"
+import { MobileControls } from "./mobile-controls"
+import { floorHour, interpolate, processKey, processLens, rawText, value, type Lens, type Locale } from "./model"
+import { planRequest, statementRequest, type PlanLens, type StatementLens } from "./postgres-metrics"
+import { relationRequest, type RelationGroup, type RelationLens, type RelationNavigation } from "./postgres-relations"
+import { postgresTimelineLane, PostgresView, statementScopeFor, type PostgresSection } from "./postgres-view"
+import { EMPTY_PROCESS_SUMMARY, ProcessSummary, processSummaryReducer, ProcessTable, processTableDefaultOrder } from "./process-table"
+import { latestTimelineTimestamp, refreshedCursor, refreshIsInactive, scheduleRefresh } from "./refresh"
+import { installReportSupport } from "./report-support"
+import { reportLatestHour, reportVisibleAt, reportVisibleCursor, reportVisibleRange } from "./report-transport"
+import { parseSearch } from "./search"
 import { findAfterSurfaceNavigation, searchSurfaceForLocation, searchSurfaceForSection } from "./search-navigation"
 import { beginSearchRequest, IDLE_SEARCH_REQUEST, searchRequestForSurface, type SearchRequestState } from "./search-request"
 import { SectionBar } from "./section-bar"
-import {
-  asNumber,
-  floorHour,
-  interpolate,
-  processKey,
-  processLens,
-  rawText,
-  snapshot,
-  value,
-  type Lens,
-  type Locale,
-} from "./model"
-import { PostgresView, postgresTimelineLane, statementScopeFor, type PostgresSection } from "./postgres-view"
-import { planRequest, statementRequest, type PlanLens, type StatementLens } from "./postgres-metrics"
-import { isRelationLens, relationRequest, type RelationGroup, type RelationLens, type RelationNavigation, type RelationSection } from "./postgres-relations"
-import { EMPTY_PROCESS_SUMMARY, LENS_FIELDS, ProcessSummary, ProcessTable, processSummaryReducer, processTableDefaultOrder } from "./process-table"
-import { buildProcessForest } from "./process-tree"
-import { latestTimelineTimestamp, refreshedCursor, refreshIsInactive, scheduleRefresh } from "./refresh"
-import { reportLatestHour, reportVisibleAt, reportVisibleCursor, reportVisibleRange } from "./report-transport"
-import type { ChartPoint } from "./series-chart"
 import { apiFetch, bootstrapSession, getSessionSnapshot, logout, subscribeSession } from "./session"
-import { activityForProcess, hasPostgresTelemetry, postgresProcessesShared, recordedLinuxEnabled } from "./source-availability"
-import { persistentStorage } from "./storage"
+import { activityForProcess, hasPostgresTelemetry, recordedLinuxEnabled } from "./source-availability"
 import type { RelatedNavigation } from "./statement-navigation"
+import { persistentStorage } from "./storage"
 import {
   cgroupTableRequest,
   cgroupTableSection,
-  SYSTEM_REQUESTS,
-  systemNavigationSections,
-  SystemView, hostTimelineLane,
+  hostTimelineLane,
   recordedEnvironment,
+  systemNavigationSections,
+  SystemView,
 } from "./system-view"
-import { beginSnapshotRequest, READY_SNAPSHOT_REQUEST, settleSnapshotRequest, snapshotRowsVisible, tableRequestPhase, visibleSnapshotRequest, type SnapshotRequestState } from "./table-request"
+import {
+  beginSnapshotRequest,
+  READY_SNAPSHOT_REQUEST,
+  settleSnapshotRequest,
+  snapshotRowsVisible,
+  tableRequestPhase,
+  visibleSnapshotRequest,
+  type SnapshotRequestState,
+} from "./table-request"
 import { Timeline, TimelineActionsContext, TimelineRequestContext, type TimelineRequestPhase } from "./timeline"
 import { TimezoneSelect } from "./timezone-select"
-import { installReportSupport } from "./report-support"
 import { installViewportCss } from "./viewport"
-
-type Theme = "dark" | "light"
-
-const EMPTY_DATA: HourData = {
-  sections: {}, rateColumns: {}, snapshotRows: [], availableSections: [], syntheticDemo: false, postgresqlConfigured: false, postgresqlPresent: false, processes: [], activities: [], load: [], memory: [], pressure: [], health: [],
-  points: [], lanePoints: [], laneContexts: [], findings: [], findingGroups: [],
-}
-
-interface CurrentSnapshot {
-  readonly companionPending: boolean
-  readonly cursor: number | null
-  readonly data: HourData
-  readonly denseSection: string | null
-  readonly owner: string | null
-  readonly target: string | null
-}
-
-const EMPTY_CURRENT_SNAPSHOT: CurrentSnapshot = { companionPending: false, cursor: null, data: EMPTY_DATA, denseSection: null, owner: null, target: null }
-
-const VIEW_REQUESTS: Readonly<Record<string, readonly SectionRequest[]>> = {
-  host: [...TIMELINE_REQUESTS, ...SYSTEM_REQUESTS],
-  "postgresql:overview": [...TIMELINE_REQUESTS, ...POSTGRESQL_CONTEXT_REQUESTS, { section: "pg_stat_activity", fields: ["datname", "application_name"] }],
-  "postgresql:activity": [...TIMELINE_REQUESTS, ...PRODUCT_SECTION_GROUPS.postgresqlActivity.map(section), ...POSTGRESQL_CONTEXT_REQUESTS],
-  "postgresql:vacuum": [...TIMELINE_REQUESTS, ...PRODUCT_SECTION_GROUPS.postgresqlVacuum.map(section), ...POSTGRESQL_CONTEXT_REQUESTS],
-  "postgresql:locks": [...TIMELINE_REQUESTS, ...PRODUCT_SECTION_GROUPS.postgresqlLocks.map(section), ...POSTGRESQL_CONTEXT_REQUESTS],
-  "postgresql:databases": [...TIMELINE_REQUESTS, ...PRODUCT_SECTION_GROUPS.postgresqlDatabases.map(section), ...POSTGRESQL_CONTEXT_REQUESTS],
-  events: TIMELINE_REQUESTS,
-}
-
-function processRequest(lens: Lens): SectionRequest {
-  // Omit pageSize to request the complete snapshot for the tree.
-  if (lens === "tree") return { section: "os_process" }
-  const selected = processTableDefaultOrder(lens).column
-  return {
-    section: "os_process",
-    pageSize: 200,
-    defaultOrder: [selected],
-    fallbackOrder: ["pid"],
-    order: Object.fromEntries(LENS_FIELDS[lens].map((field) => [field.id, field.id === "command" ? ["cmdline", "comm"] : [field.field ?? field.id]])),
-  }
-}
-
-function section(name: string): SectionRequest { return { section: name } }
-
-const HELP_SYSTEM = [
-  { label: "system.metric.health.label", help: "lane.health.os_health.help" },
-  { label: "system.metric.cpu_used_cores.label", help: "system.metric.cpu_used_cores.help" },
-  { label: "system.metric.cpu_capacity.label", help: "system.metric.cpu_capacity.help" },
-  { label: "system.metric.cpu_actual_frequency.label", help: "system.metric.cpu_actual_frequency.help" },
-  { label: "system.metric.cpu_scaling_frequency.label", help: "system.metric.cpu_scaling_frequency.help" },
-  { label: "system.metric.cpu_user.label", help: "system.metric.cpu_user.help" },
-  { label: "system.metric.cpu_system.label", help: "system.metric.cpu_system.help" },
-  { label: "system.metric.cpu_iowait.label", help: "system.metric.cpu_iowait.help" },
-  { label: "system.metric.cpu_steal.label", help: "system.metric.cpu_steal.help" },
-  { label: "system.metric.load1.label", help: "system.metric.load1.help" },
-  { label: "system.metric.mem_available.label", help: "system.metric.mem_available.help" },
-  { label: "system.metric.mem_anon.label", help: "system.metric.mem_anon.help" },
-  { label: "system.metric.mem_file_cache.label", help: "system.metric.mem_file_cache.help" },
-  { label: "system.metric.mem_s_reclaimable.label", help: "system.metric.mem_s_reclaimable.help" },
-  { label: "system.metric.mem_s_unreclaim.label", help: "system.metric.mem_s_unreclaim.help" },
-  { label: "system.metric.cpu_pressure.label", help: "system.metric.cpu_pressure.help" },
-  { label: "system.metric.memory_pressure.label", help: "system.metric.memory_pressure.help" },
-  { label: "system.metric.io_pressure.label", help: "system.metric.io_pressure.help" },
-  { label: "system.metric.filesystem_free_min.label", help: "system.metric.filesystem_free_min.help" },
-] as const
-
-const HELP_PROCESS = [
-  { label: "col.pid.label", help: "col.pid.help" },
-  { label: "col.command.label", help: "col.command.help" },
-  { label: "detail.pg.title", help: "detail.pg.help" },
-  { label: "pg.query.label", help: "pg.query.help" },
-] as const
-
-const HELP_POSTGRESQL = [
-  { label: "pg.pid.label", help: "pg.pid.help" },
-  { label: "pg.backend_type.label", help: "pg.backend_type.help" },
-  { label: "pg.state.label", help: "pg.state.help" },
-  { label: "pg.wait_event.label", help: "pg.wait_event.help" },
-  { label: "pg.query.label", help: "pg.query.help" },
-] as const
-
-const HELP_EVENTS = [
-  { label: "locator.event", help: "locator.event.help" },
-  { label: "locator.known_bad", help: "locator.known_bad.help" },
-] as const
+import { useViewOverrides, useAppOverlays } from "./app-controls"
+import { useProcessRows } from "./app-processes"
+import { useFindingRow } from "./use-finding-row"
 
 function Kronika() {
   const [locale, setLocale] = useState<Locale>(initialLocale)
@@ -227,20 +153,7 @@ function App({ locale, onLocale, t }: {
 }) {
   const time = useDisplayTime()
   const opened = useRef(readAddress(window.location.search))
-  const [viewOverrides, setViewOverrides] = useState<ViewOverrides>(() => withoutViewReset(readAddress(window.location.search).viewOverrides))
-  const setViewOverride = useCallback((kind: Exclude<keyof ViewOverrides, "reset">, value: string | undefined) => {
-    setViewOverrides((current) => {
-      const next: ViewOverrides = { ...current }
-      delete next.reset
-      if (value === undefined) delete next[kind]
-      else if (kind === "table") next.table = value as TableOverride
-      else if (kind === "events") next.events = value as EventsVariant
-      else if (kind === "chart") next.chart = value as ChartVariant
-      else if (kind === "tiles") next.tiles = value as TilesVariant
-      else next.map = value as MapOverride
-      return next
-    })
-  }, [])
+  const { viewOverrides, setViewOverrides, setViewOverride } = useViewOverrides()
   const [reportRange] = useState(() => KRONIKA_REPORT ? reportVisibleRange() : null)
   const initialAt = reportVisibleAt(opened.current.at, reportRange)
   const replaceReportAddress = useRef(true)
@@ -352,33 +265,11 @@ function App({ locale, onLocale, t }: {
     setFindingRow(null)
     setSystemFocus(null)
   }, [])
-  const [helpOpen, setHelpOpen] = useState(false)
-  useEffect(() => { document.documentElement.classList.toggle("help-mode", helpOpen) }, [helpOpen])
-  const [mcpOpen, setMcpOpen] = useState(false)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [exportBusy, setExportBusy] = useState(false)
-  const [exportRange, setExportRange] = useState<ExportRange | null>(null)
-  const exportTrigger = useRef<HTMLButtonElement>(null)
-  const mcpTrigger = useRef<HTMLButtonElement>(null)
-  const exportActive = useRef(false)
-  // WebKit does not always move activeElement when a button is clicked, so
-  // the real initiator is tracked from pointer/key interaction as well.
-  useEffect(() => trackOpeners(), [])
-  const setExportActive = useCallback((active: boolean) => {
-    exportActive.current = active
-    setExportBusy(active)
-  }, [])
-  const closeExport = useCallback(() => {
-    if (exportActive.current) return
-    setExportOpen(false)
-    setExportRange(null)
-  }, [])
-  // The dialog owns focus restoration on every close path, including
-  // navigation that closes it without a dismiss gesture.
-  const dismissExport = useCallback(() => {
-    if (exportActive.current) return
-    closeExport()
-  }, [closeExport])
+  const {
+    helpOpen, setHelpOpen, mcpOpen, setMcpOpen, mcpTrigger,
+    exportOpen, setExportOpen, exportBusy, exportRange, setExportRange,
+    exportTrigger, exportActive, setExportActive, closeExport, dismissExport,
+  } = useAppOverlays()
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try { persistentStorage.setItem("kronika.theme", theme) } catch {}
@@ -908,79 +799,20 @@ function App({ locale, onLocale, t }: {
   }, [closeExport])
 
   const contextRow = selectedFinding?.timestamp === cursor ? findingRow : null
-  const allProcessRows = useMemo(() => snapshot(data.processes, cursor), [cursor, data.processes])
-  const processRows = useMemo(() => contextualRows(allProcessRows, context?.logicalName === "os_process" ? context : null, contextRow), [allProcessRows, context, contextRow])
-  const recordedTicksPerSecond = useMemo(() => {
-    const metadata = (data.sections.instance_metadata ?? [])[0]
-    return metadata === undefined ? null : asNumber(value(metadata, "clock_ticks_per_sec"))
-  }, [data.sections])
-  const ticksPerSecondCache = useRef<{ readonly hour: number; readonly value: number } | null>(null)
   const companionPending = visibleSource === "processes"
     && currentSnapshot.owner === foregroundKey
     && currentSnapshot.companionPending
     && (currentSnapshot.target === snapshotTarget || cursorState === "loading")
-  if (hour !== null && recordedTicksPerSecond !== null) {
-    ticksPerSecondCache.current = { hour, value: recordedTicksPerSecond }
-  } else if (!companionPending) {
-    ticksPerSecondCache.current = null
-  }
-  const ticksPerSecond = recordedTicksPerSecond
-    ?? (companionPending && hour !== null && ticksPerSecondCache.current?.hour === hour ? ticksPerSecondCache.current.value : null)
-  const memTotalKb = useMemo(
-    () => asNumber(value(snapshot(data.sections.os_meminfo ?? [], cursor)[0] ?? null, "mem_total")),
-    [cursor, data.sections.os_meminfo],
-  )
-  // The forest ignores entity context, so it must not rebuild when context changes.
-  const processForest = useMemo(
-    () => lens === "tree" ? buildProcessForest(allProcessRows, memTotalKb, ticksPerSecond) : null,
-    [allProcessRows, lens, memTotalKb, ticksPerSecond],
-  )
-  const processTableRows = processForest ?? processRows
-  const pgRows = useMemo(() => snapshot(data.activities, cursor), [cursor, data.activities])
-  const linkedPids = useMemo(() => new Set(pgRows.flatMap((row) => {
-    const pid = asNumber(value(row, "pid"))
-    return pid === null || !postgresProcessesShared(data.laneContexts, row.segmentId) ? [] : [`${row.segmentId}:${pid}`]
-  })), [data.laneContexts, pgRows])
-  const selectedProcess = useMemo(
-    () => processTableRows.find((row) => processKey(row) === selectedKey) ?? null,
-    [processTableRows, selectedKey],
-  )
+  const { ticksPerSecond, processTableRows, linkedPids, selectedProcess } = useProcessRows({
+    data, hour, cursor, context, contextRow, lens, selectedKey, companionPending,
+  })
   useEffect(() => {
     if (selectedFinding?.logicalName === "os_process" && findingRow !== null) {
       setSelectedKey(processKey(findingRow))
       setInspectorPanel("detail")
     }
   }, [findingRow, selectedFinding])
-  useEffect(() => {
-    if (selectedFinding === null) {
-      setFindingRow(null)
-      return
-    }
-    if (findingRow !== null && rowMatchesLocator(findingRow, selectedFinding)) return
-    const loaded = resolveLocator(data, selectedFinding)?.row ?? null
-    if (loaded !== null) {
-      setFindingRow(loaded)
-      return
-    }
-    const fields = findingProjection(selectedFinding)
-    if (selectedFinding.typeId === "0" || fields.length === 0) {
-      setFindingRow(null)
-      return
-    }
-    setFindingRow(null)
-    const controller = new AbortController()
-    acceptResponse(loadSnapshot(
-      selectedFinding.segmentId,
-      selectedFinding.timestamp,
-      [{ section: selectedFinding.logicalName, fields, typeId: selectedFinding.typeId }],
-      controller.signal,
-      undefined,
-      { typeId: selectedFinding.typeId, rowOrdinal: selectedFinding.rowOrdinal, fullText: true },
-    ), controller.signal, (incoming) => {
-      setFindingRow(incoming.sections[selectedFinding.logicalName]?.[0] ?? null)
-    })
-    return () => controller.abort()
-  }, [data, findingRow, selectedFinding])
+  useFindingRow(data, selectedFinding, findingRow, setFindingRow)
   const pgFocus = selectedFinding !== null && selectedFinding.logicalName.startsWith("pg_") ? contextRow : null
   const joinedActivity = activityForProcess(selectedProcess, data.activities, data.laneContexts, cursor)
   const selectedPid = selectedProcess === null ? null : rawText(value(selectedProcess, "pid"))
@@ -1372,140 +1204,12 @@ function App({ locale, onLocale, t }: {
   </main></TimelineActionsContext></TimelineRequestContext></CursorNavigationContext></DisplayTimeScope>
 }
 
-const LOAD_SECONDS_KEY = "kronika.hourload-seconds"
-
-function readLastLoadSeconds(): number | null {
-  try {
-    const stored = persistentStorage.getItem(LOAD_SECONDS_KEY)
-    if (stored === null) return null
-    const seconds = Number(stored)
-    return Number.isFinite(seconds) && seconds >= 1 ? seconds : null
-  } catch {
-    return null
-  }
-}
-
-function writeLastLoadSeconds(seconds: number): void {
-  try {
-    persistentStorage.setItem(LOAD_SECONDS_KEY, String(Math.round(seconds * 10) / 10))
-  } catch {}
-}
-
 function StateCard({ message }: { readonly message: string }) {
   return <div className="grid min-h-[calc(100dvh-40px)] place-items-center p-4">
     <div className="w-full max-w-[620px] rounded-[var(--radius-md)] border border-line2 bg-s1 px-3 py-3" data-testid="state-card" role="alert">
       <div className="flex items-center gap-2 border-l-2 border-accent pl-2.5"><span className="text-xs uppercase tracking-[.1em] text-fg4">KRONIKA</span><h2 className="text-sm">{message}</h2></div>
     </div>
   </div>
-}
-
-function initialPageOptions(
-  request: SectionRequest,
-  context: EntityContext | null,
-  pattern: string,
-  relationFilters: Readonly<Record<string, string>>,
-  scope?: StatementScope,
-): SnapshotOptions {
-  const filters = request.group === undefined
-      ? context === null ? undefined : sortedFilters(Object.fromEntries(context.identity))
-      : Object.keys(relationFilters).length === 0 && request.filters === undefined
-        ? undefined
-        : sortedFilters({ ...relationFilters, ...request.filters })
-  return {
-    ...(filters === undefined ? {} : { filters }),
-    ...(request.group === undefined && context !== null ? { typeId: context.typeId } : {}),
-    ...(pattern === "" ? {} : { search: pattern }),
-    ...(scope === undefined || scope === "all" ? {} : { scope }),
-  }
-}
-
-function snapshotTargetKey(
-  groups: readonly SnapshotRequestGroup[],
-  cursor: number,
-  order: TableOrder | null,
-  options: SnapshotOptions | undefined,
-): string {
-  const keyed = (group: SnapshotRequestGroup) => {
-    const sections = new Set(group.requests.map(({ section }) => section))
-    const layouts = group.anchor.sections
-      .filter(({ logicalName }) => sections.has(logicalName))
-      .map(({ logicalName, typeId }) => [logicalName, typeId] as const)
-      .sort(([leftName, leftType], [rightName, rightType]) => leftName.localeCompare(rightName) || leftType.localeCompare(rightType))
-    return [group.anchor.id, layouts, group.requests] as const
-  }
-  return JSON.stringify([
-    cursor,
-    groups.map(keyed),
-    order === null ? null : [order.column, order.descending],
-    options ?? null,
-  ])
-}
-
-function sortedFilters(filters: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
-  return Object.fromEntries(Object.entries(filters).sort(([left], [right]) => left.localeCompare(right)))
-}
-
-function statementLensOf(lens: PgLens): StatementLens {
-  return lens === "per_call" || lens === "io" || lens === "resources" || lens === "stability" ? lens : "load"
-}
-
-function planLensOf(lens: PgLens): PlanLens {
-  return lens === "timing" || lens === "io" || lens === "identity" ? lens : "load"
-}
-
-function relationSectionOf(section: PostgresSection): RelationSection {
-  return section === "indexes" ? "pg_stat_user_indexes" : "pg_stat_user_tables"
-}
-
-function relationLensOf(section: PostgresSection, lens: PgLens): RelationLens {
-  const relation = relationSectionOf(section)
-  return isRelationLens(relation, lens) ? lens : relation === "pg_stat_user_tables" ? "access" : "usage"
-}
-
-function relationFiltersOf(address: ReturnType<typeof readAddress>): Readonly<Record<string, string>> {
-  return Object.fromEntries([
-    ["datid", address.datid],
-    ["schemaname", address.schema],
-    ["relid", address.relid],
-    ["indexrelid", address.indexrelid],
-    ["tablespace_oid", address.tablespaceOid],
-  ].flatMap(([name, stored]) => stored === null ? [] : [[name, stored]]))
-}
-
-function relationSelectedKeyOf(address: ReturnType<typeof readAddress>): string | null {
-  const section = pgSectionOf(address.view)
-  return section === "tables" || section === "indexes" ? address.row : null
-}
-
-function searchRowsAvailable(data: HourData, surface: SearchSurface): boolean {
-  if (surface === "os_process") return data.processes.length !== 0
-  return (data.sections[surface]?.length ?? 0) !== 0
-}
-
-function relationFiltersForSection(filters: Readonly<Record<string, string>>, section: "tables" | "indexes"): Readonly<Record<string, string>> {
-  if (section === "indexes") return filters
-  const { indexrelid: _, ...tableFilters } = filters
-  return tableFilters
-}
-
-function initialTheme(): Theme {
-  try {
-    const saved = persistentStorage.getItem("kronika.theme")
-    if (saved === "dark" || saved === "light") return saved
-  } catch {}
-  return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
-}
-
-function initialLocale(): Locale {
-  try {
-    const saved = persistentStorage.getItem("kronika.locale")
-    if (saved === "ru" || saved === "en") return saved
-  } catch {}
-  for (const language of navigator.languages) {
-    if (language.toLowerCase().startsWith("ru")) return "ru"
-    if (language.toLowerCase().startsWith("en")) return "en"
-  }
-  return "en"
 }
 
 const root = document.getElementById("root")

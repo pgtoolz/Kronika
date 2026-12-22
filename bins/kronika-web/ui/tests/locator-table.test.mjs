@@ -1,3 +1,4 @@
+import { readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -134,7 +135,7 @@ test("the context chip is visible and removable without changing row selection",
   const [tableFilter, entity, app] = await Promise.all([
     readFile(new URL("../src/table-filter.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/app.tsx", import.meta.url), "utf8"),
+    readUiSource("app.tsx", "app-state.ts", "use-finding-row.ts"),
   ])
   assert.match(tableFilter, /data-testid="entity-context-filter"/)
   assert.match(tableFilter, /filter\.show_all/)

@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -61,7 +62,7 @@ test("process lenses share the measured identity width contract", () => {
 })
 
 test("process and summarized PostgreSQL section tabs read as one control without a fake splitter", async () => {
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.match(styles, /\.section-bar \{[^}]*background: var\(--color-panel\)[^}]*border: 1px solid var\(--color-line-strong\)/)
   assert.match(styles, /\.section-bar__tabs > button:is\(\[aria-pressed="true"\], \[aria-current="page"\]\) \{[^}]*border-bottom-color: var\(--color-acc\)/)
   assert.doesNotMatch(styles, /^\.section-bar__title \{[^}]*border-left/m)
@@ -88,7 +89,7 @@ test("process sticky headers share live offsets and stacking classes with their 
   for (const name of ["entity-header-cell", "entity-sticky", "sticky-pid", "sticky", "left-0", "z-40"]) assert.ok(head.includes(name), `${name} in ${head}`)
   for (const name of ["entity-cell", "align-right", "entity-sticky", "sticky-command", "sticky", "left-0", "z-[12]"]) assert.ok(body.includes(name), `${name} in ${body}`)
   const source = await readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8")
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.equal(source.match(/left: pinnedLeft\.get\(/g)?.length, 2)
   assert.match(source, /max-\[760px\]:static/)
 })

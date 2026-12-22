@@ -1,3 +1,4 @@
+import { readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -185,7 +186,7 @@ test("focus restoration retries the explicit initiator instead of falling throug
 test("R1-02 wires explicit initiators, visible-control cycling and isolation into every modal", async () => {
   const read = (name) => readFile(new URL(`../src/${name}`, import.meta.url), "utf8")
   const [app, exporter, inspector, mcp, focus, picker] = await Promise.all([
-    read("app.tsx"), read("export-dialog.tsx"), read("inspector.tsx"),
+    readUiSource("app.tsx", "app-controls.ts"), read("export-dialog.tsx"), read("inspector.tsx"),
     read("mcp-connect.tsx"), read("focus.ts"), read("hour-picker.tsx"),
   ])
 

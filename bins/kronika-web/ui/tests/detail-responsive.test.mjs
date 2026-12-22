@@ -1,10 +1,11 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { gunzipSync } from "node:zlib"
 
 
-const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+const stylesheet = await readStyles()
 
 function blockAfter(marker, source = stylesheet) {
   const start = source.indexOf(marker)
@@ -30,7 +31,7 @@ test("all detail key/value rows share a readable label track and bounded value t
   const composition = await readFile(new URL("../src/detail-list.tsx", import.meta.url), "utf8")
   assert.match(composition, /detail-row max-\[520px\]:detail-row-stacked/)
   assert.match(composition, /valueRole === "machine" \? "detail-dd detail-dd-machine" : "detail-dd"/)
-  for (const view of ["detail.tsx", "detail-activity.tsx", "detail-plans.tsx", "detail-process.tsx", "postgres-view.tsx", "postgres-relations-view.tsx", "system-view.tsx"]) {
+  for (const view of ["detail.tsx", "detail-activity.tsx", "detail-plans.tsx", "detail-process.tsx", "postgres-detail.tsx", "postgres-vacuum-view.tsx", "postgres-relations-view.tsx", "system-panel.tsx"]) {
     const source = await readFile(new URL(`../src/${view}`, import.meta.url), "utf8")
     assert.match(source, /DetailList/, view)
     assert.match(source, /DetailRow/, view)
@@ -73,8 +74,8 @@ test("detail typography keeps semantic values proportional and opts machine stri
     readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/detail.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/detail-activity.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/postgres-vacuum-view.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/system-catalog.ts", import.meta.url), "utf8"),
   ])
   assert.match(composition, /DetailValueRole = "semantic" \| "machine"/)
   assert.match(composition, /valueRole = "semantic"/)
@@ -120,7 +121,7 @@ test("shared shells join the timeline directly to real content", async () => {
 })
 
 test("every workspace grid template keeps the shared header outside the table grid", async () => {
-  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const css = await readStyles()
   const templates = [...css.matchAll(/\.s-grid--[a-z]+ \{[^}]*grid-template-rows: ([^;]+);/g)].map((match) => match[1])
   assert.ok(templates.length > 0)
   for (const tracks of templates) {

@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -5,10 +6,10 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 
 const directory = dirname(fileURLToPath(import.meta.url))
-const stylesheet = await readFile(join(directory, "../src/styles.css"), "utf8")
+const stylesheet = await readStyles()
 const app = await readFile(join(directory, "../src/app.tsx"), "utf8")
 const entityTable = await readFile(join(directory, "../src/entity-table.tsx"), "utf8")
-const postgres = await readFile(join(directory, "../src/postgres-view.tsx"), "utf8")
+const postgres = await readFile(join(directory, "../src/postgres-entity-view.tsx"), "utf8")
 const chart = await readFile(join(directory, "../src/uplot-chart.tsx"), "utf8")
 
 test("PostgreSQL uses the one shared Inspector beside the table above 1000 pixels", () => {

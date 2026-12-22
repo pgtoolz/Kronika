@@ -1,0 +1,280 @@
+@media (hover: none), (pointer: coarse) {
+  .topbar { flex-basis: 44px; height: 44px; min-height: 44px; }
+  .topbar > .top-actions { height: 44px; }
+  .lens-tabs > button, .pg-lens-head .lens-tabs > button, .pg-tabs > button { min-height: 44px; }
+  .pg-tabs { min-height: 44px; }
+}
+@media (max-width: 1000px) and (hover: none), (max-width: 1000px) and (pointer: coarse) {
+  .topbar { flex-basis: 80px; grid-template-rows: 32px 44px; height: 80px; min-height: 80px; }
+}
+
+/* 28px rail + 94px figure must match the preview chart. */
+.timeline-preview {
+  box-sizing: border-box;
+  flex: 0 0 124px;
+  height: 124px;
+  min-height: 124px;
+}
+.timeline-lanes { min-width: 0; overflow: hidden; }
+.timeline-lane-label { flex: 1 1 auto; }
+.timeline-lane-name { flex: 0 1 auto; }
+.timeline-lane-reading { display: grid; flex: 1 1 auto; }
+.timeline-lane-reading > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-lane-reading > span[aria-hidden="true"] { visibility: hidden; }
+.timeline-lane-slot[data-density="names"] .timeline-lane-label:not([data-primary="true"]) .timeline-lane-reading { display: none; }
+.timeline-lane-slot[data-compact="true"] .timeline-lanes { visibility: hidden; }
+.timeline-preview-picker { display: none; inset: 0; position: absolute; }
+.timeline-lane-slot[data-compact="true"] .timeline-preview-picker { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.timeline-preview-picker > select {
+  background: var(--color-s2);
+  border: 1px solid var(--color-line3);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg2);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  height: 24px;
+  min-width: 0;
+  padding-inline: 5px;
+  width: 100%;
+}
+/* The cursor control is a phone affordance: a pointer has the plot and a
+   keyboard has the arrows, so above 520 px it is not rendered at all. */
+.cursor-row { display: none; }
+/* Phone chrome: a pointer opens the plot and the search form in place, so
+   these buttons and the panel head exist only below 520 px. */
+.mobile-controls, .mobile-panel-head { display: none; }
+.timeline-inspector {
+  border-top: 0;
+  margin-top: 0;
+}
+.timeline-inspector .timeline-rail { height: 34px; min-height: 34px; }
+.timeline-inspector .uplot-figure > figcaption {
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  min-height: 40px;
+}
+.timeline-inspector .chart-series-labels { overflow: hidden; }
+.timeline-inspector .chart-current { grid-column: 1; grid-row: 2; justify-self: start; max-width: 100%; }
+.timeline-metric-picker {
+  align-items: center;
+  display: grid;
+  flex: 1 1 0;
+  gap: 7px;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  padding: 3px 6px;
+}
+.timeline-metric-picker > span { color: var(--color-fg3); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
+.timeline-metric-picker > select {
+  background: var(--color-s2);
+  border: 1px solid var(--color-line3);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg2);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  height: 26px;
+  min-width: 0;
+  padding-inline: 7px;
+  width: 100%;
+}
+.inspector-chart-open .timeline-preview {
+  flex-basis: 30px;
+  height: 30px;
+  min-height: 30px;
+}
+.inspector-chart-open .timeline-preview .timeline-rail { border-bottom: 0; }
+.inspector-chart-open .timeline-preview .uplot-figure { display: none; }
+
+.inspector {
+  background: var(--color-s2);
+  border-left: 2px solid var(--color-violet);
+  display: flex;
+  flex: 0 0 var(--inspector-width);
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  width: var(--inspector-width);
+  z-index: 45;
+}
+.inspector.inspector-maximized {
+  border-left: 0;
+  border-top: 0;
+  bottom: var(--kronika-visible-bottom);
+  box-shadow: none;
+  height: auto;
+  left: var(--kronika-visible-left);
+  max-height: none;
+  max-width: none;
+  position: fixed;
+  right: var(--kronika-visible-right);
+  top: calc(40px + var(--kronika-visible-top));
+  width: auto;
+  z-index: 96;
+}
+.inspector-maximized .inspector-splitter { display: none; }
+.inspector-maximized .inspector-body .uplot-figure {
+  height: calc(100vh - 250px);
+  height: calc(100dvh - 250px);
+  max-height: none;
+  min-height: 320px;
+}
+@media (max-width: 1000px) {
+  .inspector.inspector-maximized { top: calc(68px + var(--kronika-visible-top)); }
+  .inspector-maximized .inspector-body .uplot-figure { height: calc(100vh - 280px); height: calc(100dvh - 280px); }
+}
+
+.inspector-splitter {
+  background: transparent;
+  border: 0;
+  bottom: 0;
+  cursor: col-resize;
+  left: -4px;
+  padding: 0;
+  position: absolute;
+  top: 0;
+  touch-action: none;
+  width: 7px;
+  z-index: 3;
+}
+.inspector-splitter:hover,
+.inspector-splitter:focus-visible { background: var(--color-accent-line); outline: none; }
+.inspector-head {
+  align-items: center;
+  border-bottom: 1px solid var(--color-line2);
+  display: grid;
+  flex: 0 0 auto;
+  gap: 7px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 34px;
+  padding: 4px 6px;
+}
+.inspector-head > strong {
+  color: var(--color-fg2);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
+  white-space: normal;
+}
+.inspector-tabs { align-self: stretch; display: flex; }
+.inspector-tabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-fg3);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  padding: 0 8px;
+  transition: color 120ms var(--ease-out);
+}
+.inspector-tabs button[aria-selected="true"] { border-bottom-color: var(--color-accent); color: var(--color-accent3); }
+.inspector-tabs button:disabled { cursor: not-allowed; opacity: .35; }
+.inspector-close,
+.inspector-maximize {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-fg2);
+  cursor: pointer;
+  display: flex;
+  height: 24px;
+  justify-content: center;
+  transition: background-color 120ms var(--ease-out);
+  width: 24px;
+}
+.inspector-close:hover,
+.inspector-maximize:hover { background: var(--color-s3); color: var(--color-fg); }
+.inspector-maximize[aria-pressed="true"] { background: var(--color-s4); color: var(--color-accent3); }
+.inspector-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.inspector-body > .timeline-shell { min-width: 0; }
+.inspector-detail-slot { min-height: 100%; min-width: 0; }
+.inspector-detail-slot > .pg-detail {
+  border: 0;
+  box-shadow: none;
+  max-height: none;
+  max-width: none;
+  min-height: 0;
+  overflow: visible;
+  position: static;
+  width: auto;
+}
+.inspector-detail-slot > [data-testid="event-detail"] {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.inspector-detail-slot > .system-entity-history { padding: 5px 4px 9px; }
+.inspector-scrim { display: none; }
+
+.use-expansion .uplot-figure { height: 320px; min-height: 320px; }
+
+.inspector-chart-slot { padding: 10px 8px; }
+.inspector-chart-slot .history-selector,
+.inspector-chart-slot .system-history-selector { flex-wrap: wrap; gap: 4px; overflow-x: visible; padding-bottom: 0; }
+
+.timeline-lanes .label-help { opacity: .45; transition: opacity 120ms var(--ease-out); }
+.timeline-lanes .lane-label:hover .label-help,
+.timeline-lanes .label-help:focus-within { opacity: 1; }
+
+.use-header-cell .help-dot { opacity: .45; transition: opacity 120ms var(--ease-out); }
+.use-header-cell:hover .help-dot,
+.use-header-cell .help-dot:focus-visible { opacity: 1; }
+
+.process-summary-inline .label-help { opacity: .45; transition: opacity 120ms var(--ease-out); }
+.process-summary-inline div:hover > .label-help,
+.process-summary-inline .label-help:focus-within { opacity: 1; }
+
+.process-workspace > .lensbar > .lens-tabs,
+.pg-table-workspace > .lensbar:has(> .process-summary-inline) > .lens-tabs { background: var(--color-s1); border: 1px solid var(--color-line2); border-radius: var(--radius-sm); padding: 1px; }
+.lensbar > .process-summary-inline { padding-left: 2px; }
+
+.vacuum-chip { border: 1px solid var(--color-line3); border-radius: var(--radius-xs); color: var(--color-fg2); display: inline-block; font-family: var(--font-sans); font-size: var(--text-xs); line-height: 1.5; max-width: 100%; overflow: hidden; padding: 0 6px; text-overflow: ellipsis; white-space: nowrap; }
+.vacuum-chip[data-risk="heavy"] { background: color-mix(in srgb, var(--color-warn) 10%, transparent); border-color: var(--color-warn); color: var(--color-warn); }
+.vacuum-chip[data-risk="dangerous"] { background: color-mix(in srgb, var(--color-bad) 12%, transparent); border-color: var(--color-bad); color: var(--color-bad); }
+.vacuum-chip[data-risk="at-sample"] { border-color: var(--color-accent); color: var(--color-accent3); }
+[data-testid="pg-vacuum-table"] .entity-row:has(.vacuum-chip[data-risk="dangerous"]) { box-shadow: inset 2px 0 var(--color-bad); }
+.vacuum-tick { fill: var(--color-fg4); }
+.vacuum-tick[data-risk="heavy"] { fill: var(--color-warn); }
+.vacuum-tick[data-risk="dangerous"] { fill: var(--color-bad); }
+
+.vacuum-progress-cell { align-items: center; display: inline-flex; gap: 6px; }
+.vacuum-progress-spark { color: var(--color-accent3); flex: none; height: 16px; width: 64px; }
+.vacuum-progress-cell[data-risk="heavy"] .vacuum-progress-spark { color: var(--color-warn); }
+.vacuum-progress-cell[data-risk="dangerous"] .vacuum-progress-spark { color: var(--color-bad); }
+.vacuum-progress-spark path { stroke: currentColor; }
+.vacuum-progress-cell strong { color: var(--color-fg2); font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 400; }
+
+.lock-tree-cell { align-items: center; display: inline-flex; font-family: var(--font-mono); font-variant-numeric: tabular-nums; gap: 4px; white-space: pre; }
+.lock-tree-prefix { color: var(--color-fg4); }
+.lock-tree-marker { color: var(--color-accent3); flex: none; }
+.lock-tree-cell[data-role="waiter"] .lock-tree-marker { color: var(--color-fg3); }
+.lock-tree-note { color: var(--color-fg3); font-size: var(--text-xs); white-space: nowrap; }
+[data-testid="pg-locks-table"] .entity-row:has(.lock-tree-cell[data-role="root"]) { border-top: 1px solid var(--color-line2); }
+
+.process-tree-prefix { color: var(--color-fg4); font-family: var(--font-mono); white-space: pre; }
+
+.entity-row[aria-selected="true"] .entity-cell:first-child { color: var(--color-fg-hi); }
+.entity-row[data-locator-row="true"] { background-color: color-mix(in srgb, var(--color-warn) 6%, var(--color-s1)); }
+/* A row is toned by its state letter and by its load, the way top shades one:
+   running is calm, uninterruptible sleep and a hot CPU are not. Later rules win,
+   so load overrides state and a dead process overrides everything. */
+.value-tone-warning,
+.value-tone-critical { background: color-mix(in srgb, currentColor 5%, transparent); }
+.event-finding { box-shadow: inset 2px 0 var(--finding-edge); }
+.event-finding[data-kind="event"] { --finding-edge: var(--color-event); }
+.event-finding[data-kind="known_bad"] { --finding-edge: var(--color-bad); }
+.event-finding[data-kind="spike"] { --finding-edge: var(--color-warn); }
+.event-finding[aria-pressed="true"] { box-shadow: inset 2px 0 var(--color-accent), inset 5px 0 var(--finding-edge); }

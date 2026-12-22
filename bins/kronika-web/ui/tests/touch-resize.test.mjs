@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -42,7 +43,7 @@ test("Inspector pointer resize owns cancellation, pointer capture and unmount cl
 })
 
 test("touch resize blockers stay on the handles and the coarse hit area is not clipped", async () => {
-  const styles = await source("styles.css")
+  const styles = await readStyles()
   assert.match(styles, /\.inspector-splitter \{[^}]*touch-action: none;/s)
   const marker = "@media (hover: none), (pointer: coarse) {"
   const coarse = styles.slice(styles.lastIndexOf(marker))

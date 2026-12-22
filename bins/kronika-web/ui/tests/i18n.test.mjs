@@ -224,21 +224,25 @@ test("project dictionaries cover the active UI keys", async () => {
   const literalKey = /["']((?:app|nav|section|status|hour|locale|help|common|export|lens|process|system|lane|locator|table|col|detail|pg|events)\.[a-z0-9_.]+)["']/g
   const sourceFiles = [
     "app.tsx",
+    "app-state.ts", "app-help.ts",
     "detail.tsx",
     "events-view.tsx",
     "export-dialog.tsx",
     "help.tsx",
     "hour-picker.tsx",
     "postgres-view.tsx",
+    "postgres-columns.tsx", "postgres-activity-view.tsx", "postgres-detail.tsx", "postgres-entity-view.tsx", "postgres-vacuum-view.tsx", "postgres-history.ts",
     "plan-view.tsx",
     "process-table.tsx",
     "system-view.tsx",
+    "system-panel.tsx", "system-catalog.ts", "system-rows.tsx", "system-series.ts", "system-sparks.tsx", "system-topology.tsx",
     "timeline.tsx",
+    "timeline-series.tsx", "timeline-markers.tsx", "timeline-comparison.tsx",
   ]
   for (const file of sourceFiles) {
     const source = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8")
     for (const match of source.matchAll(literalKey)) roots.add(match[1])
-    const dynamicPrefix = file === "system-view.tsx" ? "system.field" : file === "postgres-view.tsx" ? "pg.field" : null
+    const dynamicPrefix = file.startsWith("system-") ? "system.field" : file.startsWith("postgres-") ? "pg.field" : null
     if (dynamicPrefix !== null) {
       for (const match of source.matchAll(/(?:text|number|id|bytes|milliseconds|timestamp|boolean|rateNumber|rateBytes|rateMilliseconds)\("([a-z0-9_]+)"/g)) {
         roots.add(`${dynamicPrefix}.${match[1]}`)
@@ -354,7 +358,7 @@ test("obsolete status and internal collection copy stay out of the UI", async ()
   const [englishSource, russianSource, appSource, eventsSource, helpSource, processSource, detailSource] = await Promise.all([
     readFile(new URL("../i18n/en.yaml", import.meta.url), "utf8"),
     readFile(new URL("../i18n/ru.yaml", import.meta.url), "utf8"),
-    readFile(new URL("../src/app.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app-help.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/events-view.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/help.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/process-table.tsx", import.meta.url), "utf8"),

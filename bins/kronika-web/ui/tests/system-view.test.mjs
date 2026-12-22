@@ -1,3 +1,4 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -412,7 +413,7 @@ test("System entity headers have exact EN/RU help without obvious or orphan entr
     assert.equal(Object.hasOwn(russian, column.help), true, column.help)
   }
   // The mount pair chart's series carry field help without being columns.
-  const viewSource = await readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8")
+  const viewSource = await readUiSource("system-topology.tsx")
   for (const match of viewSource.matchAll(/system\.field\.([a-z0-9_]+)\.help/g)) usedHelp.add(`system.field.${match[1]}.help`)
   const dictionaryHelp = Object.keys(english).filter((key) => /^system\.field\.[^.]+\.help$/.test(key)).sort()
   assert.deepEqual([...usedHelp].sort(), dictionaryHelp)
@@ -677,8 +678,8 @@ test("the committed hour supplies only honest System metrics with complete histo
 
 test("System is one ledger: rows expand in place and the chart lives on the page", async () => {
   const [source, styles] = await Promise.all([
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readUiSource("system-view.tsx", "system-catalog.ts", "system-sparks.tsx", "system-panel.tsx", "system-topology.tsx"),
+    readStyles(),
   ])
   assert.match(source, /disk: \["io", "filesystems", "topology"\]/)
   // The shared workspace owns the timeline, not the host view.

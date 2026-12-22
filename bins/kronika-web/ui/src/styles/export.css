@@ -1,0 +1,25 @@
+.export-dialog input[aria-invalid="true"] { border-color: var(--color-warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-warn) 45%, transparent); }
+.export-dialog :is(button, input):disabled { cursor: not-allowed; opacity: .5; }
+.export-dialog[data-phase="preparing"] .export-status,
+.export-dialog[data-phase="downloading"] .export-status { color: var(--color-accent3); }
+.export-dialog[data-phase="ready"] .export-status,
+.export-dialog[data-phase="handed"] .export-status { color: var(--color-fg); }
+/* The dialog opens below the top bar and the timeline, whose plot keeps drawing
+   the chosen interval through the scrim. */
+.export-scrim {
+  padding-top: calc(clamp(84px, 16vh, 168px) + var(--kronika-visible-top));
+  padding-right: calc(10px + var(--kronika-visible-right));
+  padding-bottom: calc(10px + var(--kronika-visible-bottom));
+  padding-left: calc(10px + var(--kronika-visible-left));
+}
+@media (max-width: 520px) {
+  .export-scrim {
+    align-items: flex-end;
+    padding-top: var(--kronika-visible-top);
+    padding-right: var(--kronika-visible-right);
+    padding-bottom: 0;
+    padding-left: var(--kronika-visible-left);
+  }
+  .export-dialog { border-radius: var(--radius-md) var(--radius-md) 0 0; max-height: min(85vh, 640px); max-height: min(85dvh, 640px); padding-bottom: var(--kronika-visible-bottom); width: 100%; }
+  .export-dialog .export-primary { flex-basis: 100%; justify-content: center; }
+}

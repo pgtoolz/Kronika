@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -89,7 +90,7 @@ test("the ps STAT string tones by its state letter, whatever flags trail it", ()
 })
 
 test("states and process CPU do not paint the whole process row", async () => {
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.doesNotMatch(styles, /\.process-table \.entity-row:has\([^\n]*data-value-tone/)
 })
 
@@ -118,7 +119,7 @@ test("workload volume and identifiers stay neutral", () => {
 
 test("semantic tones coexist with exact locator classes", async () => {
   const table = await readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8")
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.match(table, /data-value-tone=/)
   assert.match(table, /data-locator-cell=/)
   assert.match(table, /value-tone-\$\{tone\}.*locator-cell/)

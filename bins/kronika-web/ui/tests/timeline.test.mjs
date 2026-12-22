@@ -1,3 +1,4 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -209,8 +210,8 @@ test("mixed clusters show each semantic count without a raw locator total", asyn
   assert.match(markup, /title="Log events: 12 · Threshold crossings: 11 · Sharp rises: 10 · 0–300000000"/)
   assert.doesNotMatch(markup.replace(/aria-label="[^"]*"|title="[^"]*"/g, ""), /Event|Known bad|Spike|Process/)
   const [source, styles] = await Promise.all([
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readUiSource("timeline.tsx", "timeline-markers.tsx", "timeline-series.tsx"),
+    readStyles(),
   ])
   assert.doesNotMatch(source, /marker-cluster-summary|className="finding-rail"/)
   assert.doesNotMatch(styles, /\.marker-cluster-summary|\.finding-rail|\.neutral-rail/)
@@ -401,9 +402,9 @@ test("the renderer is exclusively the shared uPlot adapter", async () => {
 
 test("timeline controls stay above a full-width plot without a redundant time title", async () => {
   const [source, styles, chart] = await Promise.all([
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
-    readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8"),
+    readUiSource("timeline.tsx", "timeline-markers.tsx", "timeline-series.tsx"),
+    readStyles(),
+    readUiSource("uplot-chart.tsx", "chart-options.ts"),
   ])
   const railMarkup = 'className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2"'
   assert.match(source, /timeline-shell[^"]*flex-col[^"]*overflow-hidden/)
@@ -641,7 +642,7 @@ test("lane density matches the grid the CSS actually renders", () => {
 test("the collapsed chart shrinks the tiles row", async () => {
   const source = await readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8")
   assert.match(source, /chartMode === "flat" \? " timeline-shell--flat" : ""/)
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   // Flat: the row shrinks to the state tile; the tiles row otherwise grows with the state list.
   assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; min-height: 0; \}/)
 })
@@ -661,6 +662,6 @@ test("state keeps every metric and the chart legend carries the reading and seve
   assert.match(html, /tile-empty" role="status">events\.marks\.none</)
   const warning = requestTimeline.render("ready", health(60), "preview", { selectedLane: null, primaryLane: "health", lanePoints: [] })
   assert.match(warning, /data-tone="warning"/)
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.match(styles, /\.timeline-shell\.timeline-shell--events \{ grid-template-columns: 330px minmax\(0, 1fr\) 300px; \}/)
 })

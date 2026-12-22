@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -85,13 +86,13 @@ test("Overview passport renders as an info tile keeping its chips", async () => 
   const source = await readFile(new URL("../src/postgres-overview.tsx", import.meta.url), "utf8")
   assert.match(source, /<Tile\n\s+className="vitals-passport"\n\s+kind="info"\n\s+t=\{t\}\n\s+testid="vitals-passport"\n\s+title=\{t\("pg\.vitals\.passport"\)\}/)
   assert.match(source, /data-testid="vitals-setting-changes"/)
-  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const css = await readStyles()
   assert.match(css, /\.vitals-passport \{ grid-column: 1 \/ -1;/)
   assert.match(css, /\.vitals-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
 })
 
 test("Vital rows lay out on the fixed five-column grid (label · value · stats · sparkline · reading) with a two-line narrow fallback", async () => {
-  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const css = await readStyles()
   assert.match(css, /\.vital-row \{ align-items: center; border-bottom: 1px solid var\(--color-line\); column-gap: 12px; display: grid; grid-template-columns: 220px max-content max-content minmax\(120px, 1fr\) 72px; min-height: 30px; \}/)
   assert.match(css, /\.vital-label \{ color: var\(--color-fg3\); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/)
   assert.match(css, /\.vital-row:hover \.label-help,/)

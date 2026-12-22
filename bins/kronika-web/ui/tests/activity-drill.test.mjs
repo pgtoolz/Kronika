@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -169,7 +170,7 @@ test("Statements scope widens to every statement only for explicit navigation", 
 
 test("ActivityPanel keeps its ledger controls on the activity tile", async () => {
   const source = await readFile(new URL("../src/activity.tsx", import.meta.url), "utf8")
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   const panel = source.slice(source.indexOf("function ActivityPanel"), source.indexOf("function ActivityRow"))
   assert.match(panel, /<Tile[\s\S]*kind="activity"/)
   assert.match(panel, /title=\{<button(?=[^>]*aria-expanded)(?=[^>]*data-testid="activity-toggle")[^>]*>/)

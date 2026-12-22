@@ -174,7 +174,7 @@ test("a relation panel keeps the Inspector open rather than closing it on its ow
 test("a backend's OS process is its own Inspector panel, fetched by PID at the cursor", async () => {
   const fs = await import("node:fs/promises")
   const [view, panel, inspector] = await Promise.all([
-    fs.readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
+    fs.readFile(new URL("../src/postgres-detail.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/detail-process.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/inspector.tsx", import.meta.url), "utf8"),
   ])
@@ -191,7 +191,7 @@ test("a backend's OS process is its own Inspector panel, fetched by PID at the c
 test("statements and plans read each other as peer panels under one identity expression", async () => {
   const fs = await import("node:fs/promises")
   const [view, panels, api] = await Promise.all([
-    fs.readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
+    fs.readFile(new URL("../src/postgres-detail.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/detail-plans.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
   ])

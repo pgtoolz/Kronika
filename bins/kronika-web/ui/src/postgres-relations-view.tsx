@@ -39,7 +39,9 @@ import { PostgresSummary, type PostgresSummaryState } from "./postgres-summary"
 import { SeriesChart } from "./series-chart"
 import type { SearchRequestState } from "./search-request"
 import type { TableRequestPhase } from "./table-request"
-import { chartFormat, chartPointValue, chartScale, chartUnit, chartableColumn, display, postgresByteColumns, tableState } from "./postgres-view"
+import { chartFormat, chartPointValue, chartScale, chartUnit, chartableColumn, postgresByteColumns } from "./postgres-columns"
+import { display } from "./postgres-detail"
+import { tableState } from "./postgres-entity-view"
 
 const NO_RATE_FIELDS: readonly string[] = []
 const RELATION_MACHINE_TEXT = new Set(["amname", "datname", "indexrelname", "relname", "schemaname", "tablespace"])
