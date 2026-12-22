@@ -75,6 +75,7 @@ import { keyboardTargetOwnsArrows, overlayShortcut } from "./keyboard"
 import { Login } from "./login"
 import { McpPanel } from "./mcp-connect"
 import { MobileControls } from "./mobile-controls"
+import { sampleAtOrBefore } from "./series-chart"
 import { floorHour, interpolate, processKey, processLens, rawText, value, type Lens, type Locale } from "./model"
 import { planRequest, statementRequest, type PlanLens, type StatementLens } from "./postgres-metrics"
 import { relationRequest, type RelationGroup, type RelationLens, type RelationNavigation } from "./postgres-relations"
@@ -862,6 +863,9 @@ function App({ locale, onLocale, t }: {
     : timelineEntry.lens === "cpu" ? "cpu_busy" : timelineEntry.lens === "memory" ? "memory" : timelineEntry.lens === "disk" ? "io_stall"
     : data.lanePoints.some((point) => point.lane === "pg_running" && point.value !== null) ? "pg_running" : "health"
   const addressLane = timelineLane ?? (viewOf(source, pgSection) === timelineEntry.view && lens === timelineEntry.lens ? null : timelinePrimary)
+  const mobileDiskPoint = addressLane === "disk_busy" || addressLane === "host_disk"
+    ? sampleAtOrBefore(data.lanePoints.filter((point) => point.lane === "disk_busy" && (addressLane !== "host_disk" || point.device?.scope === 0 || point.value === null)), cursor)
+    : null
   const address = useMemo(() => writeAddress({
     at: cursor === 0 ? null : cursor,
     view: viewOf(source, pgSection),
@@ -1147,7 +1151,7 @@ function App({ locale, onLocale, t }: {
         {t(`nav.${visibleSource}`)}
         {visibleSource === "postgresql" ? ` · ${t(`pg.section.${pgSection}`)}` : ""}
       </p>
-      {!loading && error === null && hour !== null && <MobileControls filtered={find !== ""} onOpenChart={openChart} onSearch={setMobileSearch} searchOpen={mobileSearch} t={t} />}
+      {!loading && error === null && hour !== null && <MobileControls disk={mobileDiskPoint?.device === undefined ? null : { label: mobileDiskPoint.device.name ?? `${mobileDiskPoint.device.major}:${mobileDiskPoint.device.minor}`, onOpen: () => timelineActions.disk(mobileDiskPoint) }} filtered={find !== ""} onOpenChart={openChart} onSearch={setMobileSearch} searchOpen={mobileSearch} t={t} />}
       {loading && <HourSkeleton locale={locale} progress={loadProgress} t={t} />}
       {!loading && error !== null && <StateCard message={t("status.error")} />}
       {!loading && error === null && hour !== null && <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} />}

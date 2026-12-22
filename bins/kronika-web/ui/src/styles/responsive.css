@@ -36,6 +36,11 @@
   .process-summary-inline > div { padding-left: 6px; padding-right: 6px; }
 }
 
+@media (min-width: 521px) and (max-width: 760px) {
+  .app-shell:not(.inspector-chart-open) .workspace > .timeline-preview { height: 124px; min-height: 124px !important; }
+}
+
+
 @media (max-width: 520px) {
   .mobile-controls {
     align-items: center;

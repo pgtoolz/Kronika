@@ -41,6 +41,7 @@ import {
   timelineRecords,
 } from "./artifact-records.mjs"
 import { slowQueryEventRecords } from "./artifact-system-records.mjs"
+import { settleLayout } from "./artifact-geometry.mjs"
 
 test("the minified artifact restores and clears its opaque browser session", { timeout: 60_000 }, async () => {
   const html = gunzipSync(await readFile(ARTIFACT))
@@ -376,6 +377,7 @@ test("clustered Locks graphs remain exactly selectable and dense metric names us
       await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 800, mobile: false, width })
       await cdp.send("Page.navigate", { url: `${origin}/?at=${AT}&view=pg.locks&lane=pg_lock_waiting` })
       await cdp.waitFor(`${cluster}?.options.length === 3`, "two exact clustered graphs")
+      await settleLayout(cdp)
       await cdp.evaluate(`document.querySelector('[data-testid="locale-${locale}"]').click()`)
       assert.equal(await cdp.evaluate(`document.querySelector('[data-marker-count]') === null`), true, "Locks lane owns its marker track")
       const options = await cdp.evaluate(`[...${cluster}.options].map(option => ({ value: option.value, label: option.textContent, disabled: option.disabled }))`)
@@ -385,7 +387,7 @@ test("clustered Locks graphs remain exactly selectable and dense metric names us
       assert.match(options[2].label, locale === "en" ? /00:50.*2 waiting PIDs.*1 blocking PIDs/ : /00:50.*ожидают 2 PID.*блокируют 1 PID/)
       for (const index of [0, 1, 0, 0]) {
         const before = await cdp.evaluate(at)
-        const bounds = await cdp.evaluate(`(() => { const element = ${cluster}, box = element.getBoundingClientRect(), track = element.closest('[data-testid="chart-marker-track"]').getBoundingClientRect(); return { hit: document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element, left: box.left, right: box.right, trackLeft: track.left, trackRight: track.right } })()`)
+        const bounds = await cdp.evaluate(`(() => { const element = ${cluster}; element.scrollIntoView({ block: "nearest" }); const box = element.getBoundingClientRect(), track = element.closest('[data-testid="chart-marker-track"]').getBoundingClientRect(); return { hit: document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element, left: box.left, right: box.right, trackLeft: track.left, trackRight: track.right } })()`)
         assert.equal(bounds.hit, true, JSON.stringify(bounds))
         assert.ok(bounds.left >= bounds.trackLeft && bounds.right <= bounds.trackRight, JSON.stringify(bounds))
         await clickCenter(cdp, selector)
