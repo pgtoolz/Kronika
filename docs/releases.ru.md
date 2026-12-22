@@ -4,24 +4,29 @@
 
 ## Релиз
 
-Скачайте [Kronika 1.3.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.3.0)
+Скачайте [Kronika 1.4.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.4.0)
 для Linux x86-64 или ARM64. Также можно [собрать программы из исходников](build.ru.md)
 или использовать [сборку для разработки](#development-builds).
 
 <a id="download"></a>
 ## Архивы
 
-Архивы версии 1.3.0:
+Архивы версии 1.4.0:
 
 | Архитектура | Архив |
 | --- | --- |
-| x86-64 | [kronika-1.3.0-x86_64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.3.0/kronika-1.3.0-x86_64-unknown-linux-musl.tar.gz) |
-| ARM64 | [kronika-1.3.0-aarch64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.3.0/kronika-1.3.0-aarch64-unknown-linux-musl.tar.gz) |
+| x86-64 | [kronika-1.4.0-x86_64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-1.4.0-x86_64-unknown-linux-musl.tar.gz) |
+| ARM64 | [kronika-1.4.0-aarch64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-1.4.0-aarch64-unknown-linux-musl.tar.gz) |
 
 У каждого архива есть файл контрольной суммы `.tar.gz.sha256`.
 [Скачайте и распакуйте архив](../INSTALL.ru.md#1-скачивание-и-распаковка), затем
 [установите программы](../INSTALL.ru.md#2-установка).
-[Интерактивный пример](https://pgtoolz.github.io/Kronika/).
+
+Чтобы попробовать Kronika без установки, [откройте пример](https://pgtoolz.github.io/Kronika/)
+или скачайте [kronika-v1.4.0.html](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html)
+и [контрольную сумму SHA-256](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html.sha256).
+В каталоге загрузки выполните `sha256sum --check kronika-v1.4.0.html.sha256`,
+затем откройте HTML-файл в браузере. Отчёт работает без сети.
 
 ## Состав и идентификация
 
@@ -92,6 +97,9 @@ PNG-иллюстрации, светлые и тёмные SVG-схемы, ре�
 [`make ui-browser-check`](build.ru.md#регрессия-chromium-и-webkit), которая
 исполняет production-артефакты в Chromium и Playwright WebKit; приёмка нативного
 Safari и физических устройств остаётся отдельной.
+
+В [GitHub Pages](../.github/workflows/pages.yml) проверенный автономный отчёт
+и его контрольная сумма доступны 14 дней в артефакте `kronika-<source_revision>-html`.
 
 Войдите в учётную запись через [GitHub CLI](https://cli.github.com/manual/gh_run_download)
 и выберите успешный запуск для нужной ревизии исходников:

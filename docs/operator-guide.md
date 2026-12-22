@@ -2,7 +2,7 @@
 
 [Русская версия](operator-guide.ru.md) · [Controls](features.md#controls) · [Metric reference](features.md)
 
-The four cases use the recorded Linux/PostgreSQL demo workload on **5 September 2026, 19:00–20:00 UTC**. Figures are from the linked HTML; displayed values are rounded. [Install and record your own host](../INSTALL.md).
+The four examples use the Linux and PostgreSQL demo recording from **5 September 2026, 19:00–20:00 UTC**. Links open the archived 1.2.0 report. Screenshots show the same recording in 1.4.0. Displayed values are rounded. [Install and record your own host](../INSTALL.md).
 
 ## Select time and an object
 
@@ -46,7 +46,7 @@ The [Linux reference](metrics-linux.md) defines effective ceilings, PSI units, d
 
 [Processes CPU, 19:03:39 UTC](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.0.html?at=1788635019201666&lens=cpu)
 
-![Whole-hour command Activity and Processes CPU](images/processes.png)
+![Whole-hour command Activity and Processes CPU](images/guide-processes.png)
 
 1. Open **Processes → CPU → Activity → CPU time** with **Global** scale.
 2. Click `postgres` to apply its command filter. Clear the chip, select PID **64**, command `/usr/local/bin/kronika-demo`, and open its CPU history.
@@ -73,7 +73,7 @@ select id, status, total_cents from shop.orders
 where customer_id = $1 order by placed_at desc limit $2
 ```
 
-![Statement SQL, interval rates and hour contribution](images/statements.png)
+![Statement SQL and interval rates](images/guide-statements.png)
 
 | Readout | Formula |
 | --- | --- |
@@ -87,11 +87,11 @@ where customer_id = $1 order by placed_at desc limit $2
 3. Use **Open plans** and choose Plan ID **`1544266440`**. Inspector contains `Parallel Seq Scan on orders`, `Sort` on `placed_at DESC`, `Gather Merge`, `Limit`, `Workers Planned: 1` and `(customer_id = 4244)`.
 4. Use **Related statements** or browser Back. Open **Tables**, apply `schema:shop AND table_name:orders`, select **Access**, **Size and buffers**, then the relation's Indexes.
 
-![Stored plan text and related query](images/plans.png)
+![Stored plan text and related query](images/guide-plans.png)
 
 ## 4. Blocker chain and backend state
 
-[Locks, 19:00:33 UTC](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.0.html?at=1788634833931637&view=pg.locks)
+[Locks, 19:00:23 UTC](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.0.html?at=1788634823919644&view=pg.locks)
 
 ![Root holder and two waiters](images/locks.png)
 

@@ -10,14 +10,21 @@ Linux либо записывает только данные PostgreSQL с ло
 
 ![Использование CPU и значения показателей процессов за записанный час](docs/images/processes.png)
 
-[Открыть интерактивный пример](https://pgtoolz.github.io/Kronika/).
+[Открыть интерактивный пример](https://pgtoolz.github.io/Kronika/) ·
+[Скачать автономный HTML 1.4.0](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html) ·
+[SHA-256](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html.sha256)
 
 Запись за 21 сентября 2026 года, 08:59:46–09:59:46 UTC:
-[Processes](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=processes) · [Statements](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=pg.statements) · [Plans](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=pg.plans) · [Host](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=host) · [Events](https://pgtoolz.github.io/Kronika/reports/kronika-v1.2.4.html?at=1789984000000000&view=events).
+[Processes](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=processes&lens=cpu&lane=cg_cpu_share) ·
+[Activity](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=pg.activity) ·
+[Statements](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=pg.statements) ·
+[Plans](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=pg.plans) ·
+[Host](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=host.overview) ·
+[Events](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=events).
 
 ## Установка и запуск
 
-[Установите Kronika 1.2.4](INSTALL.ru.md) из [архива для Linux](docs/releases.ru.md#download)
+[Установите Kronika 1.4.0](INSTALL.ru.md) из [архива для Linux](docs/releases.ru.md#download)
 или [соберите из исходников](docs/build.ru.md).
 
 Выберите `local` для метрик Linux и, при необходимости, PostgreSQL в той же VM
@@ -120,8 +127,8 @@ sudo /usr/local/bin/kronika-web --storage-dir /var/lib/kronika \
 | Overview, Activity, Locks, Vacuum — работа PostgreSQL | Общая нагрузка, сеансы и ожидания, цепочки блокировок, длительность запросов и транзакций, ход очистки таблиц. | [Метрики PostgreSQL](docs/metrics-postgresql.ru.md) |
 | Statements и Plans — запросы и планы | Число вызовов, время выполнения и планирования, чтение страниц и временных файлов, запись журнала WAL, текст SQL и плана. | [Метрики PostgreSQL](docs/metrics-postgresql.ru.md) |
 | Databases, Tables, Indexes — объекты PostgreSQL | Настройки, размеры, чтение и изменение данных, обслуживание и возраст транзакций. Объединение объектов по базе, схеме и табличному пространству. | [Метрики PostgreSQL](docs/metrics-postgresql.ru.md) |
-| Events — события | Группы похожих сообщений PostgreSQL/PgBouncer, время, длительность и записанный контекст событий, отметки метрик. | [Управление интерфейсом](docs/features.ru.md) |
-| Время и графики | Выбор часа и момента внутри него, изменение показателей, карты активности, итоговые значения и распределение измерений. | [Время и вычисления](docs/metrics-time.ru.md) |
+| Events — события | Диагностические сигналы и записи журналов PostgreSQL/PgBouncer. Переход от отметки Deadlocks к записи журнала при однозначном совпадении. | [Управление интерфейсом](docs/features.ru.md) |
+| Время и графики | Общая шкала времени сохраняет показатель и курсор при смене раздела. Сравнение до трёх показателей за час или пять минут, карты активности и распределения. | [Время и вычисления](docs/metrics-time.ru.md) |
 
 [Руководство по интерфейсу](docs/features.ru.md) описывает выбор показателей,
 группировку, поиск, сортировку, просмотр подробностей (Inspector), графики

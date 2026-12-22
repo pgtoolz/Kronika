@@ -2,7 +2,7 @@
 
 [Русская версия](changelog.ru.md)
 
-## Unreleased
+## [1.4.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.4.0)
 
 ### Web interface
 

@@ -4,24 +4,29 @@
 
 ## Release
 
-Download [Kronika 1.3.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.3.0)
+Download [Kronika 1.4.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.4.0)
 for Linux x86-64 or ARM64. You can also [build from source](build.md) or use a
 [development build](#development-builds).
 
 <a id="download"></a>
 ## Archives
 
-Release archives for 1.3.0:
+Release archives for 1.4.0:
 
 | Architecture | Archive |
 | --- | --- |
-| x86-64 | [kronika-1.3.0-x86_64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.3.0/kronika-1.3.0-x86_64-unknown-linux-musl.tar.gz) |
-| ARM64 | [kronika-1.3.0-aarch64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.3.0/kronika-1.3.0-aarch64-unknown-linux-musl.tar.gz) |
+| x86-64 | [kronika-1.4.0-x86_64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-1.4.0-x86_64-unknown-linux-musl.tar.gz) |
+| ARM64 | [kronika-1.4.0-aarch64-unknown-linux-musl.tar.gz](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-1.4.0-aarch64-unknown-linux-musl.tar.gz) |
 
 Each archive has a matching `.tar.gz.sha256` checksum file. See
 [download and extraction](../INSTALL.md#1-download-and-extract), then
 [install the extracted programs](../INSTALL.md#2-install).
-[Interactive preview](https://pgtoolz.github.io/Kronika/).
+
+To try Kronika without installing it, [open the demo](https://pgtoolz.github.io/Kronika/)
+or download [kronika-v1.4.0.html](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html)
+and its [SHA-256 checksum](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html.sha256).
+Run `sha256sum --check kronika-v1.4.0.html.sha256` in the download directory,
+then open the HTML file in a browser. The report works offline.
 
 <a id="members-and-identity"></a>
 ## Archive contents and build version
@@ -88,6 +93,9 @@ Safari/WebKit compatibility is guarded by the mandatory development check
 [`make ui-browser-check`](build.md#chromium-and-webkit-regression), which runs
 production artifacts in Chromium and Playwright WebKit; native Safari and
 physical-device acceptance remain separate.
+
+The [Pages workflow](../.github/workflows/pages.yml) provides the tested offline
+report and its checksum as `kronika-<source_revision>-html` for 14 days.
 
 With an authenticated [GitHub CLI](https://cli.github.com/manual/gh_run_download),
 select a successful workflow run for the source revision you want:

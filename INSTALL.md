@@ -8,14 +8,14 @@ inspect or extract part of a recording and `kronika-report` to create an HTML re
 
 ## 1. Download and extract
 
-Download the [1.2.4 release archive](https://github.com/pgtoolz/Kronika/releases/tag/v1.2.4)
+Download the [1.4.0 release archive](https://github.com/pgtoolz/Kronika/releases/tag/v1.4.0)
 for your architecture. The commands below use x86-64. For ARM64, set
 `target=aarch64-unknown-linux-musl`.
 
 ```sh
 target=x86_64-unknown-linux-musl
-archive="kronika-1.2.4-$target.tar.gz"
-curl -fLO "https://github.com/pgtoolz/Kronika/releases/download/v1.2.4/$archive"
+archive="kronika-1.4.0-$target.tar.gz"
+curl -fLO "https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/$archive"
 tar -xzf "$archive"
 cd "${archive%.tar.gz}"
 ```
