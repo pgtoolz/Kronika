@@ -1,11 +1,12 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 test("metric selection and help use sibling controls", async () => {
   const [timeline, system] = await Promise.all([
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
+    readUiSource("timeline.tsx", "timeline-series.tsx"),
+    readUiSource("system-view.tsx", "system-panel.tsx"),
   ])
   assert.match(timeline, /className="lane-select[^"]*"[\s\S]*?<\/button>\s*<LabelHelp[^>]*iconOnly/)
   assert.doesNotMatch(timeline, /<button(?:(?!<\/button>)[\s\S])*<LabelHelp/)
@@ -14,13 +15,13 @@ test("metric selection and help use sibling controls", async () => {
 
 test("narrow controls stay bounded and coarse-pointer table help is immediately reachable", async () => {
   const [styles, picker, entityTable, help] = await Promise.all([
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readStyles(),
     readFile(new URL("../src/hour-picker.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/help.tsx", import.meta.url), "utf8"),
   ])
   assert.match(picker.match(/<div[^>]*data-testid="hour-popover"[^>]*>/s)?.[0] ?? "", /\bfixed\b/)
-  assert.match(styles, /\.lensbar \{ flex-wrap: wrap;/)
+  assert.match(styles, /\.section-bar \{ flex-wrap: wrap;/)
   assert.match(help, /coarse:\[\.entity-header-cell>&\]:opacity-100 coarse:\[\.entity-header-cell>&\]:pointer-events-auto/)
   // 36x36 around a 14px mark: the mark steps in by its own reach so the target
   // fits inside the cell instead of being clipped by the column edge.
@@ -32,13 +33,16 @@ test("narrow controls stay bounded and coarse-pointer table help is immediately 
   assert.match(entityTable, /estimateSize: \(\) => rowHeight/)
   assert.match(entityTable, /useLayoutEffect\(\(\) => virtual\.measure\(\), \[rowHeight, virtual\]\)/)
   assert.match(entityTable, /coarse:h-11/)
-  assert.match(styles, /\.lens-tabs > button, \.pg-tabs > button \{ min-height: 44px; \}/)
+  assert.match(styles, /\.section-bar__tabs > button \{ min-height: 44px; \}/)
+  assert.match(styles, /\.lens-tabs > button, \.pg-lens-head \.lens-tabs > button, \.pg-tabs > button \{ min-height: 44px; \}/)
+  assert.match(styles, /@media \(pointer: fine\) \{[\s\S]*?\.pg-lens-head \.lens-tabs > button \{ min-height: 26px; \}/)
+  assert.match(styles, /@media \(pointer: fine\) \{\n  \.use-expansion__chart > \.lens-tabs > button \{ min-height: 26px; \}\n\}/)
   assert.doesNotMatch(help, /w-11/)
 })
 
 test("Statements data and scope copy never use the 11px label face", async () => {
-  const postgres = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
-  const scope = postgres.match(/function StatementMonitorScope[\s\S]*?\n}\n\nconst ACTIVITY_PID/)?.[0] ?? ""
+  const postgres = await readUiSource("postgres-view.tsx", "postgres-entity-view.tsx")
+  const scope = postgres.match(/function StatementMonitorScope[\s\S]*?\n}\n/)?.[0] ?? ""
   assert.match(scope, /text-\[12px\]/)
   assert.doesNotMatch(scope, /\btext-xs\b/)
   assert.match(postgres, /section === "pg_stat_statements" \? "\[&_\.entity-cell\]:text-sm" : undefined/)
@@ -47,7 +51,7 @@ test("Statements data and scope copy never use the 11px label face", async () =>
 test("history placeholders are compact and name loading, error, and empty states", async () => {
   const [chart, styles, en, ru] = await Promise.all([
     readFile(new URL("../src/series-chart.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readStyles(),
     readFile(new URL("../i18n/en.yaml", import.meta.url), "utf8"),
     readFile(new URL("../i18n/ru.yaml", import.meta.url), "utf8"),
   ])

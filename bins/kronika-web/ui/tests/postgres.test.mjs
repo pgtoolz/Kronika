@@ -1,3 +1,4 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -173,7 +174,7 @@ test("activity keeps a compact operator table and uses relative detail durations
   )
   assert.deepEqual(
     helpers.ACTIVITY_COLUMNS.map(({ field }) => field),
-    ["pid", "datname", "usename", "query", "query_duration_ms", "transaction_duration_ms", "application_name", "client_addr", "state", "wait_event_type", "wait_event"],
+    ["pid", "datname", "usename", "query", "query_duration_ms", "transaction_duration_ms", "state", "wait_event_type", "wait_event", "application_name", "client_addr"],
   )
   for (const field of ["backend_type", "leader_pid", "query_id", "backend_xid_age", "backend_xmin_age"]) {
     assert.equal(helpers.ACTIVITY_COLUMNS.some((column) => column.field === field), false)
@@ -188,7 +189,7 @@ test("activity keeps a compact operator table and uses relative detail durations
   assert.deepEqual(helpers.activityColumns(false), helpers.ACTIVITY_COLUMNS)
   assert.deepEqual(helpers.activityColumns(true).slice(0, 4).map(({ field }) => field), ["pid", "backend_type", "datname", "usename"])
   assert.deepEqual(helpers.ACTIVITY_DEFAULT_ORDER, { column: "query_duration_ms", descending: true })
-  const viewSource = await import("node:fs/promises").then((fs) => fs.readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"))
+  const viewSource = await readUiSource("postgres-columns.tsx", "postgres-activity-view.tsx", "postgres-detail.tsx")
   assert.match(viewSource, /column\.field !== "backend_age_ms"/)
 })
 
@@ -276,7 +277,7 @@ test("Activity history is PID-only and loads the complete selected hour", async 
     [1_500, 2_500],
   )
 
-  const source = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("postgres-history.ts", "postgres-detail.tsx")
   assert.match(source, /section === "pg_stat_activity"[^\n]*return \["pid"\]/)
   assert.match(source, /section === "pg_stat_activity"\s*\n\s*\? await loadSeries\(hour, section, filters, request\.fields, signal\)/)
   assert.doesNotMatch(source, /activity \? \["backend_start"|\["pid", "backend_start"\]/)
@@ -403,7 +404,7 @@ test("dense PostgreSQL columns and the Plans tab stay available by section", asy
   for (const field of ["planid", "queryid", "plan_summary", "calls", "calls_per_second", "execution_ms_per_second", "rows_per_second", "queryid_stat_statements"]) {
     assert.equal(planFields.includes(field), true)
   }
-  const source = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("postgres-view.tsx", "postgres-activity-view.tsx", "postgres-entity-view.tsx", "postgres-history.ts", "postgres-detail.tsx")
   assert.match(source, /id: "plans"[\s\S]*sections: \["pg_store_plans", "pg_store_plans_info"\]/)
   assert.match(source, /tab\.id === "plans"/)
   assert.match(source, /pg-plans-empty/)
@@ -544,7 +545,7 @@ test("every non-obvious PostgreSQL dense header has exact EN/RU help", async () 
     assert.equal(Object.hasOwn(russian, column.help), true, column.help)
     if (column.help.startsWith("pg.vacuum.")) usedVacuumHelp.add(column.help)
   }
-  const postgresViewSource = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  const postgresViewSource = await readFile(new URL("../src/postgres-vacuum-view.tsx", import.meta.url), "utf8")
   for (const match of postgresViewSource.matchAll(/pg\.vacuum\.load(\.[a-z_]+)?\.help/g)) {
     assert.equal(Object.hasOwn(english, match[0]), true, match[0])
     assert.equal(Object.hasOwn(russian, match[0]), true, match[0])
@@ -622,7 +623,7 @@ test("later pages report the accumulated loaded count without inflating the elig
 })
 
 test("dense paging resets, ignores stale work, and preserves retry state", async () => {
-  const source = await readFile(new URL("../src/app.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("app.tsx", "app-state.ts", "app-processes.ts")
   assert.match(source, /const generation = \+\+snapshotGeneration\.current/)
   assert.match(source, /const stale = \(\) => controller\.signal\.aborted \|\| generation !== snapshotGeneration\.current/)
   assert.match(source, /const requestOrder = visibleSource === "processes"[\s\S]*const snapshotTarget = [\s\S]*snapshotTargetKey\(snapshotGroups, cursor, requestOrder, denseOptions\)/)
@@ -659,7 +660,7 @@ test("an exact finding never opens PostgreSQL detail without an explicit row sel
 })
 
 test("an off-page finding is contextualized without appending to the ranked page", async () => {
-  const source = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  const source = await readFile(new URL("../src/postgres-entity-view.tsx", import.meta.url), "utf8")
   assert.match(source, /contextualRows\(ranked, activeContext, exactFocus\)/)
   assert.doesNotMatch(source, /\[\.\.\.ranked,[^\]]*focus/)
   assert.match(source, /contextLabel=\{activeContext\?\.label\}/)
@@ -696,4 +697,24 @@ test("database totals omit PostgreSQL's shared-object statistics row", () => {
   const shared = { ...row("1003001", { datid: 0 }), logicalName: "pg_stat_database" }
   const database = { ...row("1003001", { datid: 16_384 }), logicalName: "pg_stat_database" }
   assert.equal(helpers.postgresDatabaseCount([shared, database]), 1)
+})
+
+test("PostgreSQL lens bars are tile header rows with segmented tabs and right-aligned counters", async () => {
+  const source = await readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<div className="tile-head pg-lens-head">/)
+  assert.match(source, /className="lens-tabs max-\[760px\]:w-full[^"]*" role="group" aria-label=\{t\("pg\.lens\.label"\)\}/)
+  assert.match(source, /aria-pressed=\{active === choice\} data-testid=\{`\$\{prefix\}-lens-\$\{choice\}`\}/)
+  assert.match(source, /<div className="ml-auto flex min-w-0 items-center">\{summary\}/)
+  const css = await readStyles()
+  assert.match(css, /\.tile-head \{[^}]*background: var\(--color-head\);[^}]*min-height: var\(--h-th\);[^}]*\}/)
+  assert.match(css, /\.pg-lens-head \.lens-tabs > button \{ min-height: 26px; \}/)
+})
+
+test("Vacuum and Locks search rows use the table-tile head band", async () => {
+  const source = await readFile(new URL("../src/postgres-vacuum-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<div className="tile-head pg-vacuum-head">/)
+  const css = await readStyles()
+  assert.match(css, /\.pg-entity-layout > \.entity-table > \[data-search-surface\]:first-child/)
+  assert.match(css, /\.pg-entity-main > \.entity-table > \[data-search-surface\]:first-child/)
+  assert.match(css, /\.tile--data > \.tile__body > \[data-search-surface\]/)
 })

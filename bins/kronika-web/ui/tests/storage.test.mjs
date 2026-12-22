@@ -1,3 +1,4 @@
+import { readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile, readdir } from "node:fs/promises"
 import test from "node:test"
@@ -129,7 +130,7 @@ test("all UI storage callers use the guarded shared instance", async () => {
     assert.doesNotMatch(source, /\blocalStorage\b/, `${name} must not touch the storage getter directly`)
   }
 
-  const app = await readFile(new URL("app.tsx", src), "utf8")
+  const app = await readUiSource("app.tsx", "app-state.ts")
   assert.match(app, /import { persistentStorage } from "\.\/storage"/)
   assert.match(app, /loadDisplayTimeZone\(persistentStorage\)/)
   assert.match(app, /saveDisplayTimeZone\(persistentStorage, displayZone\)/)

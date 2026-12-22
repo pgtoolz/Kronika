@@ -8,12 +8,13 @@ export function DetailList({ children, className }: { readonly children: ReactNo
   return <dl className={`m-0 mt-2${className === undefined ? "" : ` ${className}`}`}>{children}</dl>
 }
 
-export function DetailRow({ children, term, valueRole = "semantic" }: {
+export function DetailRow({ children, field, term, valueRole = "semantic" }: {
+  readonly field?: string
   readonly children: ReactNode
   readonly term: ReactNode
   readonly valueRole?: DetailValueRole | undefined
 }) {
-  return <div className="detail-row max-[520px]:detail-row-stacked">
+  return <div data-field={field} className="detail-row max-[520px]:detail-row-stacked">
     <dt className="detail-dt">{term}</dt>
     <dd className={valueRole === "machine" ? "detail-dd detail-dd-machine" : "detail-dd"} data-value-role={valueRole}>{children}</dd>
   </div>

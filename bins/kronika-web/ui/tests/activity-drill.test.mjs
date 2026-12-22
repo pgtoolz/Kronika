@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -30,15 +31,21 @@ for (const columns of [12, 60]) {
       const strip = activity.ActivityStrip({ cells, cursor: from, hour: HOUR, intervals: recorded, max: columns, onCursor: (at) => picked.push(at) })
       const rects = strip.props.children[0]
       assert.equal(strip.props.viewBox, "0 0 100 8")
+      // A partly recorded hour (at most 60 % of it) opens on its recorded window; a full hour keeps the hour.
+      const span = to - from
+      const fitted = span <= 0.6 * HOUR_MICROS
+      const axisStart = fitted ? Math.floor(from / 60_000_000) * 60_000_000 : HOUR
+      const axisSpan = HOUR + HOUR_MICROS - axisStart
+      const at = (time) => ((time - axisStart) / axisSpan) * 100
       for (const index of [0, Math.floor(columns / 2), columns - 1]) {
         const interval = recorded[index]
-        const width = ((interval.end - interval.start + 1) / HOUR_MICROS) * 100
-        assert.equal(rects[index].props.x, ((interval.start - HOUR) / HOUR_MICROS) * 100 + width * 0.05)
-        assert.equal(rects[index].props.width, width * 0.9)
+        const width = ((interval.end - interval.start + 1) / axisSpan) * 100
+        assert.equal(rects[index].props.x, at(interval.start) + width * 0.04)
+        assert.equal(rects[index].props.width, width * 0.92)
         assert.equal(activity.cursorColumnOf(interval.start, recorded), index)
         assert.equal(activity.cursorColumnOf(interval.end, recorded), index)
         const time = Math.floor((interval.start + interval.end) / 2)
-        strip.props.onClick({ stopPropagation() {}, clientX: 10 + ((time - HOUR) / HOUR_MICROS) * 1000, currentTarget: { getBoundingClientRect: () => ({ left: 10, width: 1000 }) } })
+        strip.props.onClick({ stopPropagation() {}, clientX: 10 + ((time - axisStart) / axisSpan) * 1000, currentTarget: { getBoundingClientRect: () => ({ left: 10, width: 1000 }) } })
         assert.equal(picked.at(-1), interval.end)
         assert.equal(cells[activity.cursorColumnOf(picked.at(-1), recorded)], cells[index])
       }
@@ -48,8 +55,8 @@ for (const columns of [12, 60]) {
       if (partial) {
         strip.props.onClick({ stopPropagation() {}, clientX: 10, currentTarget: { getBoundingClientRect: () => ({ left: 10, width: 1000 }) } })
         assert.equal(picked.length, 3)
-        assert.ok(rects[0].props.x > 58)
-        assert.ok(rects.at(-1).props.x + rects.at(-1).props.width < 76)
+        assert.ok(rects[0].props.x >= 0 && rects[0].props.x < 1)
+        assert.ok(rects.at(-1).props.x + rects.at(-1).props.width <= 100)
       }
     })
   }
@@ -159,4 +166,21 @@ test("Statements scope widens to every statement only for explicit navigation", 
   // The table no longer filters rows on the client: the exact count comes from the page trailer.
   assert.doesNotMatch(view, /transformRows=\{statementTransform\}|statusRowCount=\{monitorQueriesVisible/)
   assert.match(app, /denseRequest\.section === "pg_stat_statements" \? statementScope\.scope : undefined/)
+})
+
+test("ActivityPanel keeps its ledger controls on the activity tile", async () => {
+  const source = await readFile(new URL("../src/activity.tsx", import.meta.url), "utf8")
+  const styles = await readStyles()
+  const panel = source.slice(source.indexOf("function ActivityPanel"), source.indexOf("function ActivityRow"))
+  assert.match(panel, /<Tile[\s\S]*kind="activity"/)
+  assert.match(panel, /title=\{<button(?=[^>]*aria-expanded)(?=[^>]*data-testid="activity-toggle")[^>]*>/)
+  assert.equal(panel.match(/data-testid="activity-toggle"/g)?.length, 1)
+  assert.match(panel, /<button aria-pressed=\{cut\.id === candidate\.id\}[^>]*data-testid=\{`activity-cut-/)
+  assert.match(panel, /<button aria-pressed=\{scale === "global"\} data-testid="activity-scale-global"/)
+  assert.match(panel, /<button aria-pressed=\{scale === "row"\} data-testid="activity-scale-row"/)
+  assert.match(panel, /<button[^>]*aria-pressed=\{maximized\}[^>]*data-testid="activity-maximize"/)
+  for (const testid of ["activity-toggle", "activity-cut-", "activity-scale-global", "activity-scale-row", "activity-maximize", "activity-top-count", "activity-heading-context"]) {
+    assert.ok(panel.includes(testid), testid)
+  }
+  assert.match(styles, /\.activity-block:not\(\.tile\) > header button:first-child/)
 })

@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -104,7 +105,7 @@ test("the frame stays while a metric resolves and collapses only for an hour wit
   const [source, chart, styles] = await Promise.all([
     readFile(new URL("../src/series-chart.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readStyles(),
   ])
   assert.equal((source.match(/<UPlotChart/g) ?? []).length, 1)
   assert.doesNotMatch(source, /hasData\s*\?/)

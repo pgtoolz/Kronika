@@ -1,3 +1,4 @@
+import { readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -28,9 +29,9 @@ test("history failures remain distinct and late responses cannot replace the tar
 test("full-hour histories refresh on the shared data generation, not cursor movement", async () => {
   const [app, postgres, relations, system] = await Promise.all([
     readFile(new URL("../src/app.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
+    readUiSource("postgres-view.tsx", "postgres-history.ts", "postgres-vacuum-view.tsx"),
     readFile(new URL("../src/postgres-relations-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
+    readUiSource("system-view.tsx", "system-panel.tsx"),
   ])
 
   assert.match(app, /useHistoryRequest\(processHistoryKey, refreshVersion,/)

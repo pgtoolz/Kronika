@@ -6,6 +6,7 @@ import { POSTGRES_OVERVIEW_SECTIONS } from "./postgres-overview"
 
 export interface CursorNavigation {
   readonly pending: boolean
+  readonly missing: SnapshotDirection | null
   readonly step: (direction: SnapshotDirection) => void
 }
 

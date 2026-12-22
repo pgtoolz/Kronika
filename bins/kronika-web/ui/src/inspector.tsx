@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2 } from "lucide-react"
+import { Maximize2, Minimize2, PanelBottom, PanelRight } from "lucide-react"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
@@ -11,6 +11,7 @@ const MIN_WIDTH = 320
 const MAX_WIDTH = 520
 const DEFAULT_WIDTH = 360
 const WIDTH_KEY = "kronika.inspector-width"
+const DOCK_KEY = "kronika.activity-dock"
 const MOBILE_MODAL = "(max-width: 1000px)"
 
 /** The desktop Inspector is a peer panel; only the compact layout is modal. */
@@ -121,7 +122,8 @@ export function InspectorPortal({ autoOpen = true, children, identity, onClose, 
   const dismiss = useRef(onClose)
   dismiss.current = onClose
   useLayoutEffect(() => controller?.register(identity, () => dismiss.current(), title, autoOpen), [autoOpen, controller?.register, identity, title])
-  return controller === null || controller.target === null ? null : createPortal(children, controller.target)
+  if (controller === null) return children
+  return controller.target === null ? null : createPortal(children, controller.target)
 }
 
 // A detail's metric-history section lives on the Inspector's Chart tab, not in
@@ -179,6 +181,7 @@ export function clampWidth(width: number): number {
 }
 
 export function Inspector({
+  dockable = false,
   chart,
   detail,
   detailAvailable,
@@ -190,6 +193,7 @@ export function Inspector({
   title,
   t,
 }: {
+  readonly dockable?: boolean
   readonly chart: ReactNode
   readonly detail: ReactNode
   readonly detailAvailable: boolean
@@ -205,6 +209,11 @@ export function Inspector({
   const [width, setWidth] = useState(() => loadInspectorWidth(persistentStorage))
   const [maximized, setMaximized] = useState(false)
   const modal = useModalMode()
+  const [dock, setDock] = useState<"bottom" | "right">(() => {
+    try { return persistentStorage.getItem(DOCK_KEY) === "right" ? "right" : "bottom" } catch { return "bottom" }
+  })
+  const canDock = dockable && !modal && !maximized
+  const dockAction = dock === "bottom" ? t("inspector.right") : t("inspector.bottom")
   const root = useRef<HTMLElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const resizeCleanup = useRef<(() => void) | null>(null)
@@ -301,7 +310,7 @@ export function Inspector({
 
   return <>
     <button aria-label={t("inspector.close")} className="inspector-scrim" onClick={onClose} type="button" />
-    <aside aria-label={t("inspector.title")} aria-modal={modal || undefined} className={`inspector${maximized ? " inspector-maximized" : ""}`} data-panel={panel} data-testid="inspector" ref={root} role="dialog" style={style} tabIndex={-1}>
+    <aside aria-label={t("inspector.title")} aria-modal={modal || undefined} className={`inspector${maximized ? " inspector-maximized" : ""}`} data-dock={canDock ? dock : undefined} data-panel={panel} data-testid="inspector" ref={root} role="dialog" style={style} tabIndex={-1}>
       <button
         aria-label={t("inspector.resize")}
         aria-orientation="vertical"
@@ -326,7 +335,12 @@ export function Inspector({
         </div>
         <strong title={title}>{title}</strong>
         <div className="flex flex-none items-center gap-1">
-          {panel === "chart" && <button aria-label={t(maximized ? "inspector.restore" : "inspector.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="inspector-maximize" onClick={() => setMaximized((current) => !current)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>}
+          {canDock && <button aria-label={dockAction} title={dockAction} className="inspector-dock" data-testid="inspector-dock" type="button" onClick={() => {
+            const next = dock === "right" ? "bottom" : "right"
+            setDock(next)
+            try { persistentStorage.setItem(DOCK_KEY, next) } catch { /* session only */ }
+          }}>{dock === "bottom" ? <PanelRight size={16} /> : <PanelBottom size={16} />}</button>}
+          {(panel === "chart" || dockable) && <button aria-label={t(maximized ? "inspector.restore" : "inspector.maximize")} aria-pressed={maximized} className="inspector-maximize" data-testid="inspector-maximize" onClick={() => setMaximized((current) => !current)} type="button">{maximized ? <Minimize2 aria-hidden="true" size={13} /> : <Maximize2 aria-hidden="true" size={13} />}</button>}
           <button aria-label={t("common.close")} className="inspector-close" onClick={onClose} type="button">×</button>
         </div>
       </header>

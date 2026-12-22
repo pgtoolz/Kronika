@@ -1,3 +1,4 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -343,6 +344,17 @@ test("System never depends on process rows loaded by another view", async () => 
   assert.match(source, /rows\.length === 0 && activeContext === null/)
 })
 
+test("the Host ledger is a data tile and its group chips are the segmented lens control", async () => {
+  const source = await readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8")
+  // The USE table is a data tile; the request placeholder frame stays inside it.
+  assert.match(source, /<Tile className="system-main mt-0 min-w-0" kind="data" t=\{t\} title=\{t\("use\.title"\)\}>/)
+  assert.match(source, /testId="system-request-state"/)
+  // The expanded group's metric chips are the lens segmented control.
+  assert.match(source, /className="grid min-w-0 gap-\[7px\] use-expansion__chart"/)
+  assert.match(source, /className="lens-tabs max-w-full flex-wrap" role="group"/)
+  assert.match(source, /data-testid=\{`system-metric-\$\{spec\.id\}`\}/)
+})
+
 test("System entity tables keep exact meaning-first orders and rate presentation", () => {
   const fields = Object.fromEntries(helpers.SYSTEM_ENTITIES.map(({ section, columns }) => [section, columns.map(({ field }) => field)]))
   assert.deepEqual(fields.os_diskstats, ["device", "device_id", "reads", "writes", "read_bytes", "write_bytes", "read_latency_ms", "write_latency_ms", "device_busy", "average_queue", "io_in_progress", "disk_mounts", "disk_links"])
@@ -401,7 +413,7 @@ test("System entity headers have exact EN/RU help without obvious or orphan entr
     assert.equal(Object.hasOwn(russian, column.help), true, column.help)
   }
   // The mount pair chart's series carry field help without being columns.
-  const viewSource = await readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8")
+  const viewSource = await readUiSource("system-topology.tsx")
   for (const match of viewSource.matchAll(/system\.field\.([a-z0-9_]+)\.help/g)) usedHelp.add(`system.field.${match[1]}.help`)
   const dictionaryHelp = Object.keys(english).filter((key) => /^system\.field\.[^.]+\.help$/.test(key)).sort()
   assert.deepEqual([...usedHelp].sort(), dictionaryHelp)
@@ -666,12 +678,12 @@ test("the committed hour supplies only honest System metrics with complete histo
 
 test("System is one ledger: rows expand in place and the chart lives on the page", async () => {
   const [source, styles] = await Promise.all([
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readUiSource("system-view.tsx", "system-catalog.ts", "system-sparks.tsx", "system-panel.tsx", "system-topology.tsx"),
+    readStyles(),
   ])
   assert.match(source, /disk: \["io", "filesystems", "topology"\]/)
-  // Container timelines use the selected ancestor's recorded lanes.
-  assert.match(source, /<Timeline cursor=\{cursor\} environment=\{environment\}/)
+  // The shared workspace owns the timeline, not the host view.
+  assert.doesNotMatch(source, /<Timeline\b/)
   assert.doesNotMatch(source, /lane\.startsWith\("pg_"\)/)
   assert.match(source, /EXACT_TIMELINE_METRIC_LANES[^\n]+\["cpu_busy", "cpu_stall", "memory", "disk_busy"\]/)
   assert.doesNotMatch(source, /function groupLane/)
@@ -744,6 +756,8 @@ test("the usage chart draws the recorded share components under its own line", (
 
 test("cgroup tables keep server rate order and a bounded page", () => {
   assert.equal(helpers.cgroupTableSection("cgroup_cpu.cgroup_used_cores"), "os_cgroup_v2_cpu")
+  assert.equal(helpers.cgroupTableSection("cgroup_cpu.cgroup_used_cores", ["os_cgroup_cpu"]), "os_cgroup_cpu")
+  assert.equal(helpers.cgroupTableSection("cgroup_cpu.cgroup_used_cores", ["os_cgroup_cpu", "os_cgroup_v2_cpu"]), "os_cgroup_v2_cpu")
   assert.equal(helpers.cgroupTableSection("cpu_used_cores"), null)
   const cpu = helpers.cgroupTableRequest("os_cgroup_v2_cpu")
   assert.equal(cpu.pageSize, 200)

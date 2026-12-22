@@ -74,7 +74,7 @@ test("keyed snapshot requests make a new target pending and ignore stale settlem
 })
 
 test("entity row stride follows the active pointer target", () => {
-  assert.equal(request.entityRowHeight(false), 24)
+  assert.equal(request.entityRowHeight(false), 26)
   assert.equal(request.entityRowHeight(true), 44)
 })
 
@@ -131,10 +131,10 @@ test("compact request placeholders reserve one frame and show empty copy only wh
 test("a content-sized empty table keeps one compact frame while loading", () => {
   const pending = table("pending")
   const ready = table("ready")
-  const height = (markup) => markup.match(/aria-label="Processes"[^>]*style="height:([^"]+)"/)?.[1]
+  const size = (markup) => markup.match(/aria-label="Processes"[^>]*style="([^"]+)"/)?.[1]
 
-  assert.equal(height(pending), "72px")
-  assert.equal(height(ready), "72px")
+  assert.match(size(pending), /height:72px/)
+  assert.match(size(ready), /height:auto;min-height:72px/)
   assert.match(pending, /data-testid="table-skeleton"/)
   assert.doesNotMatch(pending, /No process data at the selected time/)
   assert.match(ready, /No process data at the selected time/)

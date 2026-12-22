@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -69,4 +70,32 @@ test("Overview retains vacuum worker counts when all PostgreSQL sources share th
     pid: 9, is_autovacuum: true,
   }))
   assert.deepEqual(vacuumWorkers(activity, database, vacuum).points.map(({ value }) => value), [1, 1, 0])
+})
+
+test("Overview bands render as data tiles whose rows share the fixed vital grid", async () => {
+  const source = await readFile(new URL("../src/postgres-overview.tsx", import.meta.url), "utf8")
+  assert.match(source, /<Tile\n\s+kind="data"\n\s+t=\{t\}\n\s+testid=\{`vitals-band-\$\{band\.key\}`\}/)
+  assert.match(source, /data-testid=\{`vital-\$\{row\.key\}`\}/)
+  assert.match(source, /className="vital-row w-full cursor-pointer border-0 bg-transparent px-\[9px\] text-left transition-colors hover:bg-s3 aria-expanded:bg-s2"/)
+  assert.match(source, /<SparkCell cursor=\{cursor\} end=\{end\} hour=\{hour\} limit=\{row\.limit\} max=\{max\} points=\{row\.points\} second=\{row\.second\} strokeWidth=\{2\} \/>/)
+  assert.match(source, /<span className="vital-label">\{t\(`pg\.vitals\.row\.\$\{row\.key\}`\)\}<\/span>/)
+  assert.match(source, /<LabelHelp helpKey=\{`pg\.vitals\.row\.\$\{row\.key\}\.help`\} iconOnly labelKey=\{`pg\.vitals\.row\.\$\{row\.key\}`\} t=\{t\} \/>/)
+})
+
+test("Overview passport renders as an info tile keeping its chips", async () => {
+  const source = await readFile(new URL("../src/postgres-overview.tsx", import.meta.url), "utf8")
+  assert.match(source, /<Tile\n\s+className="vitals-passport"\n\s+kind="info"\n\s+t=\{t\}\n\s+testid="vitals-passport"\n\s+title=\{t\("pg\.vitals\.passport"\)\}/)
+  assert.match(source, /data-testid="vitals-setting-changes"/)
+  const css = await readStyles()
+  assert.match(css, /\.vitals-passport \{ grid-column: 1 \/ -1;/)
+  assert.match(css, /\.vitals-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+})
+
+test("Vital rows lay out on the fixed five-column grid (label · value · stats · sparkline · reading) with a two-line narrow fallback", async () => {
+  const css = await readStyles()
+  assert.match(css, /\.vital-row \{ align-items: center; border-bottom: 1px solid var\(--color-line\); column-gap: 12px; display: grid; grid-template-columns: 220px max-content max-content minmax\(120px, 1fr\) 72px; min-height: 30px; \}/)
+  assert.match(css, /\.vital-label \{ color: var\(--color-fg3\); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/)
+  assert.match(css, /\.vital-row:hover \.label-help,/)
+  assert.match(css, /@media \(max-width: 760px\) \{ \.vital-row \{ grid-template-columns: minmax\(0, 1fr\) auto; \} \}/)
+  assert.doesNotMatch(css, /grid-template-columns: minmax\(140px, min-content\)/)
 })

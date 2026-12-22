@@ -8,6 +8,7 @@ if (debugPort === undefined || pageUrl === undefined) {
 const requestedUrl = new URL(pageUrl)
 const origin = requestedUrl.origin
 const reportMode = requestedUrl.protocol === "file:"
+const PROCESS_ROWS = ".process-table .entity-row, .record-cards .record-card"
 const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json())
 const target = targets.find((candidate) => candidate.type === "page")
 if (target === undefined) throw new Error("Chromium did not expose a page target")
@@ -103,7 +104,7 @@ if (reportMode) {
   await waitFor(`(() => {
     const at = Number(new URL(location.href).searchParams.get("at"))
     return Number.isSafeInteger(at) && at > 0
-      && document.querySelectorAll(".process-table .entity-row").length > 0
+      && document.querySelectorAll(${JSON.stringify(PROCESS_ROWS)}).length > 0
   })()`, "canonical report address", 30_000)
   const beforeReload = await evaluate(`location.href`)
   const reportState = await evaluate(`(() => ({
@@ -147,7 +148,7 @@ if (reportMode) {
     await waitFor(`(() => {
       const at = Number(new URL(location.href).searchParams.get("at"))
       return at >= ${visibleRange.from} && at < ${visibleRange.toExclusive}
-        && document.querySelectorAll(".process-table .entity-row").length > 0
+        && document.querySelectorAll(${JSON.stringify(PROCESS_ROWS)}).length > 0
     })()`, "out-of-range initial report address recovery", 30_000)
     assert.notEqual(await evaluate(`new URL(location.href).searchParams.get("at")`), String(invalidAt))
 
@@ -160,7 +161,7 @@ if (reportMode) {
     await waitFor(`(() => {
       const at = Number(new URL(location.href).searchParams.get("at"))
       return at >= ${visibleRange.from} && at < ${visibleRange.toExclusive}
-        && document.querySelectorAll(".process-table .entity-row").length > 0
+        && document.querySelectorAll(${JSON.stringify(PROCESS_ROWS)}).length > 0
     })()`, "out-of-range report address recovery", 30_000)
     assert.notEqual(await evaluate(`new URL(location.href).searchParams.get("at")`), String(invalidAt))
 
@@ -191,8 +192,8 @@ if (reportMode) {
   assert.equal(eventState.failed, false, JSON.stringify(eventState))
 }
 await evaluate(`document.querySelector('[data-testid="process-tab"]').click()`)
-await waitFor(`document.querySelectorAll(".process-table .entity-row").length > 0`, "process rows", reportMode ? 30_000 : 10_000)
-await evaluate(`document.querySelector(".process-table .entity-row").click()`)
+await waitFor(`document.querySelectorAll(${JSON.stringify(PROCESS_ROWS)}).length > 0`, "process rows", reportMode ? 30_000 : 10_000)
+await evaluate(`document.querySelector(${JSON.stringify(PROCESS_ROWS)}).click()`)
 let result
 if (reportMode) {
   // A standalone segment need not have a predecessor-derived process rate,
@@ -202,7 +203,7 @@ if (reportMode) {
     command: document.querySelector('[data-testid="process-cmdline"]')?.textContent ?? "",
     detailRows: document.querySelectorAll('[data-testid="process-dock"] dl > div').length,
     pathname: location.pathname,
-    rows: document.querySelectorAll(".process-table .entity-row").length,
+    rows: document.querySelectorAll(${JSON.stringify(PROCESS_ROWS)}).length,
   }))()`)
   assert.ok(result.command.length > 0)
   assert.ok(result.detailRows > 0)
@@ -221,7 +222,7 @@ if (reportMode) {
     hostLabel: document.querySelector('[data-testid="process-history"] .uplot-host').getAttribute("aria-label"),
     hostRole: document.querySelector('[data-testid="process-history"] .uplot-host').getAttribute("role"),
     navigators: document.querySelectorAll('[data-testid="process-history"] input.chart-navigator[type="range"]').length,
-    rows: document.querySelectorAll(".process-table .entity-row").length,
+    rows: document.querySelectorAll(${JSON.stringify(PROCESS_ROWS)}).length,
     summaries: document.querySelectorAll('[data-testid="process-history"] .chart-summary').length,
   }))()`)
   assert.equal(result.chartHeight, 200)

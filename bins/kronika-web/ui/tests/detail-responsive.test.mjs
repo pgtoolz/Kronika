@@ -1,10 +1,11 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { gunzipSync } from "node:zlib"
 
 
-const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+const stylesheet = await readStyles()
 
 function blockAfter(marker, source = stylesheet) {
   const start = source.indexOf(marker)
@@ -30,7 +31,7 @@ test("all detail key/value rows share a readable label track and bounded value t
   const composition = await readFile(new URL("../src/detail-list.tsx", import.meta.url), "utf8")
   assert.match(composition, /detail-row max-\[520px\]:detail-row-stacked/)
   assert.match(composition, /valueRole === "machine" \? "detail-dd detail-dd-machine" : "detail-dd"/)
-  for (const view of ["detail.tsx", "detail-activity.tsx", "detail-plans.tsx", "detail-process.tsx", "postgres-view.tsx", "postgres-relations-view.tsx", "system-view.tsx"]) {
+  for (const view of ["detail.tsx", "detail-activity.tsx", "detail-plans.tsx", "detail-process.tsx", "postgres-detail.tsx", "postgres-vacuum-view.tsx", "postgres-relations-view.tsx", "system-panel.tsx"]) {
     const source = await readFile(new URL(`../src/${view}`, import.meta.url), "utf8")
     assert.match(source, /DetailList/, view)
     assert.match(source, /DetailRow/, view)
@@ -73,8 +74,8 @@ test("detail typography keeps semantic values proportional and opts machine stri
     readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/detail.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/detail-activity.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/postgres-vacuum-view.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/system-catalog.ts", import.meta.url), "utf8"),
   ])
   assert.match(composition, /DetailValueRole = "semantic" \| "machine"/)
   assert.match(composition, /valueRole = "semantic"/)
@@ -101,7 +102,8 @@ test("Process table and dock inherit one remaining viewport row", async () => {
   assert.match(app, /process-main grid min-h-0[^\n]*flex-1[^\n]*grid-rows-\[minmax\(0,1fr\)\]/)
   assert.match(table, /process-table flex min-h-0[^\n]*flex-col/)
   assert.match(entity, /\[\.process-table_&\]:h-auto \[\.process-table_&\]:min-h-0 \[\.process-table_&\]:flex-1/)
-  assert.match(detail, /process-detail-dock min-h-0 bg-s2 p-3/)
+  assert.match(detail, /process-detail-dock session-grid min-h-0/)
+  assert.match(app, /<Inspector\s+dockable\s/)
   assert.doesNotMatch(entity, /\[\.process-table_&\]:h-\[min\(570px,calc\(100vh-/)
   assert.doesNotMatch(detail, /max-h-\[min\(570px,calc\(100vh-/)
 })
@@ -112,7 +114,27 @@ test("shared shells join the timeline directly to real content", async () => {
     readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
   ])
-  assert.match(app, /className="lensbar !mt-0 border-t-0"/)
+  assert.match(app, /<div className="ga-sec">\s*<SectionBar/)
+  assert.match(app, /<div className="s-grid s-grid--processes">/)
   assert.match(host, /className="system-main mt-0 min-w-0"/)
-  assert.match(postgres, /className="pg-tabs !mt-0/)
+  assert.match(postgres, /<SectionBar\s+title=\{t\("nav.postgresql"\)\}/)
+})
+
+test("every workspace grid template keeps the shared header outside the table grid", async () => {
+  const css = await readStyles()
+  const templates = [...css.matchAll(/\.s-grid--[a-z]+ \{[^}]*grid-template-rows: ([^;]+);/g)].map((match) => match[1])
+  assert.ok(templates.length > 0)
+  for (const tracks of templates) {
+    assert.match(tracks, /minmax\(140px, 1fr\)$/)
+    assert.doesNotMatch(tracks, /(^| )\d+px( |$)/)
+  }
+  const app = await readFile(new URL("../src/app.tsx", import.meta.url), "utf8")
+  assert.equal(app.match(/<Timeline cursor=/g)?.length, 2) // shared preview and full inspector
+  assert.ok(app.indexOf("<Timeline cursor=") < app.indexOf('<div className="s-grid s-grid--processes">'))
+  assert.match(css, /\.workspace > \.timeline-shell--tiles \{[^}]*height: var\(--h-top-row, 196px\); flex: none;/)
+  assert.match(css, /\.s-grid--processes \{[^}]*grid-template-rows: auto auto minmax\(140px, 1fr\);/)
+  // Phones: the grid grows with its content (the workspace scrolls) with one column and the same table floor.
+  const phoneBlock = css.slice(css.lastIndexOf("@media (max-width: 760px) {", css.indexOf(".s-grid--processes { flex: 0 0 auto;")))
+  assert.match(phoneBlock, /\.s-grid--processes \{ flex: 0 0 auto; grid-template-columns: minmax\(0, 1fr\); grid-template-rows: auto auto minmax\(140px, 1fr\); height: auto; min-height: 100%; \}/)
+  assert.match(phoneBlock, /\.workspace \{ overflow-y: auto; \}/)
 })

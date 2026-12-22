@@ -15,6 +15,7 @@ import { fittedWidth, headerWidths, widestCell } from "./column-size"
 import type { DetailValueRole } from "./detail-list"
 import { useDisplayTime } from "./display-time-context"
 import { globMatcher } from "./glob"
+import { InspectorRelatedPortal } from "./inspector"
 import { LabelHelp, type Translate } from "./help"
 import { rowMatchesLocator } from "./locator"
 import { parseSearch, rowMatchesSearch, type SearchSurface } from "./search"
@@ -25,7 +26,7 @@ import { asNumber, estimatedRows, humanBytes, humanCores, humanDuration, humanPe
 import { semanticValueTone } from "./value-tone"
 
 // Must match --spacing-row.
-const ROW_PX = 24
+const ROW_PX = 26
 const COARSE_ROW_PX = 44
 const COARSE_POINTER = "(hover: none), (pointer: coarse)"
 const SKELETON_ROWS = 8
@@ -60,6 +61,7 @@ function cancelTableTouchResize(): void {
 
 export interface EntityColumn {
   readonly field: string
+  readonly group?: string
   readonly physicalField?: string | Readonly<Record<string, string>>
   readonly label: string
   readonly help?: string
@@ -87,13 +89,72 @@ export interface TableOrder {
   readonly descending: boolean
 }
 
+const DATABASE_GROUPS = {
+  work: "numbackends xact_commit xact_rollback sessions conflicts deadlocks",
+  tuples: "tup_returned tup_fetched tup_inserted tup_updated tup_deleted",
+  buffers: "blks_read blks_hit blk_read_time blk_write_time temp_files temp_bytes",
+  conflicts: "xact_rollback conflicts deadlocks frozen_xid_age",
+}
+
+export function keyColumns(all: readonly EntityColumn[], surface: SearchSurface | undefined, group: string, order?: string, finding?: Finding | null, findingField?: string | null): readonly EntityColumn[] {
+  const has = (field: string) => all.some((column) => column.field === field)
+  let names: string
+  switch (surface) {
+    case "os_process":
+      names = has("process_stat") ? "pid command user cpu_percent mem_percent rmem_kb process_stat starttime cpu_time_seconds"
+        : has("utime") ? "pid command utime stime rundelay_ns blkdelay_ticks nvcsw nivcsw state"
+        : has("read_bytes") ? "pid command read_bytes write_bytes blkdelay_ticks syscr syscw state"
+        : "pid command ppid user effective_user num_threads tty state"
+      if (has("rmem_kb") && !has("process_stat")) return all
+      break
+    case "pg_stat_database":
+      names = "datname " + (Object.keys(DATABASE_GROUPS).includes(group) ? DATABASE_GROUPS[group as keyof typeof DATABASE_GROUPS]
+        : "numbackends xact_commit xact_rollback blks_read temp_bytes deadlocks frozen_xid_age")
+      break
+    case "pg_stat_progress_vacuum":
+      names = "vacuum_seen datname pid is_autovacuum phase vacuum_progress heap_blks_scanned index_vacuum_count vacuum_no_movement"
+      break
+    case "pg_stat_user_tables":
+    case "pg_stat_user_indexes":
+    case "pg_stat_statements":
+    case "pg_store_plans": {
+      const identity = surface === "pg_store_plans" ? ["plan_summary", "queryid", "planid"] : []
+      const grouped = all[0]?.field === "tablespace"
+      const preferred = all.filter(({ field }) => grouped || field !== "tablespace")
+      const limit = has("xid_age") ? 7 : 8
+      names = [...new Set([...identity, ...preferred.map(({ field }) => field)])].slice(0, limit).join(" ")
+      break
+    }
+    default: return all
+  }
+  const visible = new Set(names.split(" "))
+  if (order) visible.add(order)
+  if (finding && findingField) for (const column of all) {
+    if (locatorMatchesColumn(column, finding.typeId, findingField)) visible.add(column.field)
+  }
+  return [...visible].flatMap((key) => {
+    const column = all.find((candidate) => candidate.field === key)
+    if (!column) return []
+    if (key === "command" && has("process_stat")) return [{ ...column, width: 360 }]
+    return [column]
+  })
+}
+
+function renderField(field: EntityColumn, row: DataRow, locale: Locale, t: Translate) {
+  const stored = value(row, field.field)
+  if (stored === null && field.renderNull !== undefined) return field.renderNull(row)
+  return field.render === undefined ? <Cell at={row.relation ? row.timestamp : null} cell={stored} field={field.field} kind={field.kind} locale={locale} rate={field.rate} t={t} valueScale={field.valueScale} /> : field.render(row)
+}
+
 export function EntityTable({
   accessory,
   className,
-  columns: fields,
+  leading,
+  columns: allFields,
   contentSized = false,
   contextLabel,
   empty,
+  noMatch,
   finding,
   findingField,
   filterRows,
@@ -122,10 +183,12 @@ export function EntityTable({
 }: {
   readonly accessory?: ReactNode | undefined
   readonly className?: string | undefined
+  readonly leading?: ReactNode | undefined
   readonly columns: readonly EntityColumn[]
   readonly contentSized?: boolean | undefined
   readonly contextLabel?: string | undefined
   readonly empty: string
+  readonly noMatch?: ReactNode
   readonly finding?: Finding | null | undefined
   readonly findingField?: string | null | undefined
   readonly filterRows?: ((rows: readonly DataRow[], pattern: string) => readonly DataRow[]) | undefined
@@ -155,40 +218,60 @@ export function EntityTable({
   readonly t: Translate
 }) {
   const [sizing, setSizing] = useState<ColumnSizingState>({})
+  const [allColumns, setAllColumns] = useState(false)
+  const [group, setGroup] = useState("")
+  const compactFields = useMemo(() => keyColumns(allFields, searchSurface, group, order?.column, finding, findingField),
+    [allFields, searchSurface, group, order?.column, finding, findingField])
+  const fields = allColumns ? allFields : compactFields
   const rowHeight = Math.max(rowPx ?? 0, entityRowHeight(useSyncExternalStore(subscribeCoarsePointer, coarsePointer, () => false)))
   const ordering = useMemo<SortingState>(() => order === undefined
     ? []
     : [{ id: order.column, desc: order.descending }], [order])
   const parent = useRef<HTMLDivElement>(null)
+  const activity = searchSurface === "pg_stat_activity"
+  const sqlRows = activity || searchSurface === "pg_stat_statements"
+  const fluid = sqlRows ? "query" : searchSurface === "os_process" ? "command"
+    : searchSurface === "pg_stat_progress_vacuum" ? "datname" : undefined
+  const [viewport, setViewport] = useState(0)
+  useLayoutEffect(() => {
+    const root = parent.current
+    if (!fluid || root === null) return
+    const measure = () => setViewport(root.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [fluid])
+  // TanStack still gives an explicit drag size precedence over this default.
+  const free = viewport - TABLE_END_GUTTER - fields.reduce((sum, field) =>
+    field.field === fluid ? sum : sum + (sizing[field.field] ?? field.width ?? 128), 0)
+  const fluidWidth = Math.max(fluid === "command" ? 205 : 156, free)
   const columns = useMemo<ColumnDef<DataRow>[]>(() => fields.map((field) => ({
     ...tableSortColumn(field, order, searchSurface),
-    cell: ({ row }) => {
-      const stored = value(row.original, field.field)
-      if (stored === null && field.renderNull !== undefined) return field.renderNull(row.original)
-      return field.render === undefined ? <Cell at={row.original.relation ? row.original.timestamp : null} cell={stored} field={field.field} kind={field.kind} locale={locale} rate={field.rate} t={t} valueScale={field.valueScale} /> : field.render(row.original)
-    },
+    cell: ({ row }) => renderField(field, row.original, locale, t),
     header: () => t(field.label),
     id: field.field,
     enableSorting: serverSorted === true ? field.sortable === true : field.sortable !== false,
     meta: {
+      group: field.group,
       numeric: NUMERIC_KINDS.has(field.kind ?? "text"),
       sticky: field.sticky,
       wide: (field.width ?? 128) > NARROW_STICKY_MAX,
       help: field.help,
       label: field.label,
     },
-    size: field.width ?? 128,
-  })), [fields, locale, order, searchSurface, serverSorted, t])
+    size: field.field === fluid && viewport > 0 ? fluidWidth : field.width ?? 128,
+  })), [fluid, fields, locale, order, fluidWidth, searchSurface, serverSorted, t, viewport])
   const data = useMemo(
     () => {
       const filtered = filterRows === undefined
-        ? filterTableRows(rows, fields, pattern, serverSorted === true, searchSurface)
+        ? filterTableRows(rows, allFields, pattern, serverSorted === true, searchSurface)
         : [...filterRows(rows, pattern)]
       return searchSurface === "pg_stat_activity"
         ? filtered.sort((left, right) => (asNumber(value(left, "pid")) ?? 0) - (asNumber(value(right, "pid")) ?? 0))
         : filtered
     },
-    [fields, filterRows, pattern, rows, searchSurface, serverSorted],
+    [allFields, filterRows, pattern, rows, searchSurface, serverSorted],
   )
   const table = useReactTable({
     columns,
@@ -222,7 +305,7 @@ export function EntityTable({
     sticky: isSticky(column.columnDef.meta),
   })))
   const head = useRef<HTMLDivElement>(null)
-  const [headHeight, setHeadHeight] = useState(28)
+  const [headHeight, setHeadHeight] = useState(34)
   const [horizontalRailHeight, setHorizontalRailHeight] = useState(0)
   const automatic = useRef<ColumnSizingState>({})
   useLayoutEffect(() => {
@@ -262,6 +345,18 @@ export function EntityTable({
   const rendered = table.getRowModel().rows
   const virtual = useVirtualizer({ count: rendered.length, estimateSize: () => rowHeight, getScrollElement: () => parent.current, overscan: 10 })
   useLayoutEffect(() => virtual.measure(), [rowHeight, virtual])
+  const sessionIndex = sqlRows && selectedKey ? rendered.findIndex((row) => row.id === selectedKey) : -1
+  const stepSession = (index: number) => {
+    const next = rendered[index]
+    if (!next) return
+    onSelect?.(next.original)
+    virtual.scrollToIndex(index, { align: "auto" })
+  }
+  const sessionNav = sessionIndex >= 0 && <span className="session-nav">
+    <button type="button" aria-label={t(activity ? "pg.activity.previous" : "pg.statement.previous")} disabled={sessionIndex === 0} onClick={() => stepSession(sessionIndex - 1)}>↑</button>
+    {sessionIndex + 1} / {rendered.length}
+    <button type="button" aria-label={t(activity ? "pg.activity.next" : "pg.statement.next")} disabled={sessionIndex + 1 === rendered.length} onClick={() => stepSession(sessionIndex + 1)}>↓</button>
+  </span>
   const lastVirtualIndex = virtual.getVirtualItems().at(-1)?.index ?? -1
   useEffect(() => {
     if (onNearEnd !== undefined && rendered.length !== 0 && lastVirtualIndex >= rendered.length - 10) onNearEnd()
@@ -294,7 +389,9 @@ export function EntityTable({
     observer.observe(root)
     return () => observer.disconnect()
   }, [contentSized, rendered.length, width])
-  const contentHeight = contentSized ? (rendered.length === 0 ? 72 : Math.min(310, headHeight + rendered.length * rowHeight)) + horizontalRailHeight : undefined
+  const contentSize = !contentSized ? undefined
+    : rendered.length === 0 && requestPhase !== "pending" ? { height: "auto", minHeight: 72 }
+    : { height: (rendered.length === 0 ? 72 : Math.min(310, headHeight + rendered.length * rowHeight)) + horizontalRailHeight, minHeight: 0 }
   const virtualHeight = virtual.getTotalSize()
   const searchPending = searchRequest.phase === "pending"
   const searchMessage = searchRequest.phase === "pending" || searchRequest.phase === "error"
@@ -307,19 +404,34 @@ export function EntityTable({
     : request.phase === "pending" ? requestMessage : searchMessage ?? requestMessage
   const busy = searchPending || request.phase === "pending"
   const standaloneMessage = activeMessage !== null && status === undefined && onPattern === undefined && contextLabel === undefined
+  const headers = table.getHeaderGroups()[0]?.headers ?? []
+
+  const showFields = searchSurface !== undefined && onSelect !== undefined && selectedKey != null
+  const selected = showFields ? rendered.find((row) => row.id === selectedKey)?.original : undefined
+  const columnControls = <>
+    {searchSurface === "pg_stat_database" && !allColumns && <select className="chart-action" aria-label={t("table.keys")} value={group} onChange={(event) => setGroup(event.currentTarget.value)}>
+      <option value="">{t("table.keys")}</option>
+      {Object.keys(DATABASE_GROUPS).map((id) => <option key={id} value={id}>{t(`pg.group.${id}`)}</option>)}
+    </select>}
+    {compactFields.length < allFields.length && <button className="chart-action whitespace-nowrap" type="button" data-testid="column-mode" aria-pressed={allColumns}
+      onClick={() => setAllColumns(!allColumns)}>{t(allColumns ? "table.keys" : "table.all")}</button>}
+  </>
   return <section aria-busy={searchPending} className={`entity-table relative min-w-0 overflow-hidden bg-s1${contentSized ? "" : " pg-stretch"}${className === undefined ? "" : ` ${className}`}`} data-testid={testId}>
     {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{activeMessage ?? status}</div>}
-    {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter accessory={accessory} context={contextLabel} grouped={searchGrouped} kept={serverSorted === true && filterRows === undefined ? -1 : data.length} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={activeMessage ?? status} surface={searchSurface ?? "os_process"} t={t} total={rows.length} />}
+    {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter accessory={<>{sessionNav}{accessory}{columnControls}</>} context={contextLabel} leading={leading} grouped={searchGrouped} kept={serverSorted === true && filterRows === undefined ? -1 : data.length} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={activeMessage ?? status} surface={searchSurface ?? "os_process"} t={t} total={rows.length} />}
     {standaloneMessage && <div className="pointer-events-none absolute left-2 right-2 top-[calc(var(--spacing-head)+4px)] z-40 flex min-h-[24px] items-center rounded-[var(--radius-xs)] border border-line2 bg-s1/95 px-2 py-1 text-xs text-fg3 shadow-sm">{activeMessage}</div>}
-    <div aria-busy={busy} aria-label={label} className={`entity-scroll relative h-[min(310px,36vh)] min-h-[154px] [scroll-padding-inline-end:8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [.process-table_&]:h-auto [.process-table_&]:min-h-0 [.process-table_&]:flex-1 [.pg-entity-layout_&]:h-[min(560px,calc(100dvh-475px))] [.pg-entity-layout_&]:min-h-[100px] [.pg-table-shell_.pg-entity-layout_&]:h-auto [.pg-table-shell_.pg-entity-layout_&]:min-h-0 [.pg-table-shell_.pg-entity-layout_&]:flex-1${contentSized ? " !min-h-0 box-content overflow-x-auto overflow-y-hidden" : " overflow-auto"}`} data-scroll-axis={contentSized ? "horizontal" : "both"} ref={parent} role="table" style={contentHeight === undefined ? undefined : { height: contentHeight }} tabIndex={0}>
-      <div className="entity-head sticky top-0 z-30 flex h-head min-w-full bg-s2 pr-2 coarse:h-11 [&_[role=columnheader]]:select-none" ref={head} role="row" style={{ width: contentWidth }}>
-        {table.getHeaderGroups()[0]?.headers.map((header, index) => {
+    <div aria-busy={busy} aria-label={label} className={`entity-scroll relative h-[min(310px,36vh)] min-h-[154px] [scroll-padding-inline-end:8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [.process-table_&]:h-auto [.process-table_&]:min-h-0 [.process-table_&]:flex-1 [.pg-entity-layout_&]:h-[min(560px,calc(100dvh-475px))] [.pg-entity-layout_&]:min-h-[100px] [.pg-table-shell_.pg-entity-layout_&]:h-auto [.pg-table-shell_.pg-entity-layout_&]:min-h-0 [.pg-table-shell_.pg-entity-layout_&]:flex-1${contentSized ? " box-content overflow-x-auto overflow-y-hidden" : " overflow-auto"}`} data-scroll-axis={contentSized ? "horizontal" : "both"} ref={parent} role="table" style={contentSize} tabIndex={0}>
+      <div className="entity-head sticky top-0 z-30 flex h-head min-w-full bg-s2 pr-2 empty:hidden coarse:h-11 [&_[role=columnheader]]:select-none" ref={head} role="row" style={{ width: contentWidth }}>
+        {headers.map((header, index) => {
           const sorted = header.column.getIsSorted()
-          return <div aria-sort={sorted === false ? undefined : sorted === "asc" ? "ascending" : "descending"} className={sticky(header.column.columnDef.meta, true)} key={header.id} role="columnheader" style={{ left: pinnedLeft.get(header.column.id), width: header.getSize() }}>
+          const group = columnGroup(header.column.columnDef.meta)
+          const firstInGroup = group && group !== columnGroup(headers[index - 1]?.column.columnDef.meta)
+          return <div aria-sort={sorted === false ? undefined : sorted === "asc" ? "ascending" : "descending"} className={sticky(header.column.columnDef.meta, true) + (firstInGroup ? GROUP_CLASS : "")} key={header.id} role="columnheader" style={{ left: pinnedLeft.get(header.column.id), width: header.getSize() }}>
+            {group && firstInGroup && <span className="entity-col-group" aria-hidden="true">{t(group)}</span>}
             <button className="entity-sort flex h-full min-w-0 flex-auto cursor-pointer items-center justify-between border-0 bg-transparent p-0 text-left text-[inherit] disabled:cursor-default [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap" disabled={!header.column.getCanSort()} onClick={serverSorted === true
               ? () => onOrder?.(nextServerOrder(order, header.column.id))
               : header.column.getToggleSortingHandler()} type="button">
-              <span>{flexRender(header.column.columnDef.header, header.getContext())}</span>
+              <span title={t(fields[index]!.label)}>{flexRender(header.column.columnDef.header, header.getContext())}</span>
               {sorted !== false && <i className="ml-[5px] not-italic text-accent2">{sorted === "asc" ? "↑" : "↓"}</i>}
             </button>
             {columnHelp(header.column.columnDef.meta) !== null && <LabelHelp helpKey={columnHelp(header.column.columnDef.meta)!.help} iconOnly labelKey={columnHelp(header.column.columnDef.meta)!.label} t={t} />}
@@ -342,12 +454,18 @@ export function EntityTable({
               ? <div aria-hidden="true" className="table-empty" />
               : request.phase === "error"
                 ? <div aria-hidden="true" className="table-empty" />
-                : <p className="table-empty flex items-center gap-2.5">{pattern === "" ? empty : <>{t("filter.none")}{onPattern !== undefined && <button className="cursor-pointer rounded-[var(--radius-xs)] border-0 bg-s3 px-2 py-1 text-xs font-medium text-accent3 transition-colors hover:bg-s4" data-testid="table-clear-filter" onClick={() => onPattern("")} type="button">{t("filter.clear")}</button>}</>}</p>
+                : <div className="table-empty flex flex-wrap items-center gap-2.5 !p-3">
+                    {pattern === "" ? empty : <>
+                      {noMatch ?? t("filter.none")}
+                      {onPattern !== undefined && <button className="cursor-pointer rounded-[var(--radius-xs)] border-0 bg-s3 px-2 py-1 text-xs font-medium text-accent3 transition-colors hover:bg-s4" data-testid="table-clear-filter" onClick={() => onPattern("")} type="button">{t("filter.clear")}</button>}
+                    </>}
+                  </div>
         : <div className="relative" data-testid="virtual-body" style={{ height: virtualHeight, width: contentWidth }}>
           {virtual.getVirtualItems().map((item) => {
             const row = rendered[item.index]
             if (row === undefined) return null
             const key = rowKey(row.original)
+            const visibleCells = row.getVisibleCells()
             const located = finding !== null && finding !== undefined && rowMatchesLocator(row.original, finding)
             const activeFinding = located ? finding : null
             return <div
@@ -366,13 +484,15 @@ export function EntityTable({
               style={{ height: item.size, paddingRight: TABLE_END_GUTTER, transform: `translateY(${item.start}px)`, width: contentWidth }}
               tabIndex={onSelect === undefined ? undefined : 0}
             >
-              {row.getVisibleCells().map((cell) => {
+              {visibleCells.map((cell, index) => {
                 const field = fields.find((candidate) => candidate.field === cell.column.id)
                 const exact = activeFinding !== null && field !== undefined && locatorMatchesColumn(field, row.original.typeId, findingField ?? null)
                 const stored = field === undefined ? null : value(row.original, field.field)
                 const tone = field === undefined ? null : semanticValueTone(field.field, stored, field.rate, row.original)
                 const toneText = tone === null || tone === "inactive" ? null : t(`pg.value.${tone}`)
-                return <div aria-label={toneText === null || field === undefined ? undefined : `${toneText}: ${cellAriaValue(stored, field, locale, t)}`} className={`${sticky(cell.column.columnDef.meta, false)}${tone === null ? "" : ` value-tone-${tone} ${VALUE_TONE[tone] ?? ""}`}${exact ? ` locator-cell ${LOCATOR_CELL[activeFinding.kind] ?? ""}` : ""}`} data-field={field?.field} data-locator-cell={exact || undefined} data-value-tone={tone ?? undefined} key={cell.id} role="cell" style={{ left: pinnedLeft.get(cell.column.id), width: cell.column.getSize() }}>
+                const group = columnGroup(cell.column.columnDef.meta)
+                const firstInGroup = group && group !== columnGroup(visibleCells[index - 1]?.column.columnDef.meta)
+                return <div aria-label={toneText === null || field === undefined ? undefined : `${toneText}: ${cellAriaValue(stored, field, locale, t)}`} className={`${sticky(cell.column.columnDef.meta, false)}${firstInGroup ? GROUP_CLASS : ""}${tone === null ? "" : ` value-tone-${tone} ${VALUE_TONE[tone] ?? ""}`}${exact ? ` locator-cell ${LOCATOR_CELL[activeFinding.kind] ?? ""}` : ""}`} data-field={field?.field} data-locator-cell={exact || undefined} data-value-tone={tone ?? undefined} key={cell.id} role="cell" style={{ left: pinnedLeft.get(cell.column.id), width: cell.column.getSize() }}>
                   {toneText !== null && <span aria-hidden="true" className="mr-[5px] h-2.5 flex-none border-l-2 border-current" />}
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </div>
@@ -381,6 +501,11 @@ export function EntityTable({
           })}
         </div>}
     </div>
+    {selected && <InspectorRelatedPortal id="fields" identity={`fields:${selectedKey}`} label={t("table.fields")}>
+      <dl className="record-fields">{allFields.map((field) => <div data-field={field.field} key={field.field}>
+        <dt>{t(field.label)}</dt><dd>{renderField(field, selected, locale, t)}</dd>
+      </div>)}</dl>
+    </InspectorRelatedPortal>}
   </section>
 }
 
@@ -453,7 +578,8 @@ function Cell({ at, cell, field, kind = "text", locale, rate, t, valueScale }: {
   if (kind === "estimated_rows") return <EstimatedRows cell={cell} locale={locale} t={t} />
   const output = cellAriaValue(cell, { field, kind, ...(rate === undefined ? {} : { rate }), ...(valueScale === undefined ? {} : { valueScale }) }, locale, t)
   const className = `entity-value block w-full overflow-hidden text-ellipsis whitespace-nowrap${kind === "id" ? " text-fg2" : kind === "text" ? " text-fg" : ""}`
-  return <span className={className} title={kind === "bytes" || kind === "text" ? output : undefined}>{output}</span>
+  const command = field === "query" ? /^\s*(SELECT|UPDATE|INSERT|DELETE|WITH|DISCARD|ALTER|COPY|BEGIN|COMMIT|SET|VACUUM|CALL)\b/i.exec(output)?.[0] : undefined
+  return <span className={className} title={kind === "bytes" || kind === "text" ? output : undefined}>{command ? <><span className="sql-verb">{command}</span>{output.slice(command.length)}</> : output}</span>
 }
 
 export function cellAriaValue(cell: Cell, field: Pick<EntityColumn, "field" | "kind" | "rate" | "valueScale">, locale: Locale, t: Translate): string {
@@ -548,6 +674,13 @@ function columnHelp(meta: unknown): { readonly help: string; readonly label: str
   const value = meta as { readonly help?: string; readonly label?: string } | undefined
   return value?.help === undefined || value.label === undefined ? null : { help: value.help, label: value.label }
 }
+
+function columnGroup(meta: unknown): string | undefined {
+  const column = meta as Partial<EntityColumn> | undefined
+  return column?.group
+}
+
+const GROUP_CLASS = " entity-col-first-in-group"
 
 function defaultKey(row: DataRow): string {
   return `${row.segmentId}:${row.typeId}:${row.ordinal}`

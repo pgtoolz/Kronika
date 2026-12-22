@@ -32,7 +32,7 @@ const compiled = await build({
     typeId: "1005004",
   }])],
   stdin: {
-    contents: 'export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow } from "../src/events-view.tsx"; export { summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"',
+    contents: 'export { isDeadlockSignal, deadlockEntry } from "../src/deadlock.ts"; export { entryOf, eventConsoleStatus, eventGroupSelection, EventsEmptyState, EventsIncompleteNotice, groupMarks, MarkGroupRow, EventsVariantChip } from "../src/events-view.tsx"; export { markTotals, summarizeFindings } from "../src/finding-presentation.ts"; export { entryChips, entrySubtitle, entryTitle, eventDetailTexts, EventEntryRow } from "../src/events-console.tsx"; export { derive, STANDARD_TEMPLATE } from "../src/adaptive.ts"',
     loader: "tsx",
     resolveDir: directory,
   },
@@ -105,6 +105,22 @@ test("Events groups repeated crossings before rendering metric metadata", () => 
   assert.equal(group.metric.boundary, "any increase from the previous value")
 })
 
+test("Deadlocks opens only a unique same-database log group inside its counter interval", () => {
+  assert.equal(events.isDeadlockSignal(finding(16)), true)
+  assert.equal(events.isDeadlockSignal(finding(25)), false)
+  const error = { section: "pg_log_errors", stat: { kind: "pg.errors", sqlstate: null, database: "db" },
+    firstTs: 37, lastTs: 37, label: "deadlock detected" }
+  const match = (...entries) => events.deadlockEntry(entries, "db", 30, 60)
+  const coded = { ...error, label: "localized", stat: { ...error.stat, sqlstate: "40P01" } }
+  assert.equal(match(error, { ...error, label: "could not obtain lock" }), error)
+  assert.equal(match(coded), coded)
+  assert.equal(match(error, coded), null)
+  assert.equal(match({ ...error, stat: { ...error.stat, database: "other" } }), null)
+  assert.equal(match({ ...error, stat: { ...error.stat, sqlstate: "55P03" } }), null)
+  assert.equal(match({ ...error, firstTs: 30 }), null)
+  assert.equal(match({ ...error, lastTs: 61 }), null)
+})
+
 test("Events uses the selected log marks as an exact query interval without double-counting log severity", () => {
   const entry = {
     section: "pg_log_errors",
@@ -128,6 +144,10 @@ test("Events uses the selected log marks as an exact query interval without doub
   const spike = { ...threshold, kind: "spike", rowOrdinal: "3", timestamp: hour + 9 }
   const scope = [spike, pairedSeverity, otherSource, representative, threshold]
 
+  const totals = events.markTotals(scope, hour)
+  assert.equal(totals.rows, 2)
+  assert.equal(totals.signals, 3)
+  assert.equal(totals.minutes[0], 4)
   assert.deepEqual(events.summarizeFindings(scope), {
     event: 2,
     from: hour,
@@ -303,4 +323,66 @@ test("Events keeps the localized incomplete notice beside a filtered zero state"
     }))
     assert.ok(selected.includes(dictionaries[index]["events.console.empty_selection"]))
   }
+})
+
+test("EventsVariantChip explains the automatic list/minutes choice and the override", () => {
+  const geometry = events.derive({ width: 1440, height: 900 }, events.STANDARD_TEMPLATE)
+  const chipT = dictionaryTranslate({
+    "reason.auto": "auto",
+    "reason.events": "{count} events",
+    "reason.manual": "manual",
+    "reason.override.events": "switch to list",
+    "view.list": "list",
+    "view.minutes": "by minute",
+  })
+  const render = (props) => renderToStaticMarkup(createElement(events.EventsVariantChip, { geometry, onOverride() {}, ...props, t: chipT }))
+  const auto = render({ count: 5 })
+  assert.match(auto, new RegExp(`5 events ≤ ${geometry.cRoomy}<\/b> → list`))
+  assert.match(auto, />by minute<\/button>/)
+  const minutes = render({ count: 20 })
+  assert.match(minutes, new RegExp(`20 events &gt; ${geometry.cRoomy}<\/b> → by minute`))
+  assert.match(minutes, />switch to list<\/button>/)
+  const manual = render({ count: 20, override: "minutes" })
+  assert.match(manual, /manual: by minute/)
+  assert.match(manual, />auto<\/button>/)
+  assert.equal(render({ count: 0 }), "")
+})
+
+test("EventsView renders the variant chip and the dictionaries explain it", async () => {
+  const source = await readFile(new URL("../src/events-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<EventsVariantChip count=\{groupCount\} geometry=\{geometry\} override=\{viewOverrides\.events\} onOverride=\{onViewOverride\} t=\{t\} \/>/)
+  const english = await readFile(new URL("../i18n/en.yaml", import.meta.url), "utf8")
+  const russian = await readFile(new URL("../i18n/ru.yaml", import.meta.url), "utf8")
+  assert.match(english, /^reason\.events: "\{count\} events"$/m)
+  assert.match(russian, /^reason\.events: "\{count\} событий"$/m)
+})
+
+test("the events chip override switches list and minutes and clears back to auto", () => {
+  const geometry = events.derive({ width: 1440, height: 900 }, events.STANDARD_TEMPLATE)
+  const chipT = dictionaryTranslate({
+    "reason.auto": "auto",
+    "reason.events": "{count} events",
+    "reason.manual": "manual",
+    "reason.override.events": "switch to list",
+    "view.list": "list",
+    "view.minutes": "by minute",
+  })
+  const calls = []
+  const spy = (value) => calls.push(value)
+  events.EventsVariantChip({ count: 5, geometry, override: undefined, onOverride: spy, t: chipT }).props.onOverride()
+  events.EventsVariantChip({ count: 20, geometry, override: undefined, onOverride: spy, t: chipT }).props.onOverride()
+  events.EventsVariantChip({ count: 20, geometry, override: "minutes", onOverride: spy, t: chipT }).props.onOverride()
+  assert.deepEqual(calls, ["minutes", "list", undefined])
+})
+
+test("Events renders the metric marks and the log console as tiles", async () => {
+  const source = await readFile(new URL("../src/events-view.tsx", import.meta.url), "utf8")
+  assert.match(source, /<Tile className="mt-2" headExtra=\{<span className="ml-auto text-xs tabular-nums text-fg3">\{t\("events\.marks\.count", \{ groups: markGroups\.length, count: marks\.length \}\)\}<\/span>\} kind="events" testid="event-marks" t=\{t\}/)
+  assert.match(source, /<Tile className="mt-2" headExtra=\{<span className="ml-auto flex items-center gap-2"><EventsVariantChip[\s\S]*?role=\{events\.failed \? "alert" : "status"\}>\{consoleCount\}<\/span><\/span>\} kind="data" testid="events-console" t=\{t\}/)
+  assert.match(source, /testid="events-console" t=\{t\} title=[\s\S]*?<TableFilter kept=\{visible\?\.length \?\? 0\} onPattern=\{onPattern\} pattern=\{pattern\} surface="events"/)
+  assert.match(source, /data-loading=\{busy \|\| undefined\}/)
+  const journal = await readFile(new URL("../src/events-console.tsx", import.meta.url), "utf8")
+  assert.match(journal, /new ResizeObserver\(\(\) => node\.scrollIntoView\(\{ block: "nearest" \}\)\)/)
+  assert.match(source, /return <div className="tile-row" data-testid="event-mark">/)
+  assert.match(source, /text-\[12\.5px\] font-medium text-fg" data-testid="event-mark-label"/)
 })

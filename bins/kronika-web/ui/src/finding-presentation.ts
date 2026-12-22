@@ -1,6 +1,7 @@
 import { registry } from "kronika:registry"
 
 import { fieldNameForLocator, type DataRow, type Finding } from "./api"
+import { sectionLabel } from "./events-console"
 import type { Translate } from "./help"
 import { rawText, value } from "./model"
 import { findingSemanticField, postgresProjection } from "./postgres-metrics"
@@ -70,10 +71,12 @@ export function findingLogCategory(category: number | null, t: Translate): strin
 
 export function findingSummary(findings: readonly Finding[], t: Translate): string {
   const summary = summarizeFindings(findings)
+  const knownBad = findings.filter((finding) => finding.kind === "known_bad").length
+  const spikes = findings.filter((finding) => finding.kind === "spike").length
   return [
     summary.event === 0 ? null : t("events.scope.event", { count: summary.event }),
-    summary.knownBad === 0 ? null : t("events.scope.known_bad", { count: summary.knownBad }),
-    summary.spike === 0 ? null : t("events.scope.spike", { count: summary.spike }),
+    knownBad === 0 ? null : t("events.scope.known_bad", { count: knownBad }),
+    spikes === 0 ? null : t("events.scope.spike", { count: spikes }),
   ].filter((part): part is string => part !== null).join(" · ")
 }
 
@@ -85,6 +88,29 @@ export interface FindingSummary {
   readonly to: number
 }
 
+function logKey(finding: Finding): string {
+  return `${finding.segmentId}:${finding.typeId}:${finding.rowOrdinal}:${finding.timestamp}`
+}
+
+// The frequency strip and clock buckets count a marked log row once.
+// A threshold on that same row is also an independent diagnostic signal.
+export function markTotals(findings: readonly Finding[], hour: number) {
+  const minutes = Array<number>(60).fill(0)
+  const rows = new Set<string>()
+  let signals = 0
+  for (const finding of findings) {
+    if (finding.kind !== "event") signals++
+    if (finding.kind === "event" || isEventFindingSource(finding.logicalName)) {
+      const key = logKey(finding)
+      if (rows.has(key)) continue
+      rows.add(key)
+    }
+    const index = Math.floor((finding.timestamp - hour) / 60_000_000)
+    if (index >= 0 && index < 60) minutes[index]!++
+  }
+  return { rows: rows.size, signals, minutes }
+}
+
 export function summarizeFindings(findings: readonly Finding[]): FindingSummary {
   const ordered = findings.slice().sort(findingOrder)
   const logRows = new Set<string>()
@@ -92,7 +118,7 @@ export function summarizeFindings(findings: readonly Finding[]): FindingSummary 
   let spike = 0
   for (const finding of ordered) {
     if (finding.kind === "event" || isEventFindingSource(finding.logicalName)) {
-      logRows.add(`${finding.segmentId}:${finding.typeId}:${finding.rowOrdinal}:${finding.timestamp}`)
+      logRows.add(logKey(finding))
     } else if (finding.kind === "known_bad") {
       knownBad += 1
     } else {
@@ -129,7 +155,8 @@ export interface FindingMetric {
 }
 
 export function findingMetric(finding: Finding, t: Translate): FindingMetric {
-  if (finding.kind === "event") return metric(null, "events.metric.unavailable", "events.metric.unavailable.help", t, "number", null)
+  // A log event is named by its journal section (slow queries, temporary files, errors…).
+  if (finding.kind === "event") return { field: null, helpKey: "events.metric.unavailable.help", label: sectionLabel(finding.logicalName, t), labelKey: "events.metric.unavailable", unit: "number", boundary: null }
   const physical = fieldNameForLocator(finding)
   const semantic = physical === null ? null : findingSemanticField(finding.typeId, physical)
   if (finding.logicalName === "os_cpu") return metric("cpu_busy", "events.metric.cpu_busy", "system.metric.cpu_busy.help", t, "percent", t("events.boundary.cpu"))
@@ -152,7 +179,9 @@ export function findingMetric(finding: Finding, t: Translate): FindingMetric {
   if (semantic !== null) {
     return metric(semantic, `pg.field.${semantic}.label`, `pg.field.${semantic}.help`, t, semantic === "mean_exec_ms_per_call" ? "milliseconds_per_call" : "number", null)
   }
-  return metric(physical, physical ?? "events.metric.unavailable", "events.metric.unavailable.help", t, unitFor(physical), null)
+  // A column the registry does not name still gets a readable label: the section, then the raw column.
+  if (physical === null) return metric(null, `section.${finding.logicalName}`, "events.metric.unavailable.help", t, "number", null)
+  return metric(physical, physical, "events.metric.unavailable.help", t, unitFor(physical), null)
 }
 
 
@@ -160,7 +189,10 @@ export function findingMetric(finding: Finding, t: Translate): FindingMetric {
 
 
 function metric(field: string | null, labelKey: string, helpKey: string, t: Translate, unit: FindingMetric["unit"], boundary: string | null): FindingMetric {
-  return { field, helpKey, label: t(labelKey), labelKey, unit, boundary }
+  const text = t(labelKey)
+  // Raw column keys (no dictionary entry) read as «section · column» instead of a bare identifier.
+  const label = text === labelKey && labelKey.includes("_") ? `${t("events.metric.column")} ${labelKey}` : text
+  return { field, helpKey, label, labelKey, unit, boundary }
 }
 
 function unitFor(field: string | null): FindingMetric["unit"] {

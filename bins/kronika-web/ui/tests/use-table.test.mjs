@@ -4,7 +4,7 @@ import test from "node:test"
 
 import { importModule } from "./import-module.mjs"
 
-const { USE_RESOURCES, integrateRate, lanePointsByLane, ledgerVerdicts, reading, resolveCell } = await importModule('export { USE_RESOURCES, integrateRate, lanePointsByLane, ledgerVerdicts, reading, resolveCell } from "../src/use-table.tsx"')
+const { USE_RESOURCES, integrateRate, lanePointsByLane, ledgerVerdicts, partitionResources, reading, resolveCell, resourceHasContent } = await importModule('export { USE_RESOURCES, integrateRate, lanePointsByLane, ledgerVerdicts, partitionResources, reading, resolveCell, resourceHasContent } from "../src/use-table.tsx"')
 
 test("a resource reading carries the unit of what it measures", () => {
   assert.equal(reading(61.06, "en", "share", "/s"), "61.1%")
@@ -76,4 +76,64 @@ test("saturation names host and container pressure separately", () => {
   const verdict = ledgerVerdicts(USE_RESOURCES, points, 10, "en", t, (key) => key, true).saturation
   assert.equal(verdict.key, "cpu")
   assert.equal(verdict.text, "Container · CPU PSI 3% · Host · CPU PSI 8%")
+})
+
+test("the ledger cell leads with the reading and shelves the unrecorded resources", async () => {
+  const source = await readFile(new URL("../src/use-table.tsx", import.meta.url), "utf8")
+  // The value is the readable datum first; the qualifier names the lanes after it.
+  assert.match(source, /className="use-cell-value">\{readings\.join\(" · "\)\}/)
+  assert.match(source, /className="use-cell-qualifier">\{laneLabels\.join\(" · "\)\}/)
+  assert.match(source, /strokeWidth=\{2\}/)
+  // Resources of the active scope without content are named, not hidden.
+  assert.match(source, /data-testid="use-not-recorded"/)
+  assert.match(source, /t\("use\.not_recorded", \{ names: missing\.map/)
+  assert.match(source, /resourceHasContent\(resource, byLane, withContent\)/)
+})
+
+test("a resource counts as recorded when the hour hints content or a USE column resolves", () => {
+  const point = (lane, timestamp, value) => ({ segmentId: "s", lane, timestamp, value })
+  const byLane = lanePointsByLane([point("cpu_busy", 10_000_000, 30)])
+  const rows = USE_RESOURCES.filter(({ key }) => ["cpu", "memory", "disk"].includes(key))
+  const cpu = rows.find(({ key }) => key === "cpu")
+  const memory = rows.find(({ key }) => key === "memory")
+  const disk = rows.find(({ key }) => key === "disk")
+  // The cpu lane resolves a reading on its own.
+  assert.equal(resourceHasContent(cpu, byLane, new Set()), true)
+  // Memory has no lane here, but the hour hints content for it.
+  assert.equal(resourceHasContent(memory, byLane, new Set(["memory"])), true)
+  // Neither a reading nor a hint: the row is not recorded this hour.
+  assert.equal(resourceHasContent(disk, byLane, new Set()), false)
+})
+
+test("shown and missing partition the eligible resources without overlap", () => {
+  const point = (lane, timestamp, value) => ({ segmentId: "s", lane, timestamp, value })
+  const byLane = lanePointsByLane([point("cpu_busy", 10_000_000, 30), point("cg_memory", 10_000_000, 40)])
+  const container = new Set(["cgroup_cpu", "cgroup_memory", "cgroup_io", "cgroup_pids"])
+  // The eligibility spec is written independently of the partition: container
+  // rows need container scope or an hour hint, visibleResources narrows further.
+  const eligible = (withContent, containerScopes, visibleResources) => USE_RESOURCES.filter(({ key }) =>
+    (containerScopes || !container.has(key) || withContent.has(key))
+    && (visibleResources === undefined || visibleResources.has(key)))
+
+  // Host scope: the hinted cgroup_memory row joins; cpu_busy resolves a reading.
+  const hostWithContent = new Set(["cgroup_memory"])
+  const host = partitionResources(USE_RESOURCES, byLane, hostWithContent, false, undefined)
+  assert.deepEqual(host.shown.map(({ key }) => key), ["cgroup_memory", "cpu"])
+  assert.deepEqual(host.missing.map(({ key }) => key), ["memory", "disk", "network"])
+
+  // Container scope with a visible subset: cgroup_memory carries a reading but
+  // is not visible, so it belongs to neither partition.
+  const visible = new Set(["cpu", "memory", "network", "cgroup_cpu"])
+  const cont = partitionResources(USE_RESOURCES, byLane, new Set(), true, visible)
+  assert.deepEqual(cont.shown.map(({ key }) => key), ["cpu"])
+  assert.deepEqual(cont.missing.map(({ key }) => key), ["cgroup_cpu", "memory", "network"])
+
+  for (const [part, withContent, containerScopes, vis] of [[host, hostWithContent, false, undefined], [cont, new Set(), true, visible]]) {
+    const shownKeys = part.shown.map(({ key }) => key)
+    const missingKeys = part.missing.map(({ key }) => key)
+    assert.deepEqual(shownKeys.filter((key) => missingKeys.includes(key)), [], "shown and missing overlap")
+    assert.deepEqual([...shownKeys, ...missingKeys].sort(), eligible(withContent, containerScopes, vis).map(({ key }) => key).sort(), "partition is not complementary")
+    for (const resource of part.shown) assert.equal(resourceHasContent(resource, byLane, withContent), true)
+    for (const resource of part.missing) assert.equal(resourceHasContent(resource, byLane, withContent), false)
+  }
 })

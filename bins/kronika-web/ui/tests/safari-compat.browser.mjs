@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { gunzipSync } from "node:zlib"
 import { chromium, webkit } from "playwright"
 import { AT, answerFixture } from "./compat-fixture.mjs"
-
+import "./safari-section-overflow.browser.mjs"
 const repo = fileURLToPath(new URL("../../../../", import.meta.url))
 const results = fileURLToPath(new URL("../.browser-results/", import.meta.url))
 const id = (value) => `[data-testid="${value}"]`
@@ -226,6 +226,49 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
           }
         })
       }
+      await t.test("Activity keeps the recorded SQL and pinned time when docking a session", async () => {
+        const page = await browser.newPage({ locale: "en-US", timezoneId: "UTC", viewport: { width: 1536, height: 960 } })
+        try {
+          await page.goto(`${origin}/?at=${AT}&view=pg.activity`)
+          const first = page.locator(".entity-row").first()
+          await first.waitFor()
+          const query = first.locator('[data-field="query"] [title]').first()
+          assert.equal(await query.textContent(), await query.getAttribute("title"))
+          const clock = page.locator(id("cursor-time"))
+          const pinned = await clock.textContent()
+          await first.click()
+          const dock = page.locator(id("inspector-dock"))
+          for (const position of ["bottom", "right"]) {
+            await page.locator(`[data-dock="${position}"] .session-grid`).waitFor()
+            assert.equal(await page.locator(".session-grid").count(), 1)
+            await dock.click()
+          }
+          await page.locator('[data-dock="bottom"] .session-grid').waitFor()
+          assert.equal(await clock.textContent(), pinned)
+        } finally { await page.close() }
+      })
+      await t.test("view overrides: URL to table variant, popstate re-sync and one-shot reset", async () => {
+        // One fixture row: the automatic table variant is a flat table; view.table=cards would be the override.
+        const page = await browser.newPage({ locale: "en-US", timezoneId: "UTC", viewport: { width: 1440, height: 1000 } })
+        const errors = []
+        page.on("pageerror", (error) => errors.push(error.message))
+        const params = () => new URL(page.url()).searchParams
+        try {
+          await page.goto(`${origin}/?at=${AT}&view=pg.activity&view.table=flat`)
+          await page.locator(".entity-row").first().waitFor()
+          assert.equal(params().get("view.table"), "flat")
+          await page.evaluate(() => {
+            const url = new URL(location.href)
+            url.searchParams.set("view.reset", "1")
+            history.pushState({}, "", url)
+            dispatchEvent(new PopStateEvent("popstate"))
+          })
+          await page.waitForFunction(() => !new URL(location.href).searchParams.has("view.reset")
+            && !new URL(location.href).searchParams.has("view.table"))
+          await page.locator(".entity-row").first().waitFor()
+          assert.deepEqual(errors, [])
+        } finally { await page.close() }
+      })
       await t.test("generated offline report via file:// and missing API diagnostic", async () => {
         const page = await browser.newPage({ locale: "en-US" })
         const errors = [], external = []
@@ -245,7 +288,30 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
             await page.locator(".timeline-shell").waitFor({ state: "attached" })
             await page.waitForFunction(() => !document.querySelector('[data-testid="hour-skeleton"], [data-testid="table-skeleton"]'))
             await page.locator("canvas").first().waitFor({ state: "attached", timeout: 90_000 })
-            if (view === "processes") await page.locator(".entity-row").first().waitFor()
+            if (view === "pg.activity") {
+              const state = page.locator(".tile--state")
+              await state.waitFor()
+              await page.waitForFunction(() => {
+                const state = document.querySelector(".tile--state")
+                const metrics = state?.querySelectorAll(".lane-select")
+                return metrics?.length && [...metrics].every(n => n.getBoundingClientRect().bottom <= state.getBoundingClientRect().bottom + 1)
+              }, null, { timeout: 4000 })
+              const clock = page.locator(id("cursor-time"))
+              const pinned = await clock.textContent()
+              await page.locator(".timeline-shell .u-over").first().hover({ position: { x: 32, y: 16 }, timeout: 5000 })
+              assert.equal(await clock.textContent(), pinned)
+              const preview = page.locator(".workspace > .timeline-shell")
+              const before = await preview.boundingBox()
+              const metric = page.locator(id("timeline-lane-select"))
+              const selected = await metric.inputValue()
+              await page.locator(".source-tabs button").last().click()
+              await page.locator('.source-tabs button[aria-current="page"]:last-child').waitFor()
+              assert.equal(await metric.inputValue(), selected)
+              assert.deepEqual(await preview.boundingBox(), before)
+              assert.equal(await clock.textContent(), pinned)
+            }
+            // Few processes in the report: the adaptive table may render record cards instead of rows.
+            if (view === "processes") await page.locator(".entity-row, [data-testid=record-card]").first().waitFor()
           }
           assert.deepEqual(errors, [])
           assert.deepEqual(external, [])

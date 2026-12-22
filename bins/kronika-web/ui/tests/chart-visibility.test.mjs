@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -5,7 +6,7 @@ import test from "node:test"
 test("the compact timeline is permanent and the full chart opens in Inspector", async () => {
   const app = await readFile(new URL("../src/app.tsx", import.meta.url), "utf8")
   const timeline = await readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8")
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.match(app, /data-testid="charts-toggle"/)
   assert.match(app, /presentation="inspector"/)
   assert.doesNotMatch(app, /kronika\.charts|chartsVisible|ChartVisibilityProvider/)

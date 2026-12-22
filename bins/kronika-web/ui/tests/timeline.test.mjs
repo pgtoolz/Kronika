@@ -1,3 +1,4 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -11,7 +12,7 @@ import { build } from "esbuild"
 import { importModule, registryPlugin } from "./import-module.mjs"
 
 const helpers = await importModule(
-  'export { CursorRow } from "../src/cursor-row.tsx"; export { FindingMarker, LockGraphMarker, MARKER_CLUSTER_PX, exactValue, findingShape, findingTrack, groupFindings, groupTimedMarkers, healthEvaluationAtOrBefore, healthThreshold, healthTimelineSeries, laneReading, sampleWindow, timelineDecorations, timelineNavigationTimes, timelineRecordedTimes, timelineSeriesHelpKey } from "../src/timeline.tsx"',
+  'export { CursorRow } from "../src/cursor-row.tsx"; export { FindingMarker, LockGraphMarker, MARKER_CLUSTER_PX, exactValue, findingShape, findingTrack, groupFindings, groupTimedMarkers, healthEvaluationAtOrBefore, healthThreshold, healthTimelineSeries, laneGridColumns, laneGridDensity, laneReading, sampleWindow, timelineDecorations, timelineNavigationTimes, timelineRecordedTimes, timelineSeriesHelpKey } from "../src/timeline.tsx"',
   { plugins: [registryPlugin([{ typeId: "1104001", logicalName: "os_meminfo", columns: ["ts", "mem_total", "mem_free", "mem_available"] }])] },
 )
 
@@ -122,32 +123,32 @@ test("shared chart movement previews while pointerup alone commits", async () =>
 })
 
 test("one timeline mark stays an unlabeled shape", () => {
-  const [marker] = helpers.groupFindings([finding("event", 100, "1")], 0, 1_000, 100, 10)
+  const [marker] = helpers.groupFindings([finding("event", 100, "1")])
   assert.equal(marker.findings.length, 1)
   assert.deepEqual(marker.composition, [{ count: 1, kind: "event" }])
   assert.deepEqual(marker.findings, [finding("event", 100, "1")])
-  const markup = renderToStaticMarkup(createElement(helpers.FindingMarker, { marker, onActivate() {}, share: 0.1, t: (key) => key }))
+  const markup = renderToStaticMarkup(createElement(helpers.FindingMarker, { marker, onActivate() {}, start: 0, stop: 3_600_000_000, t: (key) => key }))
   assert.match(markup, /data-marker-shape="circle"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*data-marker-shape="circle"/)
   assert.equal(markup.replace(/<[^>]+>/g, ""), "")
 })
 
 test("dense coincident marks become one compact count", () => {
   const input = [finding("event", 100, "3"), finding("event", 100, "1"), finding("event", 100, "2")]
-  const [marker] = helpers.groupFindings(input, 0, 1_000, 100, 10)
+  const [marker] = helpers.groupFindings(input)
   assert.equal(marker.findings.length, 3)
   assert.deepEqual(marker.composition, [{ count: 3, kind: "event" }])
   assert.deepEqual(marker.findings.map(({ rowOrdinal }) => rowOrdinal), ["1", "2", "3"])
 })
 
-test("timeline markers cluster at rendered density with exact ordered locators", () => {
+test("five-minute buckets retain semantic counts and exact ordered locators", () => {
   const input = [
     finding("spike", 150, "3"),
     finding("event", 100, "1"),
     finding("known_bad", 100, "2"),
-    finding("event", 205, "4"),
-    finding("event", 900, "5"),
+    finding("event", 300_000_000, "4"),
+    finding("event", 3_599_999_999, "5"),
   ]
-  const grouped = helpers.groupFindings(input, 0, 1_000, 100, 10)
+  const grouped = helpers.groupFindings(input)
 
   assert.deepEqual(grouped.map(({ composition, findings }) => ({
     composition,
@@ -157,8 +158,8 @@ test("timeline markers cluster at rendered density with exact ordered locators",
     startTimestamp: findings[0]?.timestamp,
   })), [
     { composition: [{ count: 1, kind: "event" }, { count: 1, kind: "known_bad" }, { count: 1, kind: "spike" }], count: 3, kinds: ["event", "known_bad", "spike"], startTimestamp: 100, endTimestamp: 150 },
-    { composition: [{ count: 1, kind: "event" }], count: 1, kinds: ["event"], startTimestamp: 205, endTimestamp: 205 },
-    { composition: [{ count: 1, kind: "event" }], count: 1, kinds: ["event"], startTimestamp: 900, endTimestamp: 900 },
+    { composition: [{ count: 1, kind: "event" }], count: 1, kinds: ["event"], startTimestamp: 300_000_000, endTimestamp: 300_000_000 },
+    { composition: [{ count: 1, kind: "event" }], count: 1, kinds: ["event"], startTimestamp: 3_599_999_999, endTimestamp: 3_599_999_999 },
   ])
   const locator = (item) => `${item.segmentId}:${item.typeId}:${item.rowOrdinal}:${item.fieldOrdinal}:${item.timestamp}:${item.kind}`
   assert.deepEqual(
@@ -169,29 +170,20 @@ test("timeline markers cluster at rendered density with exact ordered locators",
 
 test("duplicate locators keep their exact multiplicity and order", () => {
   const duplicate = finding("event", 100, "1")
-  const [marker] = helpers.groupFindings([duplicate, finding("spike", 100, "2"), duplicate], 0, 1_000, 100, 10)
+  const [marker] = helpers.groupFindings([duplicate, finding("spike", 100, "2"), duplicate])
   assert.deepEqual(marker.findings, [duplicate, duplicate, finding("spike", 100, "2")])
 })
 
-test("marker clustering is deterministic and separates locators when more pixels are available", () => {
-  const input = [
-    finding("spike", 150, "3"),
-    finding("event", 100, "1"),
-    finding("known_bad", 100, "2"),
-    finding("event", 205, "4"),
-  ]
-  const snapshot = (groups) => groups.map((marker) => ({
-    count: marker.count,
-    locators: marker.findings.map((item) => `${item.timestamp}:${item.kind}:${item.rowOrdinal}`),
-    timestamp: marker.timestamp,
-  }))
-  const compact = helpers.groupFindings(input, 0, 1_000, 100, 10)
-  assert.deepEqual(snapshot(compact), snapshot(helpers.groupFindings(input.toReversed(), 0, 1_000, 100, 10)))
-  assert.equal(compact.length, 2)
-  assert.deepEqual(
-    helpers.groupFindings(input, 0, 1_000, 1_000, 10).map((marker) => marker.findings.length),
-    [2, 1, 1],
-  )
+test("timeline buckets start on clock boundaries, not the first event or the visible range", () => {
+  const hour = Date.UTC(2026, 11, 21, 7) * 1000
+  const step = 300_000_000
+  const input = [1, step - 1, step, 2 * step - 1, 11 * step, 12 * step - 1]
+    .map((offset, i) => finding("event", hour + offset, String(i)))
+  const groups = helpers.groupFindings(input.toReversed())
+  assert.deepEqual(groups.map(({ start }) => start), [hour, hour + step, hour + 11 * step])
+  assert.deepEqual(groups.map(({ findings }) => findings.length), [2, 2, 2])
+  assert.deepEqual(groups.flatMap(({ findings }) => findings), input)
+  assert.deepEqual(groups, helpers.groupFindings(input))
 })
 
 test("mixed clusters show each semantic count without a raw locator total", async () => {
@@ -200,11 +192,11 @@ test("mixed clusters show each semantic count without a raw locator total", asyn
     ...Array.from({ length: 11 }, (_, index) => finding("known_bad", 100, String(index + 20))),
     ...Array.from({ length: 10 }, (_, index) => finding("spike", 100, String(index + 40))),
   ]
-  const [marker] = helpers.groupFindings(findings, 0, 1_000, 100, 10)
+  const [marker] = helpers.groupFindings(findings)
   const markup = renderToStaticMarkup(createElement(helpers.FindingMarker, {
     marker,
     onActivate() {},
-    share: 0.1,
+    start: 0, stop: 3_600_000_000,
     t: (key, slots = {}) => ({
       "events.scope.event": `Log events: ${slots.count}`,
       "events.scope.known_bad": `Threshold crossings: ${slots.count}`,
@@ -214,29 +206,29 @@ test("mixed clusters show each semantic count without a raw locator total", asyn
   assert.equal((markup.match(/data-marker-shape=/g) ?? []).length, 3)
   assert.match(markup, /data-marker-composition="event:12 known_bad:11 spike:10"/)
   assert.doesNotMatch(markup, />33</)
-  assert.match(markup, /aria-label="Log events: 12 · Threshold crossings: 11 · Sharp rises: 10 · 100"/)
-  assert.match(markup, new RegExp(`clamp\\(${helpers.MARKER_CLUSTER_PX / 2}px`))
+  assert.match(markup, /aria-label="Log events: 12 · Threshold crossings: 11 · Sharp rises: 10 · 0–300000000"/)
+  assert.match(markup, /title="Log events: 12 · Threshold crossings: 11 · Sharp rises: 10 · 0–300000000"/)
   assert.doesNotMatch(markup.replace(/aria-label="[^"]*"|title="[^"]*"/g, ""), /Event|Known bad|Spike|Process/)
   const [source, styles] = await Promise.all([
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readUiSource("timeline.tsx", "timeline-markers.tsx", "timeline-series.tsx"),
+    readStyles(),
   ])
   assert.doesNotMatch(source, /marker-cluster-summary|className="finding-rail"/)
   assert.doesNotMatch(styles, /\.marker-cluster-summary|\.finding-rail|\.neutral-rail/)
   assert.match(source, /marker-cluster-badge/)
-  assert.deepEqual(helpers.groupFindings([], 0, 1_000, 100), [])
+  assert.deepEqual(helpers.groupFindings([]), [])
 })
 
 test("a log severity locator does not count the same physical log row twice", () => {
   const event = { ...finding("event", 100, "1"), logicalName: "pg_log_slow_queries", typeId: "2004001" }
   const severity = { ...event, kind: "known_bad" }
-  const [marker] = helpers.groupFindings([event, severity], 0, 1_000, 100, 10)
+  const [marker] = helpers.groupFindings([event, severity])
   assert.equal(marker.findings.length, 2)
   assert.deepEqual(marker.composition, [{ count: 1, kind: "event" }])
   const markup = renderToStaticMarkup(createElement(helpers.FindingMarker, {
     marker,
     onActivate() {},
-    share: 0.1,
+    start: 0, stop: 3_600_000_000,
     t: (key, slots = {}) => key === "events.scope.event" ? `Log events: ${slots.count}` : key,
   }))
   assert.match(markup, /data-marker-count="1"/)
@@ -250,11 +242,11 @@ test("finding kinds have non-color shape identities", () => {
   assert.equal(helpers.findingShape("known_bad"), "diamond")
   assert.equal(helpers.findingShape("spike"), "triangle")
   const render = (kind) => {
-    const [marker] = helpers.groupFindings([finding(kind, 100, "1")], 0, 1_000, 100, 10)
-    return renderToStaticMarkup(createElement(helpers.FindingMarker, { marker, onActivate() {}, share: 0.1, t: (key) => key }))
+    const [marker] = helpers.groupFindings([finding(kind, 100, "1")])
+    return renderToStaticMarkup(createElement(helpers.FindingMarker, { marker, onActivate() {}, start: 0, stop: 3_600_000_000, t: (key) => key }))
   }
   assert.match(render("event"), /fill="var\(--color-event\)"/)
-  assert.match(render("known_bad"), /fill="var\(--color-bad\)"/)
+  assert.match(render("known_bad"), /fill="var\(--color-warn\)"/)
   assert.match(render("spike"), /stroke="var\(--color-warn\)"/)
 })
 
@@ -396,8 +388,8 @@ test("only overall health owns the below-50 band and exact findings map to track
   assert.equal(helpers.findingTrack({ ...finding("known_bad", 100, "1"), logicalName: "health", typeId: "0", fieldOrdinal: 1 }), "health")
   assert.equal(helpers.findingTrack({ ...finding("known_bad", 100, "1"), logicalName: "health", typeId: "0", fieldOrdinal: 0 }), null)
   assert.equal(helpers.findingTrack({ ...finding("known_bad", 100, "1"), logicalName: "os_meminfo", typeId: "1104001", fieldOrdinal: 3 }), "memory")
-  assert.equal(helpers.groupFindings([finding("event", 100, "1")], 0, 1_000, 100)[0].findings[0]?.kind, "event")
-  assert.equal(helpers.groupFindings([finding("spike", 100, "1")], 0, 1_000, 100)[0].findings[0]?.kind, "spike")
+  assert.equal(helpers.groupFindings([finding("event", 100, "1")])[0].findings[0]?.kind, "event")
+  assert.equal(helpers.groupFindings([finding("spike", 100, "1")])[0].findings[0]?.kind, "spike")
 })
 
 test("the renderer is exclusively the shared uPlot adapter", async () => {
@@ -405,13 +397,14 @@ test("the renderer is exclusively the shared uPlot adapter", async () => {
   assert.match(source, /<UPlotChart/)
   assert.doesNotMatch(source, /SeriesLine|svgPath|timelineRuns|preserveAspectRatio/)
   assert.ok(source.indexOf("if (selected === undefined)") > source.indexOf("const threshold = useMemo"))
+  assert.ok(source.indexOf("const chartStats = useMemo") < source.indexOf("if (selected === undefined)"))
 })
 
 test("timeline controls stay above a full-width plot without a redundant time title", async () => {
   const [source, styles, chart] = await Promise.all([
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
-    readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8"),
+    readUiSource("timeline.tsx", "timeline-markers.tsx", "timeline-series.tsx"),
+    readStyles(),
+    readUiSource("uplot-chart.tsx", "chart-options.ts"),
   ])
   const railMarkup = 'className="timeline-rail flex h-7 min-w-0 flex-none overflow-hidden border-b border-line2"'
   assert.match(source, /timeline-shell[^"]*flex-col[^"]*overflow-hidden/)
@@ -427,9 +420,11 @@ test("timeline controls stay above a full-width plot without a redundant time ti
   assert.match(styles, /\.timeline-lane-slot\[data-density="names"\] \.timeline-lane-label:not\(\[data-primary="true"\]\) \.timeline-lane-reading \{ display: none; \}/)
   assert.match(source, /setLaneDensity\(laneDensity === "full" \? "names" : "picker"\)/)
   assert.match(source, /data-compact=\{compactPicker \|\| undefined\} data-density=\{laneDensity\}/)
-  assert.match(styles, /\.timeline-open-chart \{[^}]*flex: 0 0 64px;[^}]*width: 64px;/s)
+  assert.match(source, /sizer=\{presentation === "preview" \? "" :/)
   assert.match(styles, /\.timeline-preview \{[^}]*height: 124px;/s)
   assert.match(chart, /variant === "preview" \? "h-\[94px\]/)
+  assert.match(source, /seriesWidth: 1\.4, axisFontSize: 11, grid: true/)
+  assert.match(styles, /\.timeline-shell--tiles \.tile--chart \.tile__body \{ display: flex;/)
   assert.doesNotMatch(styles, /timeline-shell[^}]*uplot-host \{ min-height:/)
   // The lane strip renders above the plot; comparing by a class name that no
   // longer exists made this pass on two -1s.
@@ -438,9 +433,50 @@ test("timeline controls stay above a full-width plot without a redundant time ti
 })
 
 
+test("the main timeline uses state and chart tiles while inspector keeps its layout", () => {
+  const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
+  const options = { selectedLane: null, primaryLane: "pg_waiting", lanePoints }
+  const preview = requestTimeline.render("ready", [], undefined, options)
+  assert.match(preview, /timeline-shell--tiles/)
+  assert.match(preview, /tile tile--state/)
+  assert.match(preview, /tile tile--chart/)
+  assert.match(preview, /data-testid="tile-state"/)
+  assert.match(preview, /data-testid="tile-chart"/)
+  const inspector = requestTimeline.render("ready", [], "inspector", options)
+  assert.doesNotMatch(inspector, /timeline-shell--tiles/)
+})
+
+test("a flat selected series collapses the chart tile and keeps cursor navigation", () => {
+  const lanePoints = Array.from({ length: 10 }, (_, index) => ({ segmentId: "s", lane: "pg_waiting", timestamp: 100 + index * 100, value: 5 }))
+  const options = { selectedLane: null, primaryLane: "pg_waiting", lanePoints }
+  const flat = requestTimeline.render("ready", [], "preview", options)
+  assert.match(flat, /tile tile--chart tile--collapsed/)
+  assert.doesNotMatch(flat, /uplot-figure/)
+  assert.match(flat, /view\.flat · min = max/)
+  assert.match(flat, /data-testid="cursor-row"/)
+  const moving = requestTimeline.render("ready", [], "preview", { ...options, lanePoints: lanePoints.map((point, index) => index === 0 ? { ...point, value: 7 } : point) })
+  assert.match(moving, /tile tile--chart/)
+  assert.doesNotMatch(moving, /tile--collapsed/)
+  assert.match(moving, /uplot-figure/)
+  const forced = requestTimeline.render("ready", [], "preview", { ...options, viewOverrides: { chart: "line" } })
+  assert.match(forced, /uplot-figure/)
+  assert.doesNotMatch(forced, /tile--collapsed/)
+})
+
+test("an all-null lock-waiting lane renders the chart tile as missing, not collapsed", () => {
+  const lanePoints = Array.from({ length: 10 }, (_, index) => ({ segmentId: "s", lane: "pg_lock_waiting", timestamp: 100 + index * 100, value: null, locks: { waiting: 2, blockers: 1, prepared: false } }))
+  const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_lock_waiting", lanePoints })
+  assert.match(html, /tile tile--chart/)
+  assert.doesNotMatch(html, /tile--collapsed/)
+  assert.match(html, /uplot-figure/)
+})
+
+
 test("automatic lanes remain automatic while explicit unavailable lanes keep their picker", () => {
   const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
   const automatic = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints })
+  // The legend and the pressed row identify the same metric without moving any row.
+  assert.match(automatic, /data-testid="tile-hero-value">3</)
   assert.match(automatic, /aria-pressed="true"[^>]*>[^]*?lane.pg_waiting.label/)
   const pending = requestTimeline.render("pending", [], "preview", { selectedLane: null, primaryLane: "pg_waiting" })
   assert.match(pending, /value="pg_waiting"/)
@@ -452,13 +488,22 @@ test("automatic lanes remain automatic while explicit unavailable lanes keep the
   }
 })
 
-test("each lane reserves its widest reading of the hour so pointer travel never reflows the strip", () => {
+test("CPU threshold remains visible with Waiting selected", () => {
+  const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }, { segmentId: "s", lane: "cpu_busy", timestamp: 200, value: 80 }]
+  const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints, environment: "machine" })
+  assert.match(html, /data-warning="true"/)
+  assert.match(html, /CPU ≥ 80%/)
+  assert.match(html, /data-lane="pg_waiting"/)
+})
+
+test("preview lane readings do not reserve a widest-reading sizer", () => {
   const lanePoints = [
     { segmentId: "s", lane: "pg_waiting", timestamp: 100, value: 3 },
     { segmentId: "s", lane: "pg_waiting", timestamp: 300, value: 1234 },
   ]
   const html = requestTimeline.render("ready", [], "preview", { selectedLane: null, primaryLane: "pg_waiting", lanePoints })
-  assert.match(html, /<span data-testid="lane-reading" title="3">3<\/span><span aria-hidden="true">1\.23K<\/span>/)
+  assert.match(html, /data-testid="tile-hero-value">3</)
+  assert.match(html, /<span data-testid="lane-reading" title="3">3<\/span><span aria-hidden="true"><\/span>/)
 })
 
 test("a lane whose every value is null is not offered", () => {
@@ -556,4 +601,67 @@ test("the Locks lane reserves markers for captured graphs while other lanes keep
   const waiting = requestTimeline.render("ready", [], "preview", { selectedLane: "pg_waiting", lanePoints, findings })
   assert.match(waiting, /data-marker-count="1"/)
   assert.doesNotMatch(waiting, /data-testid="lock-graph-marker"/)
+})
+
+test("the state tile header carries no duplicate chart action while the tabs fill the tile", () => {
+  const lanePoints = [{ segmentId: "s", lane: "pg_waiting", timestamp: 200, value: 3 }]
+  const html = requestTimeline.render("ready", [], "preview", { onOpenChart() {}, selectedLane: null, primaryLane: "pg_waiting", lanePoints })
+  const state = html.indexOf('data-testid="tile-state"')
+  const head = html.indexOf("<header", state)
+  const headEnd = html.indexOf("</header>", state)
+  // The top bar «Chart» pill is the only way to the full chart; the tile head carries no second button.
+  assert.ok(state >= 0 && head > state && headEnd > head)
+  assert.equal((html.match(/timeline-open-chart/g) ?? []).length, 0)
+  assert.match(html, /data-testid="timeline-preview-reading"/)
+  // Static render has no measured slot width yet: the initial 0 maps to one
+  // column; in the browser the layout effect corrects data-columns pre-paint.
+  assert.match(html, /data-columns="1"/)
+})
+
+test("lane density matches the grid the CSS actually renders", () => {
+  // 1440 demo: the state tile slot is ~326px; two columns of (326 - 24px
+  // padding - 14px gap) / 2 = 144px cells fit the name and the reading.
+  assert.equal(helpers.laneGridColumns(326), 2)
+  assert.equal(helpers.laneGridDensity(326), "full")
+  // At or below the 300px breakpoint data-columns="1" renders a single column.
+  assert.equal(helpers.laneGridColumns(277), 1)
+  assert.equal(helpers.laneGridDensity(277), "full")
+  // One column: a 200px slot leaves a 176px cell.
+  assert.equal(helpers.laneGridColumns(200), 1)
+  assert.equal(helpers.laneGridDensity(200), "full")
+  // 150px slot: one column, cell 126px - still above the 120px bar.
+  assert.equal(helpers.laneGridDensity(150), "full")
+  // The boundary is a 120px cell; below it the names/picker probe takes over
+  // (the old test codified 134px as full, whose cell is only 110px).
+  assert.equal(helpers.laneGridDensity(144), "full")
+  assert.equal(helpers.laneGridDensity(143), "fallback")
+  assert.equal(helpers.laneGridDensity(134), "fallback")
+  assert.equal(helpers.laneGridDensity(0), "fallback")
+})
+
+test("the collapsed chart shrinks the tiles row", async () => {
+  const source = await readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8")
+  assert.match(source, /chartMode === "flat" \? " timeline-shell--flat" : ""/)
+  const styles = await readStyles()
+  // Flat: the row shrinks to the state tile; the tiles row otherwise grows with the state list.
+  assert.match(styles, /\.timeline-shell\.timeline-shell--flat \{ height: auto; min-height: 0; \}/)
+})
+
+test("state keeps every metric and the chart legend carries the reading and severity", async () => {
+  const lanePoints = [
+    { segmentId: "s", lane: "health", timestamp: 100, value: 89 },
+    { segmentId: "s", lane: "pg_running", timestamp: 100, value: 4 },
+  ]
+  // Threshold marks need the registry for their source labels (events-view tests cover groupMarks).
+  const health = (value) => [{ logicalName: "health", ordinal: "0", segmentId: "a", timestamp: 103, typeId: "0", values: { os_health: value, overall_health: value, postgres_health: value } }]
+  const html = requestTimeline.render("ready", health(89), "preview", { selectedLane: null, primaryLane: "health", lanePoints })
+  assert.doesNotMatch(html, /class="tile-hero"/)
+  assert.match(html, /data-testid="tile-series-legend" data-tone="good"/)
+  assert.match(html, /data-testid="timeline-lane-select"/)
+  assert.match(html, /data-testid="tile-events"/)
+  assert.match(html, /tile-empty" role="status">events\.marks\.none</)
+  const warning = requestTimeline.render("ready", health(60), "preview", { selectedLane: null, primaryLane: "health", lanePoints: [] })
+  assert.match(warning, /data-tone="warning"/)
+  const styles = await readStyles()
+  assert.match(styles, /\.timeline-shell\.timeline-shell--events \{ grid-template-columns: 330px minmax\(0, 1fr\) 300px; \}/)
 })

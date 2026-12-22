@@ -26,6 +26,8 @@ function measure(anchor: HTMLElement, cells: readonly HTMLElement[]): readonly n
   shadow.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden"
   const copies = cells.map((cell) => {
     const copy = cell.cloneNode(true) as HTMLElement
+    // Group captions describe several columns, not the width of the first one.
+    copy.querySelector(".entity-col-group")?.remove()
     unbind(copy)
     for (const nested of copy.querySelectorAll<HTMLElement>("*")) unbind(nested)
     shadow.append(copy)

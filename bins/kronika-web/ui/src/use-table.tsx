@@ -133,10 +133,7 @@ export function UseTable({
   // A row exists when the hour carries anything for its resource: lane
   // readings, group metrics or entity tables. Cells without a lane stay "—".
   const byLane = useMemo(() => lanePointsByLane(lanePoints), [lanePoints])
-  const shown = useMemo(() => USE_RESOURCES.filter((resource) =>
-    (containerScopes || !isContainerResource(resource.key) || withContent.has(resource.key))
-    && (visibleResources === undefined || visibleResources.has(resource.key))
-    && (withContent.has(resource.key) || USE_COLUMNS.some((column) => resolveCell(resource, column, byLane) !== null))), [byLane, containerScopes, visibleResources, withContent])
+  const { shown, missing } = useMemo(() => partitionResources(USE_RESOURCES, byLane, withContent, containerScopes, visibleResources), [byLane, withContent, containerScopes, visibleResources])
   const resourceLabel = (key: UseResourceKey) => t(containerScopes && key === "network" ? "use.resource.namespace_network" : `use.resource.${key}`)
   const verdicts = useMemo(() => ledgerVerdicts(shown, byLane, cursor, locale, t, resourceLabel, containerScopes), [byLane, containerScopes, cursor, locale, shown, t, resourceLabel])
   const end = hour + 3_600_000_000
@@ -152,7 +149,7 @@ export function UseTable({
         {USE_COLUMNS.map((column) => {
           const resolved = resolveCell(resource, column, byLane)
           if (resolved === null) {
-            return <span className="use-cell relative flex min-w-0 items-center justify-center text-sm text-fg4" data-testid={`use-empty-${resource.key}-${column}`} key={column} title={t("use.not_measured")}>—</span>
+            return <span className="use-cell relative flex min-w-0 items-center justify-center text-sm text-fg3" data-testid={`use-empty-${resource.key}-${column}`} key={column} title={t("use.not_measured")}>—</span>
           }
           const { cell, points, second } = resolved
           const primary = seriesReading(points, cursor, locale, cell.kind, t("unit.per_second"))
@@ -172,15 +169,15 @@ export function UseTable({
               title={accessibleName}
               type="button"
             />
-            <span className={`use-lane pointer-events-none relative z-[1] flex items-baseline justify-start gap-[7px] max-[760px]:flex-wrap max-[760px]:gap-x-[5px] max-[760px]:gap-y-0.5 max-[760px]:[&>span]:flex-none [&>span]:min-w-0 [&>span]:font-sans [&>span]:text-sm [&>span]:text-fg3 [&_strong]:ml-auto [&_strong]:flex-none [&_strong]:whitespace-nowrap [&_strong]:font-mono [&_strong]:text-sm [&_strong]:font-normal [&_strong]:tabular-nums [&_strong]:text-fg2 max-[760px]:[&_strong]:ml-0 max-[760px]:[&_strong]:w-full max-[760px]:[&_strong]:whitespace-normal max-[760px]:[&_strong]:leading-tight${second === undefined ? "" : " max-[900px]:flex-wrap max-[900px]:gap-y-0.5 max-[900px]:[&>span]:flex-none max-[900px]:[&_strong]:ml-0 max-[900px]:[&_strong]:w-full"}`}>
-              <span>{laneLabels.join(" · ")}</span>
-              <strong>{readings.join(" · ")}</strong>
+            <span className="use-cell-readings pointer-events-none relative z-[1]">
+              <span className="use-cell-value">{readings.join(" · ")}</span>
+              <span className="use-cell-qualifier">{laneLabels.join(" · ")}</span>
             </span>
-            <span className="pointer-events-none relative z-[1]"><SparkCell cursor={cursor} end={end} hour={hour} max={sparkScaleMax(cell.kind, [points, ...(second === undefined ? [] : [second])])} points={points} second={second} /></span>
+            <span className="pointer-events-none relative z-[1]"><SparkCell cursor={cursor} end={end} hour={hour} max={sparkScaleMax(cell.kind, [points, ...(second === undefined ? [] : [second])])} points={points} second={second} strokeWidth={2} /></span>
           </span>
         })}
       </div>
-      {open && <div className="use-expansion border-b border-line2 bg-s1" data-testid={`use-expansion-${resource.key}`}>{renderExpansion(resource.key)}</div>}
+      {open && <div className="use-expansion" data-testid={`use-expansion-${resource.key}`}>{renderExpansion(resource.key)}</div>}
     </div>
   }
   const scope = (key: "container" | "namespace" | "host") => <h2 className="use-scope overflow-hidden text-ellipsis whitespace-nowrap" data-testid={`use-scope-${key}`} title={key === "container" ? cgroupPaths : undefined}>{t(`use.scope.${key}`)}{key === "container" && cgroupPaths && <span className="ml-2 font-mono font-normal">{cgroupPaths}</span>}</h2>
@@ -213,6 +210,8 @@ export function UseTable({
       {network.length > 0 && <>{scope("namespace")}{network.map(resourceRow)}</>}
       {host.length > 0 && <>{scope("host")}{host.map(resourceRow)}</>}
     </> : shown.map(resourceRow)}
+
+    {missing.length > 0 && <p className="use-not-recorded" data-testid="use-not-recorded">{t("use.not_recorded", { names: missing.map((resource) => resourceLabel(resource.key)).join(", ") })}</p>}
   </section>
 }
 
@@ -232,6 +231,36 @@ export function resolveCell(resource: UseResource, column: UseColumn, byLane: Re
     cell = cell.fallback
   }
   return null
+}
+
+// The row-visibility predicate: a resource is represented when the hour hints
+// content for it or any USE column resolves a reading. Shared by the visible
+// rows and the not-recorded shelf so the two never drift apart.
+export function resourceHasContent(resource: UseResource, byLane: ReadonlyMap<string, readonly ChartPoint[]>, withContent: ReadonlySet<UseResourceKey>): boolean {
+  return withContent.has(resource.key) || USE_COLUMNS.some((column) => resolveCell(resource, column, byLane) !== null)
+}
+
+// Splits the eligible resources into the rows the table shows and the
+// not-recorded shelf: every eligible resource lands in exactly one.
+// Eligibility: container resources need container scope or an hour hint;
+// visibleResources narrows the set further when the caller passes one.
+export function partitionResources(
+  resources: readonly UseResource[],
+  byLane: ReadonlyMap<string, readonly ChartPoint[]>,
+  withContent: ReadonlySet<UseResourceKey>,
+  containerScopes: boolean,
+  visibleResources: ReadonlySet<UseResourceKey> | undefined,
+): { shown: UseResource[]; missing: UseResource[] } {
+  const shown: UseResource[] = []
+  const missing: UseResource[] = []
+  for (const resource of resources) {
+    const eligible = (containerScopes || !isContainerResource(resource.key) || withContent.has(resource.key))
+      && (visibleResources === undefined || visibleResources.has(resource.key))
+    if (!eligible) continue
+    if (resourceHasContent(resource, byLane, withContent)) shown.push(resource)
+    else missing.push(resource)
+  }
+  return { shown, missing }
 }
 
 export interface LedgerVerdict {

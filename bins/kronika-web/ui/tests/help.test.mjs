@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -28,7 +29,7 @@ test("tooltip placement stays in the viewport and flips above a low anchor", () 
 test("field help uses a fixed top-level portal above every workspace layer", async () => {
   const [source, styles] = await Promise.all([
     readFile(new URL("../src/help.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readStyles(),
   ])
   assert.match(source, /createPortal\(/)
   assert.match(source, /document\.body/)
@@ -56,7 +57,7 @@ test("a USE cell is one action while methodology help stays in the column header
   // content, so a help button cannot overlap or nest inside that action.
   assert.doesNotMatch(source, /iconOnly/)
   assert.match(source, /data-testid=\{`use-cell-\$\{resource\.key\}-\$\{column\}`\}/)
-  assert.match(source, /<span>\{laneLabels\.join\(" · "\)\}<\/span>/)
+  assert.match(source, /<span className="use-cell-qualifier">\{laneLabels\.join\(" · "\)\}<\/span>/)
   assert.doesNotMatch(source, /useLaneHelp/)
   // What the three columns mean is said once, in their names.
   for (const column of ["utilisation", "saturation", "errors"]) {

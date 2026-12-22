@@ -87,7 +87,7 @@ test("process detail mounts one selected chart and exposes metric actions", asyn
 
 test("process details expose each user identity exactly once in every lens", () => {
   const process = row(1, { pid: 77, uid: 26, euid: 27, user: "postgres", effective_user: "worker", utime: 10, rmem_kb: 20, read_bytes: 30 })
-  for (const lens of ["generic", "cpu", "memory", "disk"]) {
+  for (const lens of ["tree", "generic", "cpu", "memory", "disk"]) {
     const ids = detail.processDetailFields(lens, process).map(({ id }) => id)
     assert.equal(ids.filter((id) => id === "user").length, 1, lens)
     assert.equal(ids.filter((id) => id === "effective_user").length, 1, lens)
@@ -174,7 +174,7 @@ test("a relation panel keeps the Inspector open rather than closing it on its ow
 test("a backend's OS process is its own Inspector panel, fetched by PID at the cursor", async () => {
   const fs = await import("node:fs/promises")
   const [view, panel, inspector] = await Promise.all([
-    fs.readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
+    fs.readFile(new URL("../src/postgres-detail.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/detail-process.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/inspector.tsx", import.meta.url), "utf8"),
   ])
@@ -191,7 +191,7 @@ test("a backend's OS process is its own Inspector panel, fetched by PID at the c
 test("statements and plans read each other as peer panels under one identity expression", async () => {
   const fs = await import("node:fs/promises")
   const [view, panels, api] = await Promise.all([
-    fs.readFile(new URL("../src/postgres-view.tsx", import.meta.url), "utf8"),
+    fs.readFile(new URL("../src/postgres-detail.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/detail-plans.tsx", import.meta.url), "utf8"),
     fs.readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
   ])

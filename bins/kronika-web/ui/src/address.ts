@@ -1,6 +1,11 @@
+// Node's type-stripping test runner needs the explicit extension; bundler resolution does not.
+// @ts-ignore
+import { encodeViewOverrides, parseViewOverrides, type ViewOverrides } from "./adaptive.ts"
+
 export interface Address {
   readonly at: number | null
   readonly view: View
+  readonly viewOverrides: ViewOverrides
   readonly lens: Lens
   readonly pgLens: PgLens
   readonly pgLevel: PgLevel
@@ -17,7 +22,7 @@ export interface Address {
   readonly metric: string | null
 }
 
-export const INSPECTOR_PANELS = ["chart", "detail", "pg_stat_activity", "os_process", "pg_stat_statements", "pg_store_plans"] as const
+export const INSPECTOR_PANELS = ["chart", "detail", "fields", "pg_stat_activity", "os_process", "pg_stat_statements", "pg_store_plans"] as const
 
 export type InspectorPanel = (typeof INSPECTOR_PANELS)[number] | null
 
@@ -64,6 +69,7 @@ const TIMELINE_LANES = ["health", "cpu_busy", "cpu_stall", "memory", "io_stall",
 export const DEFAULT_ADDRESS: Address = {
   at: null,
   view: "processes",
+  viewOverrides: {},
   lens: "tree",
   pgLens: "load",
   pgLevel: "object",
@@ -104,6 +110,7 @@ export function readAddress(search: string): Address {
   return {
     at: Number.isSafeInteger(at) && at > 0 ? at : null,
     view: resolvedView,
+    viewOverrides: parseViewOverrides(search),
     lens: LENSES.find((known) => known === lens) ?? DEFAULT_ADDRESS.lens,
     pgLens: PG_LENSES.find((known) => known === pgLens) ?? DEFAULT_ADDRESS.pgLens,
     pgLevel: relation ? pgLevel : DEFAULT_ADDRESS.pgLevel,
@@ -120,6 +127,11 @@ export function readAddress(search: string): Address {
     metric,
     lane: TIMELINE_LANES.find((lane) => lane === parameters.get("lane")) ?? null,
   }
+}
+
+// view.reset=1 is a one-shot URL command: reading it clears every override.
+export function withoutViewReset(overrides: ViewOverrides): ViewOverrides {
+  return overrides.reset === true ? {} : overrides
 }
 
 export function writeAddress(address: Address): string {
@@ -144,7 +156,9 @@ export function writeAddress(address: Address): string {
   if (address.view === "host" && address.metric !== null) parameters.set("metric", address.metric)
   if (address.lane !== null && address.lane !== undefined) parameters.set("lane", address.lane)
   const query = parameters.toString()
-  return query === "" ? "/" : `/?${query}`
+  const overrides = encodeViewOverrides(address.viewOverrides)
+  const combined = query === "" ? overrides : overrides === "" ? query : `${query}&${overrides}`
+  return combined === "" ? "/" : `/?${combined}`
 }
 
 function oid(stored: string | null): string | null {

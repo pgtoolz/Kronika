@@ -1,0 +1,106 @@
+/* R2 — direction B: hierarchy instead of a hairline grid, plus lifted surfaces.
+   Only plain hex/rgba and color-mix() are used: the supported WebKit floor is
+   16.4. The ambient light is a non-fixed background because iOS Safari
+   repaints fixed background attachments while the bars collapse. */
+.panel-head,
+.use-scope,
+.activity-block:not(.tile) > header button:first-child {
+  border-left: 0;
+  border-bottom-color: transparent;
+  color: var(--color-fg3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.panel-head svg { color: var(--color-fg4); }
+.activity-block > header { background: color-mix(in srgb, var(--color-s2) 55%, transparent); }
+
+.entity-cell,
+.entity-header-cell { border-bottom-color: transparent !important; }
+.entity-header-cell {
+  color: var(--color-fg3);
+  font-weight: 600;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.entity-row[aria-selected="true"] { background: var(--color-s4) !important; }
+.lensbar,
+.pg-tabs,
+.use-table,
+.use-row,
+.activity-row,
+.detail-dt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-row,
+.timeline-shell { border-color: var(--color-line) !important; }
+
+.source-tabs .source-active { color: var(--color-acc); border-bottom-color: var(--color-acc); background: var(--color-panel); box-shadow: none; }
+.pg-tabs button[aria-current="page"],
+.lens-tabs > button:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]),
+.dock-tabs button[aria-pressed="true"],
+.inspector-tabs button[aria-selected="true"] {
+  background: var(--color-s4);
+  border-bottom-color: transparent;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 2px 8px #00000040;
+  color: var(--color-fg-hi);
+  font-weight: 600;
+}
+
+.pill-button { align-items: center; background: transparent; border: 1px solid var(--color-ctrl); border-radius: 6px; color: var(--color-fg2); cursor: pointer; display: inline-flex; font-size: 12.5px; font-weight: 600; gap: 6px; height: 28px; padding: 0 10px; }
+.pill-button[aria-pressed="true"] { border-color: var(--color-acc); color: var(--color-acc); }
+@media (max-width: 760px) { .pill-button { padding: 0 8px; } .pill-button > span { display: none; } .hour-trigger-date, .top-sep, .top-label { display: none; } }
+@media (max-width: 1400px) { .top-record-label, .top-sep.top-record-sep { display: none; } }
+.cursor-time { color: var(--color-fg-hi); font-size: 15px; }
+.cursor-time small { color: var(--color-fg3); }
+.topbar { border-bottom-color: transparent; }
+
+.entity-row[data-locator-row="true"] {
+  background-color: transparent !important;
+  box-shadow: inset 2px 0 var(--color-warn) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .label-help,
+  .help-dot { opacity: 0 !important; }
+  .lane-label:hover .label-help,
+  .use-header-cell:hover .help-dot,
+  .process-summary-inline div:hover > .label-help,
+  .vital-row:hover .label-help,
+  .label-help:focus-within,
+  .help-dot:focus-visible { opacity: 1 !important; }
+}
+
+/* Depth: an ambient light, a lit top bar and cards that read as lifted. */
+body {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(1200px 620px at 16% -14%, #1c2b39 0%, var(--color-bg) 64%);
+  background-repeat: no-repeat;
+}
+[data-theme="light"] body {
+  background-image: radial-gradient(1200px 620px at 16% -14%, #ffffff 0%, var(--color-bg) 68%);
+}
+.topbar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-s1) 78%, var(--color-accent) 22%), var(--color-s1));
+  box-shadow: 0 1px 0 var(--color-line2), 0 10px 26px #00000080;
+}
+[data-theme="light"] .topbar {
+  background: linear-gradient(180deg, #ffffff, var(--color-s1));
+  box-shadow: 0 1px 0 var(--color-line2), 0 10px 22px #1e293b1c;
+}
+.timeline-shell,
+.activity-block,
+.pg-detail,
+.inspector,
+.query-block,
+.use-expansion .uplot-figure {
+  background: color-mix(in srgb, var(--color-s1) 88%, var(--color-s2) 12%);
+  border-radius: var(--radius-md);
+  box-shadow: var(--kronika-elev);
+  outline: 1px solid var(--kronika-edge);
+  outline-offset: -1px;
+}
+.series-chart {
+  background: color-mix(in srgb, var(--color-s2) 55%, transparent);
+  border-radius: var(--radius-md);
+}

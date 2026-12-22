@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -28,7 +29,7 @@ test("HH:MM:SS uses an ordinary text keyboard and keeps the strict parser", asyn
 })
 
 test("mobile editable fields use 16px without changing compact desktop density", async () => {
-  const styles = await source("styles.css")
+  const styles = await readStyles()
   assert.match(styles, /--text-xs: 11px;/)
   assert.match(styles, /--text-sm: 12px;/)
   assert.match(styles, /--text-md: 13px;/)

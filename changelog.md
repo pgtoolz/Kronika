@@ -2,6 +2,16 @@
 
 [Русская версия](changelog.ru.md)
 
+## Unreleased
+
+### Web interface
+
+- Host, Processes, PostgreSQL and Events share a timeline. Switching sections keeps the selected metric and cursor. Compare up to three metrics over an hour or a five-minute interval, each with its own scale.
+- Timeline marks use fixed five-minute intervals, so resizing the chart no longer changes the counts. Events separates diagnostic signals from journal entries. A Deadlocks mark opens the matching log entry when the database and sample interval identify a single match.
+- Tables: 26 px rows, one column-group label per group, record cards for a handful of rows, a reason chip that explains every automatic layout choice, and `view.*` URL overrides (`view.table=cards|flat`, `view.chart=flat`, `view.events=minutes|list`, `view.map=groups|objects`, `view.reset=1`).
+- Switch between key columns and all columns, inspect every field, and dock the inspector below the table or on the right. The process activity map opens on demand.
+- If a query from Activity is missing from the latest completed Statements interval, you can step to the next snapshot without losing the query ID filter or the selected metric.
+
 ## [1.2.4](https://github.com/pgtoolz/Kronika/releases/tag/v1.2.4)
 
 - Fixed sorting in PostgreSQL Activity.

@@ -26,7 +26,8 @@ const artifact = fixtureOutput !== null
     : join(uiDirectory, "kronika-ui.html.gz")
 const checkOnly = process.argv.includes("--check")
 if (checkOnly && fixtureOutput !== null) throw new Error("--check and --fixture-output cannot be combined")
-const maximumRawBytes = fixtureOutput === null ? 1_610_000 : 40_000_000
+// Raised from 1_610_000 for the tiles redesign (tiles CSS, SectionBar, Tile, adaptive rules); gzip stays within 560_000.
+const maximumRawBytes = fixtureOutput === null ? 1_720_000 : 40_000_000
 const maximumGzipBytes = fixtureOutput === null ? 560_000 : 8_000_000
 /* The UI ships self-contained, so the two product typefaces are embedded as
    data: URIs (the CSP allows font-src data:). Subsets stay binary in
@@ -194,8 +195,9 @@ async function compileStylesheet(temporary, reportMode) {
     const tailwindStylesheet = join(uiDirectory, "node_modules/tailwindcss/index.css").replaceAll("\\", "/")
     const reportSource = (source.slice(0, start) + source.slice(end + exportEnd.length))
       .replace('@import "tailwindcss";', `@import "${tailwindStylesheet}" source(none);`)
+      .replaceAll('@import "./styles/', `@import "${sourceDirectory}/styles/`)
       .replace('@source "./*.tsx";', `@source "${sourceDirectory}/*.tsx";\n@source not "${sourceDirectory}/export-dialog.tsx";`)
-      .replace('@source "./clipboard.ts";', `@source "${sourceDirectory}/clipboard.ts";`)
+      .replaceAll('@source "./', `@source "${sourceDirectory}/`)
     input = join(temporary, "kronika-report.css")
     await writeFile(input, reportSource)
   }

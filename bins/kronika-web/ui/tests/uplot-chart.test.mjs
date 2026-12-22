@@ -1,10 +1,11 @@
+import { readStyles, readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 import { importModule } from "./import-module.mjs"
 
-const chart = await importModule('export { alignRecordedSeries, axisLabelWidth, axisTimeLabel, chartNavigationTimestamps, chartSecondsUseful, chartStatsRows, chartSummary, chartTimeRange, compactChartTime, effectiveIsolation, exactReadings, isolatedSampleIndices, navigationSampleText, nearestRecordedTimestamp, sampleText, scalePartitions, scaleRange, seriesStats } from "../src/uplot-chart.tsx"; export { createDisplayTimeFormatter } from "../src/display-time.ts"; export { compact, humanPercent } from "../src/model.ts"')
+const chart = await importModule('export { alignRecordedSeries, axisLabelWidth, axisTimeLabel, chartNavigationTimestamps, chartOptions, chartSecondsUseful, chartStatsRows, chartSummary, chartTimeRange, compactChartTime, effectiveIsolation, exactReadings, hourAxisSplits, isolatedSampleIndices, navigationSampleText, nearestRecordedTimestamp, sampleText, scalePartitions, scaleRange, seriesStats, thresholdLabelBaseline } from "../src/uplot-chart.tsx"; export { createDisplayTimeFormatter } from "../src/display-time.ts"; export { compact, humanPercent } from "../src/model.ts"')
 
 const format = (value) => String(value)
 const line = (id, unit, scale, points) => ({ color: "cyan", helpKey: `${id}.help`, id, label: id, labelKey: `${id}.label`, points, scale, unit, value: format })
@@ -131,8 +132,14 @@ test("isolated samples are points and not fake line stubs", () => {
 test("semantic scales remain explicit", () => {
   assert.deepEqual(chart.scaleRange("percent", [-2, 3, 42]), [0, 100])
   // A reading above 100 lifts the ceiling instead of clipping.
-  assert.deepEqual(chart.scaleRange("percent", [-2, 42, 101]), [0, chart.scaleRange("nonnegative", [101])[1]])
+  assert.deepEqual(chart.scaleRange("percent", [-2, 42, 101]), [0, 110])
   assert.deepEqual(chart.scaleRange("percent", []), [0, 100])
+  assert.deepEqual(chart.scaleRange("focus", [18.4, 24.4, 35]), [15, 40])
+  assert.deepEqual(chart.scaleRange("focus", []), [0, 100])
+  for (const values of [[32.8], [0, 0], [100, 100], [0, 100.0268], [0.1, 0.102]]) {
+    const [low, high] = chart.scaleRange("focus", values)
+    assert.ok(high > low && low <= Math.min(...values) && high >= Math.max(...values))
+  }
   assert.deepEqual(chart.scaleRange("nonnegative", [0, 12]), [0, 20])
   assert.deepEqual(chart.scaleRange("signed", [-4, 12]), [-5, 20])
   assert.deepEqual(chart.scaleRange("signed", [-12, -4]), [-20, 0])
@@ -209,14 +216,32 @@ test("tooltip uses seconds only when two samples share a displayed minute", () =
 })
 
 test("y-axis labels carry only the unit, series names live in the caption", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
-  assert.match(source, /!compact && initialLine\.unit !== "" && initialLine\.tickAxis !== "duration" \? \{ label: \(\) => runtime\.current\.series/)
+  const source = await readUiSource("chart-options.ts", "uplot-chart.tsx")
+  assert.match(source, /!compact && initialLine\.unit !== "" && initialLine\.tickAxis === undefined \? \{ label: \(\) => runtime\.current\.series/)
   assert.doesNotMatch(source, /label: `\$\{labels\}/)
   assert.match(source, /chart-series-labels/)
 })
 
+
+test("chart tile options opt into a strong y grid and larger axes without changing defaults", async () => {
+  const source = await readUiSource("chart-options.ts", "uplot-chart.tsx")
+  assert.match(source, /seriesWidth\?: number \| undefined/)
+  assert.match(source, /axisFontSize\?: number \| undefined/)
+  assert.match(source, /grid = false/)
+  assert.match(source, /seriesWidth \?\? \(compact \? 1\.5 : 2\)/)
+  assert.match(source, /axisFontSize \?\? \(compact \? 10 : 11\)/)
+  assert.ok(source.includes("seriesWidth, axisFontSize, grid,"))
+  assert.match(source, /grid: grid \? \{ show: true, stroke: color\("--color-line-strong"\), width: 1, dash: \[3, 3\] \}/)
+})
+
+test("threshold label baseline stays inside the plot", () => {
+  const top = 20
+  assert.equal(chart.thresholdLabelBaseline(top + 2, top), top + 12)
+  assert.equal(chart.thresholdLabelBaseline(top + 180, top), top + 176)
+})
+
 test("same-topology chart data updates the existing plot in place", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("uplot-chart.tsx", "chart-options.ts")
   assert.match(source, /chart\.setData\(latest\.frame\.data, false\)/)
   assert.match(source, /chart\.setScale\(partition\.key, \{ min, max \}\)/)
   assert.match(source, /runtime\.current\.frame\.isolated/)
@@ -232,8 +257,47 @@ test("the shared time scale reserves a stable right-end label gutter", () => {
   assert.deepEqual(chart.chartTimeRange(hour, end, 1_200, 0), [hour, end])
 })
 
+test("the hour axis splits on the minute grid (ten-minute steps at 778 px per hour) including hour start and end", () => {
+  const hour = Date.parse("2026-08-10T15:00:00Z") * 1000
+  const end = hour + 3_600_000_000
+  // Drawable width of a 900 px chart: 900 - 70 side axes - 52 gutter: a ten-minute step is 130 px, six labels.
+  const splits = chart.hourAxisSplits(hour, hour, end, 84, 900 - 70 - 52)
+  assert.deepEqual(splits, [hour, hour + 600_000_000, hour + 1_200_000_000, hour + 1_800_000_000, hour + 2_400_000_000, hour + 3_000_000_000, end])
+  for (const tick of splits) assert.equal((tick - hour) % 600_000_000, 0)
+  // A fitted window of the recorded part (15:40–16:00 over 780 px) gets five-minute ticks.
+  const fitted = chart.hourAxisSplits(hour, hour + 2_400_000_000, end, 84, 780 * 3_600_000_000 / 1_200_000_000)
+  assert.deepEqual(fitted, [hour + 2_400_000_000, hour + 2_700_000_000, hour + 3_000_000_000, hour + 3_300_000_000, end])
+})
+
+test("narrow hour axes thin the 15-minute grid to 30-minute steps", () => {
+  const hour = Date.parse("2026-08-10T15:00:00Z") * 1000
+  const end = hour + 3_600_000_000
+  const splits = chart.hourAxisSplits(hour, hour, end, 84, 200)
+  assert.deepEqual(splits, [hour, hour + 1_800_000_000, end])
+})
+
+test("the x-axis splits callback thins the hour grid against the constant minimum, not foundSpace", () => {
+  // chartOptions reads CSS variables once at build time; a bare shim suffices for the axis callbacks.
+  globalThis.document = { documentElement: {} }
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => "" })
+  const hour = Date.parse("2026-08-10T15:00:00Z") * 1000
+  const end = hour + 3_600_000_000
+  const series = [line("cpu", "%", "y", [])]
+  const runtime = { current: { decorations: [], frame: { data: [[], []], isolated: new Map(), timestamps: [] }, locale: "en", navigationTimes: [], series, threshold: undefined, time: (value) => String(value) } }
+  const topology = { partitions: [{ key: "y:0", scale: "y", seriesIndices: [0] }], seriesScaleKeys: ["y:0"], signature: "test" }
+  const build = (width) => chart.chartOptions(topology, runtime, hour, end, hour, end, { current: null }, width, 94, false, false, false, undefined, undefined, false, () => {}, () => {})
+  // 360 px per hour: a 15-minute step is 90 px, above the 84 px constant, even though the
+  // spacing uPlot found is 100 px — the constant decides, not foundSpace.
+  const wide = build(360).axes[0]
+  assert.equal(wide.space(null, 0, hour, end, 360), 84)
+  assert.deepEqual(wide.splits(null, 0, hour, end, 900_000_000, 100), [hour, hour + 900_000_000, hour + 1_800_000_000, hour + 2_700_000_000, end])
+  // 300 px per hour: a 15-minute step is 75 px, below the constant, so the grid thins to 20 minutes.
+  const narrow = build(300).axes[0]
+  assert.deepEqual(narrow.splits(null, 0, hour, end, 1_800_000_000, 40), [hour, hour + 1_200_000_000, hour + 2_400_000_000, end])
+})
+
 test("the built-in legend stays hidden and chart titles use portal help metadata", async () => {
-  const source = await readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8")
+  const source = await readUiSource("uplot-chart.tsx", "chart-options.ts")
   const help = await readFile(new URL("../src/help.tsx", import.meta.url), "utf8")
   assert.match(source, /legend: \{ show: false \}/)
   assert.match(source, /chart-series-labels/)
@@ -244,12 +308,12 @@ test("the built-in legend stays hidden and chart titles use portal help metadata
 
 test("full charts live only in the bounded shared Inspector", async () => {
   const [source, markerSource, stylesheet, inspector, relations, system] = await Promise.all([
-    readFile(new URL("../src/uplot-chart.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/timeline.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readUiSource("uplot-chart.tsx", "chart-options.ts"),
+    readUiSource("timeline.tsx", "timeline-markers.tsx", "timeline-series.tsx"),
+    readStyles(),
     readFile(new URL("../src/inspector.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/postgres-relations-view.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/system-view.tsx", import.meta.url), "utf8"),
+    readUiSource("system-view.tsx", "system-panel.tsx"),
   ])
   assert.doesNotMatch(source, /uplot-expanded|chart-expand|setExpanded/)
   assert.match(inspector, /className=\{`inspector\$\{maximized \? " inspector-maximized" : ""\}`\}/)

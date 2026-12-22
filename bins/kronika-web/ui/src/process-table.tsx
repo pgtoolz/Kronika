@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type Dispatch } from "react"
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode } from "react"
 
+import { derive, STANDARD_TEMPLATE, tableVariant, type TableOverride, type ViewOverrides } from "./adaptive"
 import { acceptResponse, loadSeries, type Cell, type DataRow, type Finding, type SnapshotRows } from "./api"
 import { buildMetricSamples } from "./chart"
 import { useDisplayTime } from "./display-time-context"
@@ -24,15 +25,19 @@ import {
   type Lens,
   type Locale,
 } from "./model"
+import { ReasonChip } from "./reason-chip"
 import { canonicalSearch } from "./search"
 import type { SearchRequestState } from "./search-request"
 import { readingAt, SeriesChart, type ChartPoint } from "./series-chart"
+import { TableFilter } from "./table-filter"
 import type { TableRequestPhase } from "./table-request"
+import { useLayoutViewport } from "./viewport"
 import { filterProcessForest } from "./process-tree"
 
 export interface Field {
   readonly id: string
   readonly field?: string
+  readonly group?: string
   readonly label: string
   readonly help: string
   readonly kind: "id" | "user" | "command" | "tree_command" | "state" | "number" | "rate" | "cores" | "kib" | "bytes" | "ns" | "percent" | "seconds" | "cpu_time" | "timestamp" | "start_time" | "tty"
@@ -45,11 +50,11 @@ const COMMAND: Field = { id: "command", label: "col.command.label", help: "col.c
 // ps keeps identity on the left and the full command line last, pinning nothing.
 const TREE_PID: Field = { id: "pid", field: "pid", label: "col.pid.label", help: "col.pid.help", kind: "id", size: 82 }
 const TREE_COMMAND: Field = { id: "command", label: "col.command.label", help: "col.command.help", kind: "tree_command", size: 620 }
-const STATE: Field = { id: "state", field: "state", label: "col.state.label", help: "col.state.help", kind: "state", size: 50 }
+const STATE: Field = { id: "state", field: "state", label: "col.state.label", help: "col.state.help", kind: "state", size: 80 }
 const USER: Field = { id: "user", field: "user", label: "col.user.label", help: "col.user.help", kind: "user", size: 88 }
 export const PROCESS_USER_FIELDS: readonly Field[] = [
-  USER,
-  { id: "effective_user", field: "effective_user", label: "col.effective_user.label", help: "col.effective_user.help", kind: "user", size: 114 },
+  { ...USER, group: "col.group.general" },
+  { id: "effective_user", field: "effective_user", group: "col.group.general", label: "col.effective_user.label", help: "col.effective_user.help", kind: "user", size: 114 },
 ]
 
 export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
@@ -61,10 +66,10 @@ export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
     field("id", "exit_signal", "col.exit_signal", 70), STATE,
   ],
   cpu: [
-    PID, COMMAND, field("cores", "utime", "col.utime", 84),
-    field("cores", "stime", "col.stime", 84), field("ns", "rundelay_ns", "col.rundelay", 96),
-    field("rate", "blkdelay_ticks", "col.blkdelay", 84), field("rate", "nvcsw", "col.nvcsw", 84),
-    field("rate", "nivcsw", "col.nivcsw", 84), field("id", "curcpu", "col.curcpu", 70), field("number", "nice", "col.nice", 84),
+    PID, COMMAND, field("cores", "utime", "col.utime", 84, "cpu"),
+    field("cores", "stime", "col.stime", 84, "cpu"), field("ns", "rundelay_ns", "col.rundelay", 96, "wait"),
+    field("rate", "blkdelay_ticks", "col.blkdelay", 84, "wait"), field("rate", "nvcsw", "col.nvcsw", 84, "ctx"),
+    field("rate", "nivcsw", "col.nivcsw", 84, "ctx"), field("id", "curcpu", "col.curcpu", 70), field("number", "nice", "col.nice", 84),
     field("number", "prio", "col.prio", 84), field("number", "rtprio", "col.rtprio", 84), field("id", "policy", "col.policy", 70),
     STATE,
   ],
@@ -78,7 +83,7 @@ export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
     field("rate", "syscr", "col.syscr", 84),
     field("rate", "syscw", "col.syscw", 84), field("bytes", "rchar", "col.rchar", 96),
     field("bytes", "wchar", "col.wchar", 96), field("bytes", "cancelled_write_bytes", "col.cancelled_write", 96),
-    field("rate", "blkdelay_ticks", "col.blkdelay", 84), STATE,
+    field("rate", "blkdelay_ticks", "col.blkdelay", 84, "wait"), STATE,
   ],
   // The ps axufwwww column order: identity, load, memory, terminal, state, times, command.
   tree: [
@@ -86,7 +91,7 @@ export const LENS_FIELDS: Readonly<Record<Lens, readonly Field[]>> = {
     field("percent", "cpu_percent", "col.cpu_percent", 72), field("percent", "mem_percent", "col.mem_percent", 72),
     field("kib", "vmem_kb", "col.vmem", 96), field("kib", "rmem_kb", "col.rmem", 96), field("tty", "tty", "col.tty", 70),
     field("state", "process_stat", "col.stat", 62), field("start_time", "starttime", "col.starttime", 92),
-    field("cpu_time", "cpu_time_seconds", "col.cpu_time", 84),
+    field("cpu_time", "cpu_time_seconds", "col.cpu_time", 84, "cpu"),
     TREE_COMMAND,
   ],
 }
@@ -224,6 +229,12 @@ function summaryMetric(field: string, key: string, kind: SummaryKind): ProcessSu
   return { field, help: `${key}.help`, key, kind }
 }
 
+export function tableAdaptive(n: number, viewport: { width: number; height: number }) {
+  const geometry = derive(viewport, STANDARD_TEMPLATE)
+  const variant = tableVariant(n, geometry)
+  return { geometry, variant, rowPx: variant === "fit" ? 30 : undefined }
+}
+
 export function ProcessTable({
   contextLabel,
   finding,
@@ -247,6 +258,8 @@ export function ProcessTable({
   selectedKey,
   t,
   ticksPerSecond,
+  viewOverrides,
+  onViewOverride,
 }: {
   readonly contextLabel?: string | undefined
   readonly finding?: Finding | null
@@ -270,23 +283,31 @@ export function ProcessTable({
   readonly selectedKey: string | null
   readonly t: Translate
   readonly ticksPerSecond: number | null
+  readonly viewOverrides: ViewOverrides
+  readonly onViewOverride: (value: TableOverride | undefined) => void
 }) {
+  const peak = useMemo(() => lens === "cpu" || lens === "tree"
+    ? rows.reduce((max, row) => lens === "cpu"
+      ? Math.max(max, asNumber(value(row, "utime")) ?? 0, asNumber(value(row, "stime")) ?? 0)
+      : Math.max(max, asNumber(value(row, "cpu_percent")) ?? 0), 0)
+    : 0, [lens, rows])
   const columns = useMemo<readonly EntityColumn[]>(() => LENS_FIELDS[lens].map((field) => {
     const help = processHeaderHelp(field)
     return {
       field: field.id,
+      ...(field.group === undefined ? {} : { group: field.group }),
       ...(field.kind === "command" || field.kind === "tree_command" ? { filterValue: processCommand } : {}),
       ...(help === undefined ? {} : { help }),
       kind: entityKind(field.kind),
       label: field.label,
-      render: (row) => <CellValue field={field} locale={locale} linked={linkedPids.has(`${row.segmentId}:${asNumber(value(row, "pid")) ?? -1}`)} onSearch={onPattern} row={row} t={t} ticksPerSecond={ticksPerSecond} />,
+      render: (row) => <CellValue field={field} peak={peak} locale={locale} linked={linkedPids.has(`${row.segmentId}:${asNumber(value(row, "pid")) ?? -1}`)} onSearch={onPattern} row={row} t={t} ticksPerSecond={ticksPerSecond} />,
       sortValue: (row) => sortable(row, field),
       sortable: lens !== "tree" && field.kind !== "user",
       ...(field.sticky === undefined ? {} : { sticky: `sticky-${field.sticky}` }),
       ...(field.id === "state" || field.id === "process_stat" ? { expandToHeader: false } : {}),
       width: field.size,
     }
-  }), [lens, linkedPids, locale, onPattern, t, ticksPerSecond])
+  }), [peak, lens, linkedPids, locale, onPattern, t, ticksPerSecond])
   const activeOrder = order ?? processTableDefaultOrder(lens)
   const filterRows = useCallback((candidates: readonly DataRow[], query: string) => filterProcessForest(candidates, query, ticksPerSecond), [ticksPerSecond])
   const canLoadMore = metadata?.hasMore === true && metadata.nextCursor !== null
@@ -295,42 +316,182 @@ export function ProcessTable({
       {densePageState === "loading" ? "…" : densePageState === "error" ? "↻" : "+"}
     </button>
     : undefined
-  const status = <strong>{t("pg.table.shown", {
-    returned: new Intl.NumberFormat(locale).format(rows.length),
-    eligible: new Intl.NumberFormat(locale).format(metadata?.eligible ?? rows.length),
-  })}</strong>
+  const viewport = useLayoutViewport()
+  const time = useDisplayTime()
+  const eligibleCount = metadata?.eligible ?? rows.length
+  const { geometry, variant: autoVariant } = tableAdaptive(eligibleCount, viewport)
+  const override = viewOverrides.table
+  // An override replaces the automatic variant; "flat" opts out of cards and groups.
+  const variant = override === undefined ? autoVariant : tableVariant(eligibleCount, geometry, override)
+  const rowPx = variant === "fit" ? 30 : undefined
+  const status = <>
+    <strong>{t("pg.table.shown", {
+      returned: new Intl.NumberFormat(locale).format(rows.length),
+      eligible: new Intl.NumberFormat(locale).format(eligibleCount),
+    })}</strong>
+    {variant === "fit" || variant === "overflow" ? (
+      <ReasonChip
+        measure={t("reason.rows", { count: eligibleCount })}
+        op={variant === "fit" ? "le" : "gt"}
+        threshold={String(geometry.cRoomy)}
+        variant={t(variant === "fit" ? "view.fit" : "view.overflow")}
+        t={t}
+      />
+    ) : null}
+    {variant === "groups" ? (
+      override === undefined
+        ? <ReasonChip
+          measure={t("reason.rows", { count: eligibleCount })}
+          op="gt"
+          threshold={String(geometry.kGroup)}
+          variant={t("view.groups_map")}
+          overrideLabel={t("reason.override.table")}
+          onOverride={groupsChipOverride(onViewOverride, false)}
+          t={t}
+        />
+        : <ReasonChip
+          manual
+          measure={t("reason.rows", { count: eligibleCount })}
+          op="gt"
+          threshold={String(geometry.kGroup)}
+          variant={t("view.groups_map")}
+          overrideLabel={t("reason.auto")}
+          onOverride={groupsChipOverride(onViewOverride, true)}
+          t={t}
+        />
+    ) : null}
+    {variant === "cards" && override !== undefined ? (
+      <ReasonChip
+        manual
+        measure={t("reason.rows", { count: eligibleCount })}
+        op="le"
+        threshold={String(geometry.kCards)}
+        variant={t("view.cards")}
+        overrideLabel={t("reason.auto")}
+        onOverride={cardsChipOverride(onViewOverride)}
+        t={t}
+      />
+    ) : null}
+  </>
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <EntityTable
-    className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
-    columns={columns}
-    requestPhase={requestPhase}
-    contextLabel={contextLabel}
-    empty={t("table.empty")}
-    finding={finding}
-    findingField={findingField}
-    filterRows={lens === "tree" ? filterRows : undefined}
-    label={t("table.processes")}
-    locale={locale}
-    onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined}
-    onOrder={onOrder}
-    onContextClear={onContextClear}
-    onPattern={onPattern}
-    onSelect={onSelect}
-    order={activeOrder}
-    pattern={pattern}
-    rowKey={processKey}
-    rowLabel={(row) => processRowLabel(row, lens, t)}
-    rows={rows}
-    searchRequest={searchRequest}
-    searchSurface="os_process"
-    serverSorted
-    selectedKey={selectedKey}
-    status={status}
-    t={t}
-    testId="process-table"
-    />
+    {variant === "cards" ? (
+      <RecordCards
+        columns={columns}
+        contextLabel={contextLabel}
+        filterRows={lens === "tree" ? filterRows : undefined}
+        onContextClear={onContextClear}
+        onPattern={onPattern}
+        onSelect={onSelect}
+        pattern={pattern}
+        rows={rows}
+        selectedKey={selectedKey}
+        status={status}
+        t={t}
+      />
+    ) : (
+      <EntityTable
+      className="process-table flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-s1"
+      columns={columns}
+      leading={<span className="tile-title" data-testid="table-title"><b>{t("table.processes")}</b><span>{t("reason.rows", { count: rows.length })}{rows[0] === undefined ? "" : ` · ${t("table.sample")} ${time.clock(rows[0].timestamp)}`}</span></span>}
+      requestPhase={requestPhase}
+      contextLabel={contextLabel}
+      empty={t("table.empty")}
+      finding={finding}
+      findingField={findingField}
+      filterRows={lens === "tree" ? filterRows : undefined}
+      label={t("table.processes")}
+      locale={locale}
+      onNearEnd={densePageState === "idle" && canLoadMore ? onLoadMore : undefined}
+      onOrder={onOrder}
+      onContextClear={onContextClear}
+      onPattern={onPattern}
+      onSelect={onSelect}
+      order={activeOrder}
+      pattern={pattern}
+      rowKey={processKey}
+      rowLabel={(row) => processRowLabel(row, lens, t)}
+      rowPx={rowPx}
+      rows={rows}
+      searchRequest={searchRequest}
+      searchSurface="os_process"
+      serverSorted
+      selectedKey={selectedKey}
+      status={status}
+      t={t}
+      testId="process-table"
+      />
+    )}
     {paging !== undefined && <div className="lens-tabs flex-none" data-testid="table-paging">{paging}</div>}
   </div>
+}
+
+export function groupsChipOverride(onViewOverride: (value: TableOverride | undefined) => void, manual: boolean): () => void {
+  return () => onViewOverride(manual ? undefined : "flat")
+}
+
+export function cardsChipOverride(onViewOverride: (value: TableOverride | undefined) => void): () => void {
+  return () => onViewOverride(undefined)
+}
+
+function cardValue(column: EntityColumn, row: DataRow): ReactNode {
+  const content = column.render === undefined ? null : column.render(row)
+  return content === null || content === undefined || content === "" ? "—" : content
+}
+
+export function RecordCard({ columns, onSelect, row, selected, t }: Readonly<{
+  readonly columns: readonly EntityColumn[]
+  readonly onSelect: (row: DataRow) => void
+  readonly row: DataRow
+  readonly selected: boolean
+  readonly t: Translate
+}>) {
+  return <article
+    aria-pressed={selected}
+    className="record-card"
+    data-testid="record-card"
+    onClick={() => onSelect(row)}
+    onKeyDown={(event) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      event.preventDefault()
+      onSelect(row)
+    }}
+    role="button"
+    tabIndex={0}
+  >
+    <div className="record-card__head">
+      {columns.filter((column) => column.field === "pid" || column.field === "command").map((column) => <span key={column.field}>{cardValue(column, row)}</span>)}
+    </div>
+    <dl>
+      {columns.filter((column) => column.field !== "pid" && column.field !== "command").map((column) => <div className="record-card__pair" key={column.field}>
+        <dt>{t(column.label)}</dt>
+        <dd>{cardValue(column, row)}</dd>
+      </div>)}
+    </dl>
+  </article>
+}
+
+export function RecordCards({ columns, contextLabel, filterRows, onContextClear, onPattern, onSelect, pattern, rows, selectedKey, status, t }: Readonly<{
+  readonly columns: readonly EntityColumn[]
+  readonly contextLabel?: string | undefined
+  readonly filterRows?: ((rows: readonly DataRow[], pattern: string) => readonly DataRow[]) | undefined
+  readonly onContextClear?: (() => void) | undefined
+  readonly onPattern?: ((pattern: string) => void) | undefined
+  readonly onSelect: (row: DataRow) => void
+  readonly pattern: string
+  readonly rows: readonly DataRow[]
+  readonly selectedKey: string | null
+  readonly status?: ReactNode | undefined
+  readonly t: Translate
+}>) {
+  const data = filterRows === undefined ? rows : [...filterRows(rows, pattern)]
+  const kept = filterRows === undefined ? -1 : data.length
+  return <section className="entity-table relative min-w-0 overflow-hidden bg-s1 pg-stretch process-table flex min-h-0 min-w-0 flex-1 flex-col" data-testid="process-table">
+    {status !== undefined && onPattern === undefined && contextLabel === undefined && <div className="flex min-h-[26px] min-w-0 items-center gap-x-[14px] overflow-hidden whitespace-nowrap border-b border-line2 bg-[color-mix(in_srgb,var(--color-s2)_82%,transparent)] px-[7px] py-1 text-xs text-fg3 [&_strong]:font-semibold [&_strong]:text-fg2" data-testid="table-status">{status}</div>}
+    {(onPattern !== undefined || contextLabel !== undefined) && <TableFilter context={contextLabel} kept={kept} onContextClear={onContextClear} onPattern={onPattern} pattern={pattern} status={status} surface="os_process" t={t} total={rows.length} />}
+    <div className="record-cards" data-testid="record-cards">
+      {data.map((row) => <RecordCard columns={columns} key={processKey(row)} onSelect={onSelect} row={row} selected={selectedKey === processKey(row)} t={t} />)}
+    </div>
+  </section>
 }
 
 export function processRowLabel(row: DataRow, lens: Lens, t: Translate): string {
@@ -372,7 +533,7 @@ export function formatCell(kind: Field["kind"], cell: Cell, locale: Locale, t: T
   }
 }
 
-export function CellValue({ field, linked, locale, onSearch, row, t, ticksPerSecond }: { readonly field: Field; readonly linked: boolean; readonly locale: Locale; readonly onSearch?: ((pattern: string) => void) | undefined; readonly row: DataRow; readonly t: Translate; readonly ticksPerSecond: number | null }) {
+export function CellValue({ field, linked, locale, onSearch, peak = 0, row, t, ticksPerSecond }: { readonly peak?: number; readonly field: Field; readonly linked: boolean; readonly locale: Locale; readonly onSearch?: ((pattern: string) => void) | undefined; readonly row: DataRow; readonly t: Translate; readonly ticksPerSecond: number | null }) {
   const time = useDisplayTime()
   const cell = field.field === undefined ? null : value(row, field.field)
   const isCommand = field.kind === "command" || field.kind === "tree_command"
@@ -384,7 +545,8 @@ export function CellValue({ field, linked, locale, onSearch, row, t, ticksPerSec
     : field.kind === "timestamp" ? (timestamp === null ? "—" : time.timestamp(timestamp))
     : formatCell(field.kind, cell, locale, t, ticksPerSecond)
   const userSearch = field.kind === "user" ? processUserSearch(row, field) : null
-  return <span className={`block overflow-hidden text-ellipsis whitespace-nowrap ${isCommand || field.kind === "user" ? "w-full text-fg" : "numeric-cell tabular-nums"}`} title={output}>{treePrefix !== "" && <span aria-hidden="true" className="process-tree-prefix">{treePrefix}</span>}{isCommand && linked && <span className="mr-1.5 inline-block border border-accent-line bg-accent-soft px-1 py-0.5 align-[1px] font-sans text-xs font-semibold text-accent2">PG</span>}{userSearch !== null && onSearch !== undefined
+  const busy = peak > 0 && (field.kind === "cores" || field.field === "cpu_percent") ? (asNumber(cell) ?? 0) / peak : 0
+  return <span style={busy > 0 ? { "--busy": `${busy * 100}%` } as React.CSSProperties : undefined} className={`${busy > 0 ? "process-load " : ""}block overflow-hidden text-ellipsis whitespace-nowrap ${isCommand || field.kind === "user" ? "w-full text-fg" : "numeric-cell tabular-nums"}`} title={output}>{treePrefix !== "" && <span aria-hidden="true" className="process-tree-prefix">{treePrefix}</span>}{isCommand && linked && <span className="mr-1.5 inline-block border border-accent-line bg-accent-soft px-1 py-0.5 align-[1px] font-sans text-xs font-semibold text-accent2">PG</span>}{userSearch !== null && onSearch !== undefined
     ? <button className="max-w-full cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap border-0 bg-transparent p-0 text-left text-accent3 underline decoration-dotted underline-offset-2" data-testid={`process-user-filter-${field.id}`} onClick={(event) => { event.stopPropagation(); onSearch(userSearch) }} type="button">{output}</button>
     : output}</span>
 }
@@ -428,6 +590,6 @@ function kib(number: number | null): number | null {
   return number === null ? null : number * 1024
 }
 
-function field(kind: Field["kind"], id: string, key: string, size: number): Field {
-  return { id, field: id, label: `${key}.label`, help: `${key}.help`, kind, size }
+function field(kind: Field["kind"], id: string, key: string, size: number, group = "general"): Field {
+  return { id, field: id, label: `${key}.label`, help: `${key}.help`, kind, size, group: `col.group.${group}` }
 }

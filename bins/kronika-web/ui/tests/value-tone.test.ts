@@ -1,8 +1,9 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
-import { semanticValueTone } from "../src/value-tone.ts"
+import { highHostCpu, semanticValueTone } from "../src/value-tone.ts"
 
 test("null and workload volume remain neutral while zero rates are inactive", () => {
   assert.equal(semanticValueTone("calls_per_second", null, true), null)
@@ -30,7 +31,9 @@ test("Activity marks long transactions and visible wait states", () => {
   assert.equal(semanticValueTone("state", "idle in transaction"), "warning")
   assert.equal(semanticValueTone("state", "idle in transaction (aborted)"), "critical")
   assert.equal(semanticValueTone("wait_event_type", null), null)
-  assert.equal(semanticValueTone("wait_event_type", "Lock"), "warning")
+  assert.equal(semanticValueTone("wait_event_type", "Lock"), null)
+  assert.equal(semanticValueTone("wait_event_type", "Client"), null)
+  assert.equal(semanticValueTone("wait_event", "ClientRead"), null)
 })
 
 test("Activity duration tones belong only to active client backends", () => {
@@ -69,7 +72,7 @@ test("statement stability and planning use exact inclusive boundaries", () => {
 })
 
 test("a Linux process state carries its own top-style tones, distinct from PostgreSQL's idle-in-transaction states", () => {
-  assert.equal(semanticValueTone("state", "R"), "good")
+  assert.equal(semanticValueTone("state", "R"), null)
   assert.equal(semanticValueTone("state", "D"), "warning")
   assert.equal(semanticValueTone("state", "Z"), "critical")
   assert.equal(semanticValueTone("state", "I"), "inactive")
@@ -77,8 +80,8 @@ test("a Linux process state carries its own top-style tones, distinct from Postg
 })
 
 test("the ps STAT string tones by its state letter, whatever flags trail it", () => {
-  assert.equal(semanticValueTone("process_stat", "R"), "good")
-  assert.equal(semanticValueTone("process_stat", "Rl"), "good")
+  assert.equal(semanticValueTone("process_stat", "R"), null)
+  assert.equal(semanticValueTone("process_stat", "Rl"), null)
   assert.equal(semanticValueTone("process_stat", "D<l"), "warning")
   assert.equal(semanticValueTone("process_stat", "ZN"), "critical")
   assert.equal(semanticValueTone("process_stat", "Il"), "inactive")
@@ -86,37 +89,26 @@ test("the ps STAT string tones by its state letter, whatever flags trail it", ()
   assert.equal(semanticValueTone("process_stat", null), null)
 })
 
-test("the row is shaded for running and blocked states, and left alone for sleeping ones", async () => {
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
-  const rowTone = (tone: string) => new RegExp(
-    String.raw`\.process-table \.entity-row:has\(:is\(\[data-field="state"\], \[data-field="process_stat"\]\)\[data-value-tone="${tone}"\]\)`,
-  )
-  for (const tone of ["good", "warning", "critical"]) assert.match(styles, rowTone(tone), tone)
-  // Sleeping has no tone at all, so no rule can reach it.
-  assert.equal(semanticValueTone("process_stat", "S"), null)
-  assert.equal(semanticValueTone("process_stat", "Ss"), null)
-  assert.equal(semanticValueTone("process_stat", "D"), "warning")
-  assert.equal(semanticValueTone("process_stat", "R"), "good")
-  // Load is decided later in the sheet, so a hot row wins over a calm state.
-  const stateWarning = styles.indexOf('[data-field="process_stat"])[data-value-tone="good"]')
-  const loadWarning = styles.indexOf('[data-field="cpu_percent"][data-value-tone="warning"]')
-  const loadCritical = styles.indexOf('[data-field="cpu_percent"][data-value-tone="critical"]')
-  assert.ok(stateWarning < loadWarning && loadWarning < loadCritical, "load rules must follow the state rules")
+test("states and process CPU do not paint the whole process row", async () => {
+  const styles = await readStyles()
+  assert.doesNotMatch(styles, /\.process-table \.entity-row:has\([^\n]*data-value-tone/)
 })
 
 test("a Linux process state still tones correctly when the cell arrives as its raw ASCII code, not the character", () => {
-  assert.equal(semanticValueTone("state", "R".charCodeAt(0)), "good")
+  assert.equal(semanticValueTone("state", "R".charCodeAt(0)), null)
   assert.equal(semanticValueTone("state", "D".charCodeAt(0)), "warning")
   assert.equal(semanticValueTone("state", "Z".charCodeAt(0)), "critical")
   assert.equal(semanticValueTone("state", "I".charCodeAt(0)), "inactive")
   assert.equal(semanticValueTone("state", "S".charCodeAt(0)), null)
 })
 
-test("%CPU crosses into a top-style warning, then critical, at busy but plain round numbers", () => {
-  assert.equal(semanticValueTone("cpu_percent", 49.999), null)
-  assert.equal(semanticValueTone("cpu_percent", 50), "warning")
-  assert.equal(semanticValueTone("cpu_percent", 89.999), "warning")
-  assert.equal(semanticValueTone("cpu_percent", 90), "critical")
+test("the 80% rule belongs to host CPU, not PID utilization or PSI", () => {
+  for (const value of [0, 50, 80, 90, 215]) assert.equal(semanticValueTone("cpu_percent", value), null)
+  assert.equal(highHostCpu("cpu_busy", 79.999), false)
+  assert.equal(highHostCpu("cpu_busy", 80), true)
+  assert.equal(highHostCpu("cpu_busy", null), false)
+  assert.equal(highHostCpu("cpu_percent", 95), false)
+  assert.equal(highHostCpu("cpu_stall", 85), false)
 })
 
 test("workload volume and identifiers stay neutral", () => {
@@ -127,7 +119,7 @@ test("workload volume and identifiers stay neutral", () => {
 
 test("semantic tones coexist with exact locator classes", async () => {
   const table = await readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8")
-  const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8")
+  const styles = await readStyles()
   assert.match(table, /data-value-tone=/)
   assert.match(table, /data-locator-cell=/)
   assert.match(table, /value-tone-\$\{tone\}.*locator-cell/)

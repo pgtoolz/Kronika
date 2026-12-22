@@ -1,0 +1,268 @@
+@media (max-width: 1000px) {
+  .inspector-scrim {
+    background: color-mix(in srgb, var(--color-shadow) 34%, transparent);
+    border: 0;
+    bottom: 0;
+    display: block;
+    left: 0;
+    padding: 0;
+    position: fixed;
+    right: 0;
+    top: calc(68px + var(--kronika-visible-top));
+    z-index: 89;
+  }
+  .inspector {
+    bottom: var(--kronika-visible-bottom);
+    box-shadow: -12px 0 28px var(--color-shadow-a);
+    max-width: calc(100vw - 16px);
+    position: fixed;
+    right: var(--kronika-visible-right);
+    top: calc(68px + var(--kronika-visible-top));
+    width: min(384px, calc(100vw - 16px));
+    z-index: 90;
+  }
+  .inspector-splitter { display: none; }
+  .process-workspace > .lensbar > .process-summary-inline { order: 3; }
+}
+
+@media (max-width: 760px) {
+  .lensbar { flex-wrap: wrap; gap: 0; padding: 0; }
+  .lensbar > .lens-tabs { flex: 1 0 100%; padding: 2px 4px; }
+  /* Full-bleed rows leave no room for the segmented field. */
+  .process-workspace > .lensbar > .lens-tabs,
+  .pg-table-workspace > .lensbar:has(> .process-summary-inline) > .lens-tabs { background: transparent; border: 0; border-radius: 0; padding: 2px 4px; }
+  .process-workspace > .lensbar > .process-summary-inline { border-left: 0; border-top: 1px solid var(--color-line2); flex-basis: calc(100% - 82px); padding-left: 0; }
+  @media (max-width: 520px) { .process-workspace > .lensbar > .process-summary-inline { border-top: 0; flex-basis: auto; } }
+  .process-summary-inline > div { padding-left: 6px; padding-right: 6px; }
+}
+
+@media (min-width: 521px) and (max-width: 760px) {
+  .app-shell:not(.inspector-chart-open) .workspace > .timeline-preview { height: 124px; min-height: 124px !important; }
+}
+
+
+@media (max-width: 520px) {
+  .mobile-controls {
+    align-items: center;
+    background: var(--color-s2);
+    border-bottom: 1px solid var(--color-line2);
+    display: flex;
+    gap: 5px;
+    margin-top: 8px;
+    min-height: 52px;
+    padding: 0 6px;
+  }
+  .mobile-controls > button {
+    align-items: center;
+    background: var(--color-s3);
+    border: 1px solid var(--color-line3);
+    border-radius: var(--radius-sm);
+    color: var(--color-fg2);
+    cursor: pointer;
+    display: flex;
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    gap: 5px;
+    height: 44px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .mobile-controls > button[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-accent-line); color: var(--color-accent3); }
+
+  /* The plot goes; the cursor band stays, because it carries the two readings
+     an on-call reader routes on. The plot returns at full size in the chart. */
+  .app-shell .workspace > .timeline-preview .timeline-rail, .app-shell .workspace > .timeline-preview .uplot-figure { display: none; }
+  .inspector[data-panel="chart"] { height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; }
+  .inspector[data-panel="chart"] .inspector-body .uplot-figure { height: calc(100vh - 300px); height: calc(100dvh - 300px); }
+
+  /* The form folds into the button above; the surface keeps printing how much
+     of the table was loaded, which is not a control. */
+  [data-search-surface] form,
+  [data-search-surface] > div > button[aria-expanded],
+  [data-search-surface] [data-testid="search-chips"] { display: none; }
+  /* With the form gone the surface is one status line, not a control strip. */
+  [data-search-surface] { padding-block: 1px; }
+  [data-search-surface] > div { min-height: 0; }
+  .mobile-panel-head {
+    align-items: center;
+    background: var(--color-s2);
+    border-bottom: 1px solid var(--color-line2);
+    display: flex;
+    gap: 4px;
+    height: 46px;
+    left: var(--kronika-visible-left);
+    position: fixed;
+    right: var(--kronika-visible-right);
+    top: var(--kronika-visible-top);
+    z-index: 121;
+  }
+  .mobile-panel-head > button { align-items: center; background: transparent; border: 0; color: var(--color-fg2); cursor: pointer; display: flex; height: 44px; justify-content: center; width: 44px; }
+  .mobile-panel-head strong { color: var(--color-fg-hi); font-family: var(--font-sans); font-size: var(--text-lg); font-weight: 600; }
+  .mobile-search-open [data-search-surface] {
+    background: var(--color-s1);
+    inset: 0;
+    overflow: auto;
+    /* 46px reserves the fixed phone header; the safe insets are added once,
+       here on the outermost full-bleed surface. */
+    padding: calc(46px + var(--kronika-visible-top)) var(--kronika-visible-right) var(--kronika-visible-bottom) var(--kronika-visible-left);
+    position: fixed;
+    z-index: 120;
+  }
+  .mobile-search-open [data-search-surface] form { display: flex; }
+  .mobile-search-open [data-search-surface] > div > button[aria-expanded] { display: inline-flex; }
+  .mobile-search-open [data-search-surface] [data-testid="search-chips"] { display: flex; }
+  .mobile-search-open [data-search-surface] input { font-size: 16px; padding-block: 9px; }
+  /* A panel is one task at full width: the field takes the line, the count and
+     the syntax mark sit under it instead of squeezing it to 164px. */
+  .mobile-search-open [data-search-surface] > div { align-items: stretch; flex-direction: column; gap: 8px; min-height: 28px; padding: 8px; }
+  .mobile-search-open [data-search-surface] form { width: 100%; }
+  .mobile-search-open [data-search-surface] [data-testid="table-status"] { margin-left: 0; }
+
+  /* Four columns leave too little room for a resource name and three readings.
+     The resource name takes its own line and each reading stacks its label over
+     its value. */
+  .use-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .use-row > .use-resource { grid-column: 1 / -1; padding-block: 5px; }
+  .use-table > header > span:first-child { display: none; }
+  .use-table > header { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Names stack above values; a long pair of readings may take a second line. */
+  .use-cell > .use-cell-readings { align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
+  .use-cell > .use-cell-readings > .use-cell-qualifier { flex-basis: 100%; }
+  .use-cell > .use-cell-readings > .use-cell-value { flex-basis: 100%; overflow-wrap: anywhere; white-space: normal; }
+  /* Wrapped, these four facts cost four lines of the table. One scrolling row
+     keeps every one of them and returns the height to rows. */
+  .process-workspace > .lensbar > .process-summary-inline { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .inspector-scrim { top: calc(68px + var(--kronika-visible-top)); }
+  .inspector {
+    border-left: 0;
+    border-top: 1px solid var(--color-line3);
+    bottom: var(--kronika-visible-bottom);
+    box-shadow: 0 -12px 28px var(--color-shadow-a);
+    left: var(--kronika-visible-left);
+    height: min(480px, calc(100vh - 82px));
+    height: min(480px, calc(100dvh - 82px));
+    max-height: min(480px, calc(100vh - 82px));
+    max-height: min(480px, calc(100dvh - 82px));
+    max-width: none;
+    right: var(--kronika-visible-right);
+    top: auto;
+    width: 100%;
+  }
+  /* The parent .inspector owns every safe-area inset on phones. Repeating them
+     on the head or the scrollable body would double the padding. */
+  /* The rail's reading truncates at this width, and a clipped health split
+     reads as one number. The cursor row below the plot carries it in full. */
+  .timeline-preview-reading { display: none; }
+  .timeline-preview { flex-basis: 67px; height: 67px; min-height: 67px; }
+  .app-shell:not(.inspector-chart-open) .workspace > .timeline-preview { height: 67px; min-height: 67px !important; }
+  .cursor-row {
+    align-items: center;
+    border-top: 1px solid var(--color-line2);
+    display: grid;
+    flex: 0 0 66px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-rows: 22px 44px;
+    height: 66px;
+    min-height: 66px;
+  }
+  .cursor-row-step {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: var(--color-fg2);
+    cursor: pointer;
+    display: flex;
+    grid-row: 2;
+    height: 44px;
+    justify-content: center;
+    width: 44px;
+  }
+  .cursor-row-step:disabled { color: var(--color-fg4); cursor: not-allowed; opacity: .4; }
+  .cursor-row-reading {
+    align-self: center;
+    color: var(--color-accent3);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-width: 0;
+    overflow: hidden;
+    padding-inline: 4px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .timeline-lane-slot[data-compact="true"] .timeline-preview-picker { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
+/* iOS Safari auto-zooms a focused control below 16px. Wide mouse/keyboard
+   layouts keep their compact density; narrow viewports and touch pointers use
+   the browser-safe text size without disabling user zoom. */
+@media (max-width: 520px), (hover: none), (pointer: coarse) {
+  input.export-clock,
+  [data-search-surface] input[type="search"],
+  input[type="text"],
+  input[type="password"] { font-size: 16px; }
+}
+
+/* Only the resize handles block touch scrolling. Desktop mouse/keyboard
+   geometry is unchanged. A header cell has overflow-hidden, so a negative
+   offset is clipped and makes the grip unhittable for mouse AND touch: the
+   wider hit area must grow leftwards, inside the cell. The Inspector splitter
+   already spans the full panel height and has no clipping ancestor, so it only
+   needs a wider box; a 44px overlay there would shadow the panel header tabs. */
+@media (hover: none), (pointer: coarse) {
+  .inspector-splitter { touch-action: none; width: 16px; }
+  .entity-head .column-grip { right: 0; touch-action: none; width: 16px; }
+  .entity-head .column-grip::after {
+    content: "";
+    height: 100%;
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 44px;
+  }
+}
+
+
+.tile, .process-main { background: var(--color-panel); border: 1px solid var(--color-line-strong); border-left: var(--tile-edge) solid var(--color-ctrl); border-radius: 7px; box-shadow: 0 1px 0 #00000040; min-height: 0; min-width: 0; overflow: hidden; }
+.tile { display: flex; flex-direction: column; }
+.tile-title { color: var(--color-fg3); font-size: 12.5px; font-weight: 500; padding: 0 8px 0 4px; white-space: nowrap; }
+.tile-title b { color: var(--color-fg); font-weight: 700; margin-right: 6px; }
+.process-table [data-field="pid"] .entity-value { font-weight: 600; }
+@media (max-width: 760px) { .tile-title { display: none; } }
+.spark-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 8px; }
+.spark-tile { min-width: 0; }
+.spark-tile .tile__body { padding: 0 4px 4px; }
+.spark-row { align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--color-line); color: inherit; cursor: pointer; display: grid; font: inherit; gap: 0 12px; grid-template-columns: minmax(120px, 21%) 86px 228px minmax(90px, 1fr); min-height: 28px; padding: 0 8px; text-align: left; width: 100%; }
+.spark-row:hover { background: var(--color-s3); }
+.spark-row--head, .spark-row--head:hover { background: transparent; color: var(--color-fg3); cursor: default; font-size: 11px; min-height: 24px; }
+.spark-row__label { color: var(--color-fg3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spark-row__now { color: var(--color-fg); font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.spark-row__stats { color: var(--color-fg3); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spark-row__spark { display: block; min-width: 0; }
+@media (max-width: 1024px) { .spark-grid { grid-template-columns: minmax(0, 1fr); } }
+.threshold-strip { align-items: center; display: grid; font-size: 11px; grid-template-columns: var(--plot-left, 20%) var(--plot-width, 70%) 1fr; padding-bottom: 4px; }
+.threshold-strip__label { color: var(--color-fg3); min-width: 0; overflow: hidden; padding-left: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.threshold-strip__bars { display: block; height: 12px; position: relative; width: 100%; }
+.threshold-strip__bar { background: var(--color-event); bottom: 0; opacity: .7; position: absolute; }
+.threshold-strip__cursor { background: var(--color-pin); bottom: -2px; position: absolute; top: -5px; width: 1px; }
+.threshold-strip__total { color: var(--color-fg3); font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; text-align: center; }
+.pg-side-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+.bars-tile .tile__body { padding: 2px 4px 4px; }
+.bar-row { align-items: center; border-bottom: 1px solid var(--color-line); display: grid; gap: 0 10px; grid-template-columns: minmax(70px, max-content) minmax(0, 1fr) 48px; min-height: 24px; padding: 0 8px; }
+.bar-row__label { color: var(--color-fg2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row__track { background: var(--color-s3); border-radius: 2px; display: block; height: 8px; overflow: hidden; }
+.bar-row__track > i { background: var(--color-acc); border-radius: 2px; display: block; height: 100%; }
+.bar-row__count { color: var(--color-fg); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.mark-row { align-items: center; border-bottom: 1px solid var(--color-line); display: grid; gap: 0 10px; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr) 48px; min-height: 24px; padding: 0 8px; }
+.mark-row__label { color: var(--color-fg2); font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark-row__bars { display: block; height: 14px; position: relative; }
+.mark-row__bars > i { background: var(--color-warn); bottom: 0; opacity: .85; position: absolute; width: 1.5%; }
+.mark-row__count { color: var(--color-fg); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+@media (max-width: 1024px) { .pg-side-grid { grid-template-columns: minmax(0, 1fr); } }
+.tile--state { border-left-color: var(--color-ok); }
+.tile--events { border-left-color: var(--color-warn); }

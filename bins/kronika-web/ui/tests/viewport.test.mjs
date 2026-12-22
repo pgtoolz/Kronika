@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -281,7 +282,7 @@ test("the app installs the CSS visible box before React renders", async () => {
 })
 
 test("CSS declares env() once, aliases it, and pads every fixed surface once", async () => {
-  const css = await source("styles.css")
+  const css = await readStyles()
   const root = css.match(/:root \{\s*--kronika-safe-top:[\s\S]*?\}/)?.[0] ?? ""
   for (const edge of ["top", "right", "bottom", "left"]) {
     assert.match(root, new RegExp(`--kronika-safe-${edge}: env\\(safe-area-inset-${edge}, 0px\\)`))
@@ -322,7 +323,7 @@ test("CSS declares env() once, aliases it, and pads every fixed surface once", a
 })
 
 test("the shell and every dvh height keep a vh fallback first", async () => {
-  const css = await source("styles.css")
+  const css = await readStyles()
   const shell = css.match(/\.app-shell \{[\s\S]*?\}/)?.[0] ?? ""
   assert.ok(shell.indexOf("height: 100vh") < shell.indexOf("height: 100dvh"), shell)
   assert.match(shell, /padding: var\(--kronika-safe-top\)/)
@@ -349,7 +350,7 @@ test("the shell and every dvh height keep a vh fallback first", async () => {
 })
 
 test("the MCP backdrop does not depend on inherited custom properties", async () => {
-  const css = await source("styles.css")
+  const css = await readStyles()
   const backdrops = [...css.matchAll(/^\.mcp-dialog::backdrop.*$/gm)].map((match) => match[0])
   assert.equal(backdrops.length, 1)
   assert.doesNotMatch(backdrops[0], /var\(/)

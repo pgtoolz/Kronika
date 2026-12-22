@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { DEFAULT_ADDRESS, pgSectionOf, readAddress, sourceOf, viewOf, writeAddress } from "../src/address.ts"
+import { DEFAULT_ADDRESS, pgSectionOf, readAddress, sourceOf, viewOf, withoutViewReset, writeAddress } from "../src/address.ts"
 
 test("an address survives a round trip through the query string", () => {
   const address = {
@@ -198,4 +198,28 @@ test("the global lane is independent of the Host metric and survives navigation 
   }
   assert.equal(readAddress("lane=unknown&view=host&metric=device_busy").lane, null)
   assert.equal(readAddress("view=host&metric=device_busy").metric, "device_busy")
+})
+
+
+test("view overrides round-trip separately from the navigation view", () => {
+  const state = {
+    ...DEFAULT_ADDRESS,
+    view: "host" as const,
+    viewOverrides: { table: "groups", events: "minutes" } as const,
+  }
+  const written = writeAddress(state)
+  assert.equal(written, "/?view=host&view.table=groups&view.events=minutes")
+  assert.deepEqual(readAddress(written.slice(1)), state)
+  assert.equal(writeAddress({ ...DEFAULT_ADDRESS, viewOverrides: { table: "flat" } }), "/?view.table=flat")
+  assert.deepEqual(readAddress("view.table=bogus").viewOverrides, {})
+  assert.deepEqual(readAddress("").viewOverrides, {})
+})
+
+test("view.reset clears every override when the address is read", () => {
+  assert.deepEqual(withoutViewReset({}), {})
+  assert.deepEqual(withoutViewReset({ table: "cards" }), { table: "cards" })
+  assert.deepEqual(withoutViewReset({ events: "minutes", table: "flat", reset: true }), {})
+  assert.deepEqual(readAddress("view.table=cards&view.reset=1").viewOverrides, { table: "cards", reset: true })
+  assert.deepEqual(withoutViewReset(readAddress("view.table=cards&view.reset=1").viewOverrides), {})
+  assert.deepEqual(withoutViewReset(readAddress("view.table=cards").viewOverrides), { table: "cards" })
 })

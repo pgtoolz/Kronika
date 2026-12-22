@@ -1,3 +1,4 @@
+import { readUiSource } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -21,7 +22,7 @@ const registry = [
   layout("1016001", "pg_store_plans_info", [], ["ts", "dealloc", "stats_reset"]),
 ]
 const helpers = await importModule(
-  'export { filterTableRows, locatorMatchesColumn, nextServerOrder } from "../src/entity-table.tsx"; export { contextualRows, entityContext } from "../src/entity-context.ts"; export { rowMatchesLocator } from "../src/locator.ts"; export { PLAN_COLUMNS, STATEMENT_COLUMNS } from "../src/postgres-view.tsx"',
+  'export { keyColumns, filterTableRows, locatorMatchesColumn, nextServerOrder } from "../src/entity-table.tsx"; export { contextualRows, entityContext } from "../src/entity-context.ts"; export { rowMatchesLocator } from "../src/locator.ts"; export { PLAN_COLUMNS, STATEMENT_COLUMNS } from "../src/postgres-view.tsx"',
   { plugins: [registryPlugin(registry)] },
 )
 
@@ -31,6 +32,16 @@ function layout(typeId, logicalName, identity, fields) {
 
 const row = { segmentId: "segment-a", logicalName: "os_process", typeId: "1100001", ordinal: "7", timestamp: 100, values: { pid: 9, starttime: "80", read_bytes: 12 } }
 const finding = { segmentId: "segment-a", logicalName: "os_process", typeId: "1100001", rowOrdinal: "7", timestamp: 100, fieldOrdinal: 2, kind: "spike", category: null }
+
+test("key columns keep row identity, sort and physical locator without mutating the full layout", () => {
+  const all = "user pid cpu_percent tty process_stat command extra".split(" ").map((field) => ({ field }))
+  all.at(-1).physicalField = { os: "counter" }
+  const ids = (columns) => columns.map(({ field }) => field)
+  assert.deepEqual(ids(helpers.keyColumns(all, "os_process", "")), ["pid", "command", "user", "cpu_percent", "process_stat"])
+  assert.deepEqual(ids(helpers.keyColumns(all, "os_process", "", "tty", { typeId: "os" }, "counter")).slice(-2), ["tty", "extra"])
+  assert.equal(all[0].field, "user")
+  assert.equal(all.length, 7)
+})
 
 test("physical locators match the exact loaded row and mapped cell", () => {
   assert.equal(helpers.rowMatchesLocator(row, finding), true)
@@ -71,10 +82,11 @@ test("locator classes, scrolling, and selection state are independent", async ()
   assert.match(entity, /scrollToIndex\(locatedIndex/)
   assert.match(process, /<EntityTable/)
   assert.doesNotMatch(process, /useReactTable|useVirtualizer|locator-row/)
-  assert.match(entity, /at=\{row\.original\.relation \? row\.original\.timestamp : null\}/)
+  assert.match(entity, /at=\{row\.relation \? row\.timestamp : null\}/)
+  assert.match(entity, /renderField\(field, selected, locale, t\)/)
   assert.match(entity, /title=\{exact\}/)
   assert.match(entity, /field\.kind === "bytes"\) return humanBytes\(scaled, locale,/)
-  assert.match(entity, /title=\{kind === "bytes" \|\| kind === "text" \? output : undefined\}>\{output\}/)
+  assert.match(entity, /title=\{kind === "bytes" \|\| kind === "text" \? output : undefined\}>/)
   assert.doesNotMatch(entity, /title=\{unit\(`\$\{rawText\(cell\)\} B`/)
   assert.doesNotMatch(entity, /kind === "bytes"[^\n]+measure\(cell/)
 })
@@ -123,7 +135,7 @@ test("the context chip is visible and removable without changing row selection",
   const [tableFilter, entity, app] = await Promise.all([
     readFile(new URL("../src/table-filter.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/entity-table.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/app.tsx", import.meta.url), "utf8"),
+    readUiSource("app.tsx", "app-state.ts", "use-finding-row.ts"),
   ])
   assert.match(tableFilter, /data-testid="entity-context-filter"/)
   assert.match(tableFilter, /filter\.show_all/)

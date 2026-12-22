@@ -1,3 +1,4 @@
+import { readStyles } from "./ui-source.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
@@ -26,7 +27,7 @@ test("the handoff keeps the blob URL alive and never guesses a timeout", async (
 })
 
 test("the export dialog starts the save from a fresh gesture, not after await", async () => {
-  const [dialog, styles] = await Promise.all([source("export-dialog.tsx"), source("styles.css")])
+  const [dialog, styles] = await Promise.all([source("export-dialog.tsx"), readStyles()])
   const submit = bodyBetween(dialog, "const submit = async", "const handoff =")
   assert.doesNotMatch(submit, /handoffHtmlDownload|link\.click/, "a long fetch has consumed transient user activation")
   assert.match(submit, /htmlDownload\(artifact\.blob, artifact\.filename\)/)
