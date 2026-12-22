@@ -87,28 +87,6 @@ pub fn prepare_snapshot(
     )
 }
 
-pub(crate) fn prepare_selected(
-    dataset: Arc<dyn QueryDataset>,
-    indexes: Option<Arc<dyn IndexProvider>>,
-    current: DatasetSegment,
-    segments: Vec<DatasetSegment>,
-    clean: bool,
-    request: SnapshotRequest,
-    current_from: Option<i64>,
-) -> Result<PreparedSnapshot, QueryError> {
-    prepare_selected_state(
-        dataset,
-        indexes,
-        current,
-        segments,
-        clean,
-        request,
-        false,
-        current_from,
-    )?
-    .finish_prepared()
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "captured selection and parsed request state meet at this ownership boundary"
@@ -253,6 +231,26 @@ pub(super) fn has_activity(segment: &DatasetSegment) -> bool {
 }
 
 impl SnapshotPreparation {
+    // Typed finder predicates must participate in physical column selection too.
+    pub(super) fn finish_finder(
+        mut self,
+        search: Option<StructuredSearch>,
+    ) -> Result<PreparedSnapshot, QueryError> {
+        if let Some(search) = search {
+            if self
+                .request
+                .group
+                .is_some_and(|group| group != RelationGroup::Object)
+            {
+                search
+                    .validate_grouped_phase()
+                    .map_err(|_invalid_phase| QueryError::BadFilter("search".to_owned()))?;
+            }
+            self.search = Some(Box::new(search));
+        }
+        self.finish_prepared()
+    }
+
     /// Stability and immutable identity for HTTP cache adaptation.
     #[must_use]
     pub fn metadata(&self) -> QueryMetadata<'_> {

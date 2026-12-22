@@ -60,6 +60,34 @@ fn exact_metric_comparison_preserves_large_ratios() {
 }
 
 #[test]
+fn object_projection_keeps_maintenance_times_and_index_attributes() {
+    for (kind, fields) in [
+        (
+            RelationKind::Tables,
+            &[
+                "last_vacuum",
+                "last_autovacuum",
+                "last_analyze",
+                "last_autoanalyze",
+                "tablespace",
+            ][..],
+        ),
+        (
+            RelationKind::Indexes,
+            &["last_idx_scan", "amname", "tablespace"][..],
+        ),
+    ] {
+        for name in fields {
+            let columns = kind.physical_fields(RelationGroup::Object, &[(*name).to_owned()]);
+            assert!(columns.iter().any(|field| field == name), "missing {name}");
+        }
+    }
+    let toast = RelationKind::Tables
+        .physical_fields(RelationGroup::Object, &["toast_last_autovacuum".to_owned()]);
+    assert_eq!(toast, ["toast_bytes", "toast_last_autovacuum"]);
+}
+
+#[test]
 fn relation_contract_rejects_physical_and_cross_section_fields() {
     let sections = vec![TABLES.to_owned()];
     assert!(matches!(

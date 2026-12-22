@@ -10,7 +10,7 @@ Kronika records Linux snapshots, PostgreSQL statistics and parsed log events. Th
 | [Linux](metrics-linux.md) | Processes, Host, container cgroups, CPU, memory, storage, filesystems, network, topology and USE. |
 | [PostgreSQL](metrics-postgresql.md) | Overview, Databases, Activity, Locks, Vacuum, Statements, Plans, Tables, Indexes and Settings. |
 | [Events](#events) | Log grouping keys, reductions, units and representative records. |
-| [MCP](#mcp) | Fourteen tools, typed inputs, limits and result fields. |
+| [MCP](#mcp) | Recorded-data tools, typed inputs, limits and result fields. |
 | [Export](#export) | Time editor, inclusive whole seconds and standalone HTML. |
 | [Installation](../INSTALL.md) | Prebuilt programs, collection, web access and source builds. |
 
@@ -112,7 +112,7 @@ Sources: [event query and fields](../crates/kronika-query/src/events.rs), [group
 
 ## MCP
 
-`POST /mcp` exposes fourteen stored-data tools over stateless Streamable HTTP. Each tool returns structured JSON. The endpoint rejects `Origin` and query strings.
+`POST /mcp` exposes eighteen read-only recorded-data tools over stateless Streamable HTTP. Each returns structured JSON. The endpoint rejects `Origin` and query strings. No SQL connection, shell or live system views. SQL, plans, settings, command lines and logs can contain sensitive data.
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
@@ -120,6 +120,10 @@ Sources: [event query and fields](../crates/kronika-query/src/events.rs), [group
 | `kronika_get_instance` | `settings`: `non_default` (default) or `all` | Latest host metadata and latest PostgreSQL settings with separate `host_as_of`/`settings_as_of`, returned count and scope. `non_default` removes only exact recorded `source="default"`. |
 | `kronika_rank_metrics` | `from`, `to`, nonempty `rankings:[{section,fields,top?}]`, 1–4 fields, top 1–500, default 25 | One independent ordered result per field, including repeats. Counter changes or gauge maxima, unit, identities, labels, detail refs, total/other and entity count. Each field has its own top limit. |
 | `kronika_find_processes` | Common finder inputs | Process rows. |
+| `kronika_find_os` | `section`, `limit` (1–5000), optional `at`, `labels`, `sort` | Snapshot of any recorded `os_*` section including topology, users and cgroup mappings. |
+| `kronika_metric_series` | `section`, `field`, `from`, `to`, `limit` (1–5000); optional `labels`, `sort` | Up to one hour. Numeric points and timed extrema of a Linux metric or derived `timeline` lane. |
+| `kronika_get_query_text` | `query_id`; optional `source` (`pg_stat_statements` by default or `pg_stat_activity`), `at`, `database`, `role`, `limit` | Matching representative or backend SQL rows. |
+| `kronika_get_plan_text` | `plan_id`; optional `query_id`, `at`, `database`, `role`, `limit` | Matching stored plans, not SQL or live EXPLAIN. Both text tools default to 25 rows, maximum 100. |
 | `kronika_find_postgresql_activity` | Common finder inputs | Backend states, waits and start timestamps. |
 | `kronika_find_postgresql_locks` | Common finder inputs | Recorded locks and blocker context. |
 | `kronika_find_postgresql_vacuum` | Common finder inputs | Vacuum progress rows. |
@@ -131,11 +135,21 @@ Sources: [event query and fields](../crates/kronika-query/src/events.rs), [group
 | `kronika_find_events` | `from`, `to`, `limit`, `representation=groups` (default) or `occurrences`, optional `sources` | `groups` or `occurrences` plus `truncated`, range at most one hour. Missing/null sources selects supported sources. `[]` selects none. Temp files require occurrences. |
 | `kronika_get_row_detail` | Required unchanged `detail_ref` | Complete stored row. Text objects contain `stored_text`, decimal `full_len`, `truncated`, `sha256`. |
 
-Common inputs for the nine point-in-time find tools: optional `at` (default latest timestamp across storage), optional `filters` and `sort:{field,direction}`, required `limit` 1–5000. Direction is `asc`/`desc`, nulls last. Omitted sort keeps identity order. Output is `{rows,truncated}` without pagination cursors. Row detail references identify physical recorded objects. Aggregates without one underlying row omit them.
+The eight PostgreSQL finders and `kronika_find_processes` share optional `at` (default latest timestamp across storage), optional `filters` and `sort:{field,direction}`, required `limit` 1–5000. Direction is `asc`/`desc`, nulls last. Omitted sort keeps identity order. Finders and text tools return `{rows,truncated}` without cursors. A `detail_ref` identifies one physical observation; table/index reductions do not provide one, even with `group=object`.
 
-Typed filters contain `field`, `op` and `value`, or `values` for `in`. Up to eight filters combine with AND. `in` contains 1–8 values combined with OR. Text accepts case-insensitive `eq`, literal `contains`, `in`. Identifiers accept `eq`/`in` with integer or exact decimal-string values. Quantities accept strict `gt`/`lt` with nonnegative JSON integers in the field's documented base unit. `tools/list` supplies field names for each object type and units.
+Typed filters contain `field`, `op` and `value`, or `values` for `in`. Up to eight filters combine with AND. `in` contains 1–8 values combined with OR. Text accepts case-insensitive `eq`, literal `contains`, `in`. Identifiers accept `eq`/`in` with integer or exact decimal-string values. Quantities accept strict `gt`/`lt` with nonnegative JSON integers in the field's documented base unit. `kronika_list_recorded_sections` supplies filter names per section in `filter_aliases` (`name`, accepted `aliases`, `kind`, comparison `unit`, and the output `metric` a quantity maps to), finder-only output metrics in `derived_metrics` (rates, shares, means with units), and stored columns in `fields`. Tool schemas stay small by pointing to these.
 
 Time inputs accept Unix-microsecond integers or canonical signed decimal strings, timezone-qualified RFC 3339, `now`, and `now-Nus/ms/s/m/h/d/w`. `now` is request time. Range tools use `[from,to)`. Finders resolve observations at or before `at` using section cadence. Finder/Events/ranking encoded arguments are limited to 65,536 bytes. Errors carry `isError`, `record="error"`, `message` and, where applicable, `valid_options` or `ranking_index`.
+
+### Interpreting recorded data
+
+`source` in the catalog describes the view, extension, log or Linux subsystem. Fields are a union across recorded versions. Class and unit describe **storage**. `ts` is the actual sample or occurrence time in Unix microseconds, not the requested `at`. Sections are sampled independently. Event groups reference a representative occurrence. Missing samples cannot exclude activity between samples.
+
+* In row detail, `raw_counters` preserves recorded cumulative readings. Top-level fields in detail and finders normally report **Δcounter / elapsed seconds** between `sample_from` and `ts`; plan `calls` is cumulative alongside `calls_per_second`. Gauges are sampled values. Zero rate means no increment on that pair; a reset, missing baseline or unavailable field can yield null. Source SQL sometimes uses `COALESCE(...,0)`, losing the distinction from a real zero. Rank totals are nonnegative counter changes or gauge maxima, not peak rates; a ranking reference is not the time of a maximum.
+* Tables combine `pg_stat_user_tables`, I/O, size, TOAST and catalog data. `last_vacuum`, `last_autovacuum`, `last_analyze`, `last_autoanalyze` are last known times, not a journal. `pg_stat_progress_vacuum` samples work in progress. Index object rows include `indexdef` from `pg_get_indexdef()`, flags and access method. Parent filter: `{"field":"table_name","op":"eq","value":"event_log"}`. Database/schema disambiguate names; OIDs may change after recreation. Full CREATE TABLE definitions are not recorded.
+* IDs can repeat across databases, roles, top-level flags, backends or statements. Preserve decimal strings. Activity can hold different literals or a backend's last query, unlike representative, often normalized Statements SQL. Plans expose `statement_query_id` (`queryid_stat_statements` on VADV, otherwise `queryid`). In PostgreSQL snapshot lists, SQL or plan text is inline only if its ID is missing/zero. Text `truncated` concerns stored bytes, not row limits or earlier shortening by the source.
+* Linux `labels` combines up to eight exact string matches with AND, e.g. `{"pid":"41"}`. A process lifetime includes `starttime`. The OS snapshot looks back at most one hour. Example series: `{"section":"os_diskstats","field":"io_time_ms","from":"2026-09-21T09:00:00Z","to":"2026-09-21T09:05:00Z","sort":"peak","limit":5}`. The rate is ms/s; `timeline.disk_busy` is percent for the busiest device. Other lanes include `cpu_busy`, `memory`, `net_rx` and `cg_cpu_cores`; the full list is in the field schema. Timeline lanes do not accept labels.
+* `time` (default) includes nulls; `peak` and `low` sort all available points descending/ascending before limiting. `minimum` and `maximum` cover the whole match; ties prefer the earlier time. A counter point belongs to its end time; its baseline may precede the range by up to 15 minutes. Longer gaps are not bridged. No interpolation. `unavailable` counts null readings, not absent samples. `catalog_warnings` flags possible omissions. Very large selections are refused (250,000 input samples including baselines or 16 MiB of distinct labels).
 
 The **Connect an AI agent** panel contains endpoint `<origin>/mcp`, credential state, Claude Code/Codex CLI/Cursor selector, generated connection text and Copy. It reads `/api/mcp-access` for the authorization header. Unavailable access data produces a placeholder. The panel configures a client connection. [Client commands and configuration](mcp-clients.md).
 

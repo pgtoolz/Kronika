@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::config::Config;
 
 mod finders;
+mod series;
 mod transport;
 
 pub(super) fn test_config(data_root: std::path::PathBuf) -> Arc<Config> {

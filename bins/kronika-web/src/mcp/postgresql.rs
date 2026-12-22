@@ -109,7 +109,7 @@ fn finder_point(tool: &str, at: Option<&TimeSpecInput>) -> Result<SnapshotPoint,
     })
 }
 
-fn finder_query(
+pub(super) fn finder_query(
     tool: &str,
     surface: FinderSurface,
     group: Option<RelationGroup>,
@@ -137,6 +137,11 @@ fn finder_query(
 /// Flattens metrics and group identity; identity fields win name collisions.
 fn relation_row_to_json(row: RelationRow, kind: RelationKind, group: RelationGroup) -> Value {
     let mut object = Map::new();
+    object.insert("ts".into(), Value::from(row.to.map(|ts| ts.to_string())));
+    object.insert(
+        "sample_from".into(),
+        Value::from(row.from.map(|ts| ts.to_string())),
+    );
     for (name, metric) in row.metrics {
         object.insert(name, metric.map_or(Value::Null, |metric| metric.json()));
     }
@@ -190,16 +195,38 @@ pub(super) fn plain_rows(
     .map_err(|error| super::semantics::storage_error(&error))
 }
 
+fn usable_id(value: &Value) -> bool {
+    value
+        .as_i64()
+        .or_else(|| value.as_str()?.parse().ok())
+        .is_some_and(|id| id != 0)
+}
+
 /// Keeps compact fields in mass finder output and appends its detail reference.
 fn finder_plain_row_to_json(logical_name: &str, mut row: PlainRowOut) -> Result<Value, String> {
-    row.fields
-        .retain(|field, _value| !kronika_query::is_detail_text(logical_name, field));
+    let id = match logical_name {
+        "pg_stat_activity" | "pg_locks" => "query_id",
+        "pg_stat_statements" => "queryid",
+        "pg_store_plans" => "planid",
+        _ => return plain_row_to_json(logical_name, row),
+    };
+    if row.fields.get(id).is_some_and(usable_id) {
+        row.fields
+            .retain(|field, _| !kronika_query::is_detail_text(logical_name, field));
+    }
     plain_row_to_json(logical_name, row)
 }
 
 /// Flattens projected fields and appends the shared opaque detail reference.
 pub(super) fn plain_row_to_json(logical_name: &str, row: PlainRowOut) -> Result<Value, String> {
     let mut object: Map<String, Value> = row.fields.into_iter().collect();
+    if logical_name == "pg_store_plans" {
+        let key = kronika_query::plan_statement_query_id_columns(row.type_id)[0];
+        let statement_id = object.get(key).filter(|value| usable_id(value)).cloned();
+        object.insert("statement_query_id".to_owned(), Value::from(statement_id));
+    }
+    kronika_query::normalize_detail_text(logical_name, &mut object)
+        .map_err(|error| error.to_string())?;
     let detail_ref = kronika_query::detail_locator(
         logical_name,
         row.segment_id,

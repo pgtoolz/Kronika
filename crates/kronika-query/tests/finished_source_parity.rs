@@ -14,8 +14,8 @@ use kronika_index::build_from_reader;
 use kronika_layout::{DataRoot, LayoutLimits, SegmentAddress, SegmentId};
 use kronika_query::snapshot::{
     CurrentSnapshotQuery, FinderQuery, FinderResult, FinderSurface, PlainRowOut, ProcessRowOut,
-    RelationRow, SnapshotPoint, execute_current_plain, execute_current_relation, execute_plain,
-    execute_processes, execute_relation,
+    RelationRow, SnapshotPoint, execute_current_plain, execute_current_relation, execute_os,
+    execute_plain, execute_processes, execute_relation,
 };
 use kronika_query::{
     CatalogRequest, DatasetSegment, EventsQuery, EventsRepresentation, EventsResult, Filter,
@@ -362,6 +362,9 @@ fn relation_result_json(
 fn finder_result_json(context: &QueryContext, surface: FinderSurface) -> serde_json::Value {
     let query = finder_query(surface);
     match surface {
+        FinderSurface::Linux(_) => plain_result_json(
+            execute_os(context, &query, Vec::new(), &|| false).expect("execute Linux finder"),
+        ),
         FinderSurface::Processes => process_result_json(
             execute_processes(context, &query, &|| false).expect("execute process finder"),
         ),
@@ -1491,6 +1494,49 @@ fn row_detail_uses_the_target_identity_predecessor_once_per_needed_segment() {
 }
 
 #[test]
+fn recorded_series_match_between_posix_and_embedded_with_exact_rates() {
+    let id = SegmentId::new(SEGMENT_ID).expect("segment ID");
+    let directory = tempfile::tempdir().expect("storage");
+    let payload = write_heatmap_fixture(directory.path(), id);
+    let posix = PosixSource::open(directory.path()).expect("POSIX");
+    let embedded = EmbeddedSource::from_owned(
+        id,
+        payload.as_ref().to_vec(),
+        u64::try_from(payload.len()).expect("length"),
+    )
+    .expect("embedded");
+    let native = indexed_context(Arc::new(FinishedDataset::new(posix)), 0b11, false);
+    let portable = indexed_context(Arc::new(FinishedDataset::new(embedded)), 0b11, false);
+    for context in [&native, &portable] {
+        let range = TimeRange::new(HEATMAP_TO, HEATMAP_TO + 1).expect("range");
+        let result = kronika_query::metric_series(
+            context,
+            "os_cpu",
+            "user",
+            range,
+            vec![Filter {
+                column: "cpu_id".into(),
+                value: "1".into(),
+            }],
+            &|| false,
+        )
+        .expect("series");
+        assert_eq!(result.unit, "jiffies");
+        assert!(result.rate);
+        assert_eq!(result.points.len(), 1);
+        let point = &result.points[0];
+        assert_eq!(point.ts, HEATMAP_TO);
+        assert_eq!(point.sample_from, Some(HEATMAP_FROM));
+        assert_eq!(point.value, Some(20.0));
+        assert_eq!(point.labels["cpu_id"], 1);
+        assert!(matches!(
+            kronika_query::metric_series(context, "os_cpu", "user", range, Vec::new(), &|| true),
+            Err(QueryError::Cancelled)
+        ));
+    }
+}
+
+#[test]
 fn all_snapshot_finders_are_typed_identical_for_posix_and_embedded_finished_zms() {
     let segment_id = SegmentId::new(SEGMENT_ID).expect("explicit segment identity");
     let directory = tempfile::tempdir().expect("temporary POSIX root");
@@ -1509,6 +1555,7 @@ fn all_snapshot_finders_are_typed_identical_for_posix_and_embedded_finished_zms(
 
     for surface in [
         FinderSurface::Processes,
+        FinderSurface::Linux("os_process"),
         FinderSurface::Tables,
         FinderSurface::Indexes,
         FinderSurface::Activity,
@@ -1530,7 +1577,9 @@ fn all_snapshot_finders_are_typed_identical_for_posix_and_embedded_finished_zms(
         );
 
         let (pointer, expected) = match surface {
-            FinderSurface::Processes => ("/rows/0/fields/comm", serde_json::json!("parity")),
+            FinderSurface::Processes | FinderSurface::Linux(_) => {
+                ("/rows/0/fields/comm", serde_json::json!("parity"))
+            }
             FinderSurface::Tables => ("/rows/0/metrics/seq_scan", serde_json::json!(10.0)),
             FinderSurface::Indexes => ("/rows/0/metrics/idx_scan", serde_json::json!(6.0)),
             FinderSurface::Activity => ("/rows/0/fields/pid", serde_json::json!(42)),

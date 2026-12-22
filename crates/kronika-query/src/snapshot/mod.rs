@@ -23,7 +23,7 @@ pub use search::{
 };
 pub use selector::{
     CurrentSnapshotQuery, FinderOrder, FinderQuery, FinderResult, FinderSurface, SnapshotPoint,
-    execute_current_plain, execute_current_relation, execute_plain, execute_processes,
+    execute_current_plain, execute_current_relation, execute_os, execute_plain, execute_processes,
     execute_relation,
 };
 
@@ -525,7 +525,7 @@ pub struct PlainRowOut {
 
 type RetainedRelationMoments = BTreeMap<(u32, IdentityCell), RetainedMoments>;
 
-type RankedRecord<'a> = (&'a Plan, Value, crate::RowIdentity);
+type RankedRecord<'a> = (&'a Plan, Value, crate::RowIdentity, Option<i64>);
 type RankedLocatorKey = (usize, i64, String);
 
 #[derive(Default)]
@@ -580,7 +580,7 @@ impl PreparedSnapshot {
     }
 }
 
-fn ordered_cell(cell: &Cell) -> Option<OrderedNumber> {
+pub(crate) fn ordered_cell(cell: &Cell) -> Option<OrderedNumber> {
     match cell {
         Cell::I16(value) => Some(OrderedNumber::Integer(i128::from(*value))),
         Cell::I32(value) => Some(OrderedNumber::Integer(i128::from(*value))),
@@ -674,7 +674,7 @@ impl OrderedNumber {
         clippy::cast_precision_loss,
         reason = "integer counter deltas are converted only after exact subtraction"
     )]
-    const fn as_f64(self) -> f64 {
+    pub(crate) const fn as_f64(self) -> f64 {
         match self {
             Self::Integer(value) => value as f64,
             Self::Float(value) => value,
@@ -682,7 +682,7 @@ impl OrderedNumber {
     }
 }
 
-fn counter_delta(now: &Cell, earlier: &Cell) -> Option<OrderedNumber> {
+pub(crate) fn counter_delta(now: &Cell, earlier: &Cell) -> Option<OrderedNumber> {
     let exact = match (now, earlier) {
         (Cell::I16(now), Cell::I16(earlier)) => i128::from(*now) - i128::from(*earlier),
         (Cell::I32(now), Cell::I32(earlier)) => i128::from(*now) - i128::from(*earlier),

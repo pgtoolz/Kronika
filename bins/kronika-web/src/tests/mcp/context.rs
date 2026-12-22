@@ -89,9 +89,24 @@ fn context_lists_only_logical_product_sections_and_fields() {
         .collect::<BTreeSet<_>>();
     assert_eq!(
         keys,
-        BTreeSet::from(["bytes", "fields", "logical_name", "rows", "source_family"]),
+        BTreeSet::from([
+            "bytes",
+            "derived_metrics",
+            "fields",
+            "filter_aliases",
+            "logical_name",
+            "rows",
+            "source",
+            "source_family"
+        ]),
     );
     assert_eq!(process["source_family"], "os");
+    assert!(
+        process["source"]
+            .as_str()
+            .expect("source")
+            .contains("pid + starttime")
+    );
     assert_eq!(process["rows"], "2");
     for field in process["fields"].as_array().expect("field catalog") {
         let keys = field

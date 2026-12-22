@@ -2,8 +2,8 @@ use super::{
     FIND_EVENTS_TOOL, FIND_POSTGRESQL_ACTIVITY_TOOL, FIND_POSTGRESQL_DATABASES_TOOL,
     FIND_POSTGRESQL_INDEXES_TOOL, FIND_POSTGRESQL_LOCKS_TOOL, FIND_POSTGRESQL_PLANS_TOOL,
     FIND_POSTGRESQL_STATEMENTS_TOOL, FIND_POSTGRESQL_TABLES_TOOL, FIND_POSTGRESQL_VACUUM_TOOL,
-    FIND_PROCESSES_TOOL, GET_CONTEXT_TOOL, GET_INSTANCE_TOOL, GET_ROW_DETAIL_TOOL, OVERVIEW_TOOL,
-    tools,
+    FIND_PROCESSES_TOOL, GET_CONTEXT_TOOL, GET_INSTANCE_TOOL, GET_ROW_DETAIL_TOOL, OS_TOOL,
+    OVERVIEW_TOOL, PLAN_TEXT_TOOL, QUERY_TEXT_TOOL, SERIES_TOOL, tools,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -54,6 +54,28 @@ fn find_property<'a>(value: &'a serde_json::Value, name: &str) -> Option<&'a ser
         _ => None,
     }
 }
+/// The schema object whose `properties` contain `key`. Definitions are inlined, so a
+/// structural lookup replaces the former `$defs/Name` paths.
+fn find_object_having<'a>(
+    value: &'a serde_json::Value,
+    key: &str,
+) -> Option<&'a serde_json::Map<String, serde_json::Value>> {
+    match value {
+        serde_json::Value::Object(object) => object
+            .get("properties")
+            .and_then(serde_json::Value::as_object)
+            .filter(|properties| properties.contains_key(key))
+            .or_else(|| {
+                object
+                    .values()
+                    .find_map(|child| find_object_having(child, key))
+            }),
+        serde_json::Value::Array(values) => values
+            .iter()
+            .find_map(|child| find_object_having(child, key)),
+        _ => None,
+    }
+}
 
 fn collect_descriptions<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a str>) {
     match value {
@@ -90,7 +112,7 @@ fn complete_tool_catalog_matches_stable_golden() {
     let catalog = serde_json::to_value(tools()).expect("encode complete tool catalog");
     assert_eq!(
         schema_digest(&catalog),
-        "cfa266c9467fe30f4a08b367108cfd88fe31e80d5160ea806ce203713a314d35"
+        "5d68e19814be820729381dbd695d7abd9a63c7c421049e02b6738bfa0eb4aba2"
     );
 }
 
@@ -99,13 +121,13 @@ fn mass_tool_schemas_match_stable_goldens() {
     for (tool_name, input_golden, output_golden) in [
         (
             OVERVIEW_TOOL,
-            "f8a4fc079c35b2ec5d95e4a2a6875cd2444144153e6da8ffd6438bef0f403ac9",
-            "581adc479906f5e17a2e0a1730f80585d1a93745c61b535694a7906bad40c455",
+            "609cd8cf9dd44281515327da091a0c1474b9002ca88e2a8b6bf554fe0c856d09",
+            "b6f1fbc11c52a27401177cd4bc9ac4a8ff4a54c5395d45484eebd5cc7408a37d",
         ),
         (
             FIND_EVENTS_TOOL,
-            "6c4cb6472bfdff67bd2b7c2c5897ddc99ab683572e23618ef50eaf076e72a408",
-            "b415050c33d094b3e73a4bc5a77a028c71c1bdc1c80bb029aec78b1bc9abea10",
+            "95fe4ab18abc13093a9f038a14ec77a150ced6f18b40be25e29c0e5abc453fe3",
+            "4461e8c152073d31517db9c6bc72357b74b86c2b639e06691a338c652c4a896d",
         ),
     ] {
         let tool = tools()
@@ -126,7 +148,7 @@ fn mass_tool_schemas_match_stable_goldens() {
 }
 
 #[test]
-fn catalog_has_exactly_fourteen_tools() {
+fn catalog_has_exactly_eighteen_tools() {
     let catalog = tools();
     let names: Vec<&str> = catalog.iter().map(|tool| tool.name.as_ref()).collect();
     assert_eq!(
@@ -146,6 +168,10 @@ fn catalog_has_exactly_fourteen_tools() {
             FIND_PROCESSES_TOOL,
             GET_ROW_DETAIL_TOOL,
             FIND_EVENTS_TOOL,
+            SERIES_TOOL,
+            OS_TOOL,
+            QUERY_TEXT_TOOL,
+            PLAN_TEXT_TOOL,
         ]
     );
 }
@@ -222,11 +248,9 @@ fn overview_schema_exposes_the_ordered_batch_and_nested_top_cap() {
     for field in ["from", "to", "rankings"] {
         assert!(required.contains(field), "missing required field: {field}");
     }
-    assert_eq!(
-        overview.input_schema["properties"]["rankings"]["items"]["$ref"],
-        "#/$defs/OverviewRankingInput"
-    );
-    let ranking = &overview.input_schema["$defs"]["OverviewRankingInput"];
+    // Definitions are inlined: the ranking item is the object that owns `section`.
+    let ranking = overview.input_schema["properties"]["rankings"]["items"].clone();
+    let ranking = &ranking;
     let ranking_required = ranking["required"]
         .as_array()
         .expect("ranking required array");
@@ -280,16 +304,21 @@ fn overview_output_schema_is_rankings_only() {
         assert!(!encoded.contains(&format!("\"{removed}\"")), "{removed}");
     }
     assert!(encoded.contains("\"detail_ref\""), "missing detail_ref");
-    let fields = &schema["$defs"]["NormalizedRanking"]["properties"]["fields"];
+    let fields = &find_object_having(&schema, "top")
+        .expect("NormalizedRanking")
+        .get("fields")
+        .expect("fields");
     assert_eq!(fields["minItems"], 1);
     assert_eq!(fields["maxItems"], 1);
     assert!(
-        schema["$defs"]["HeatmapItemResult"]["properties"]
+        find_object_having(&schema, "entities")
+            .expect("HeatmapItemResult")
             .get("unit")
             .is_some(),
         "missing result unit",
     );
-    let entity = &schema["$defs"]["HeatmapEntity"];
+    // HeatmapEntity is the items schema of `entities`: it carries identity, labels, total and detail_ref.
+    let entity = &find_property(&schema, "entities").expect("entities")["items"];
     assert_eq!(entity["properties"]["detail_ref"]["type"], "string");
     assert!(entity["properties"].get("identity").is_some());
     assert_no_internal_coordinates("overview output", &schema);
@@ -314,10 +343,12 @@ fn mass_event_schema_has_opaque_detail_refs_without_embedded_raw_rows() {
     assert_eq!(branch_types, vec![Some("object"), Some("object")]);
     assert!(encoded.contains("\"detail_ref\""), "missing detail_ref");
     assert!(encoded.contains("\"label\""), "missing bounded group label");
-    for definition in ["EventGroup", "EventOccurrence"] {
+    // EventGroup owns `tier`; EventOccurrence owns `ts`.
+    for owner in ["tier", "ts"] {
         assert_eq!(
-            schema["$defs"][definition]["properties"]["detail_ref"]["type"], "string",
-            "{definition}.detail_ref"
+            find_object_having(&schema, owner).expect(owner)["detail_ref"]["type"],
+            "string",
+            "{owner}.detail_ref"
         );
     }
     for removed in ["\"text\"", "\"rows\"", "EventDataRow"] {
@@ -330,7 +361,7 @@ fn mass_event_schema_has_opaque_detail_refs_without_embedded_raw_rows() {
 }
 
 #[test]
-fn typed_query_docs_do_not_change_the_stable_mass_output_schemas() {
+fn mass_outputs_document_opaque_references_and_occurrence_times() {
     for (tool_name, expected_detail_descriptions) in [(OVERVIEW_TOOL, 1), (FIND_EVENTS_TOOL, 2)] {
         let tool = tools()
             .into_iter()
@@ -345,10 +376,17 @@ fn typed_query_docs_do_not_change_the_stable_mass_output_schemas() {
         );
         let mut descriptions = Vec::new();
         collect_descriptions(&schema, &mut descriptions);
-        assert_eq!(descriptions.len(), expected_detail_descriptions);
-        assert!(descriptions.iter().all(|description| {
-            *description == "Opaque server-produced row-detail reference; copy it unchanged."
-        }));
+        let expected = "Opaque server-produced row-detail reference; copy it unchanged.";
+        assert_eq!(
+            descriptions.iter().filter(|d| **d == expected).count(),
+            expected_detail_descriptions
+        );
+        if tool_name == FIND_EVENTS_TOOL {
+            assert!(
+                descriptions
+                    .contains(&"Recorded event timestamp, Unix microseconds as a decimal string.")
+            );
+        }
     }
 }
 
@@ -373,25 +411,13 @@ fn time_input_schemas_and_runtime_accept_decimal_string_outputs() {
             .iter()
             .find(|tool| tool.name.as_ref() == name)
             .unwrap_or_else(|| panic!("{name} tool"));
-        let definition = &tool.input_schema["$defs"]["TimeSpecInput"];
-        let description = definition["description"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{name} TimeSpec description"));
-        assert!(
-            description.contains("passed unchanged"),
-            "{name}: {description}"
-        );
-        let schema_text = serde_json::to_string(definition).expect("encode TimeSpec schema");
-        assert!(schema_text.contains("\"integer\""), "{name}: {schema_text}");
-        assert!(
-            schema_text.contains("decimal-string"),
-            "{name}: {schema_text}"
-        );
+        // Time inputs are inlined into each property (plain, or wrapped in anyOf[.., null]).
+        // Accepted forms are stated once in SERVER_INSTRUCTIONS; here only the type matters.
         for field in fields {
             let field_schema = serde_json::to_string(&tool.input_schema["properties"][*field])
                 .expect("encode time field schema");
             assert!(
-                field_schema.contains("#/$defs/TimeSpecInput"),
+                field_schema.contains("\"integer\"") && field_schema.contains("\"string\""),
                 "{name}.{field}: {field_schema}"
             );
         }
@@ -419,6 +445,10 @@ fn every_limit_or_top_field_documents_its_runtime_cap_in_the_json_schema() {
         (FIND_POSTGRESQL_PLANS_TOOL, "limit", 5_000),
         (FIND_PROCESSES_TOOL, "limit", 5_000),
         (FIND_EVENTS_TOOL, "limit", 5_000),
+        (OS_TOOL, "limit", 5_000),
+        (SERIES_TOOL, "limit", 5_000),
+        (PLAN_TEXT_TOOL, "limit", 100),
+        (QUERY_TEXT_TOOL, "limit", 100),
     ];
     let catalog = tools();
     for (tool_name, field, max) in capped {
@@ -486,11 +516,12 @@ fn recorded_sections_output_schema_matches_the_stable_catalog_envelope() {
         output["required"],
         serde_json::json!(["recorded_from", "recorded_to", "sections"])
     );
-    let section = &output["$defs"]["RecordedSectionOutput"];
+    let output = serde_json::Value::Object(output.as_ref().clone());
+    let section = &output["properties"]["sections"]["items"];
     assert_eq!(section["additionalProperties"], false);
     assert_eq!(section["properties"]["rows"]["type"], "string");
     assert_eq!(section["properties"]["bytes"]["type"], "string");
-    let field = &output["$defs"]["RecordedFieldOutput"];
+    let field = &section["properties"]["fields"]["items"];
     assert_eq!(field["additionalProperties"], false);
     assert_eq!(field["properties"]["name"]["type"], "string");
 }
@@ -505,11 +536,7 @@ fn instance_schema_exposes_scope_default_and_complete_typed_result() {
         tool.input_schema["properties"]["settings"]["default"],
         "non_default"
     );
-    assert_eq!(
-        tool.input_schema["properties"]["settings"]["$ref"],
-        "#/$defs/SettingsScopeInput"
-    );
-    let settings_scopes = tool.input_schema["$defs"]["SettingsScopeInput"]["oneOf"]
+    let settings_scopes = tool.input_schema["properties"]["settings"]["oneOf"]
         .as_array()
         .expect("settings scope choices")
         .iter()
@@ -534,19 +561,11 @@ fn instance_schema_exposes_scope_default_and_complete_typed_result() {
             "missing required instance output {field}"
         );
     }
-    assert_eq!(
-        output["properties"]["settings_request_all"]["$ref"],
-        "#/$defs/AllSettingsRequest"
-    );
-    let request_all = &output["$defs"]["AllSettingsRequest"];
+    let request_all = &output["properties"]["settings_request_all"];
     assert_eq!(request_all["additionalProperties"], false);
     assert_eq!(request_all["required"], serde_json::json!(["settings"]));
     assert_eq!(
-        request_all["properties"]["settings"]["$ref"],
-        "#/$defs/AllSettingsScope"
-    );
-    assert_eq!(
-        output["$defs"]["AllSettingsScope"]["enum"],
+        request_all["properties"]["settings"]["enum"],
         serde_json::json!(["all"])
     );
     assert!(output["properties"].get("settings_has_more").is_none());
@@ -606,6 +625,114 @@ fn finder_schemas_expose_optional_time_and_the_exact_runtime_envelope() {
             assert!(
                 output["properties"].get(obsolete).is_none(),
                 "{name} advertises obsolete {obsolete}"
+            );
+        }
+    }
+}
+
+#[test]
+fn finder_rows_are_envelopes_that_point_to_the_catalog_and_instructions() {
+    type Case = (&'static str, &'static [&'static str]);
+    // (tool, phrases the items description must carry)
+    let cases: &[Case] = &[
+        (
+            FIND_POSTGRESQL_TABLES_TOOL,
+            &["pg_stat_user_tables", "derived_metrics", "filter_aliases"],
+        ),
+        (
+            FIND_POSTGRESQL_INDEXES_TOOL,
+            &["pg_stat_user_indexes", "derived_metrics", "filter_aliases"],
+        ),
+        (
+            FIND_POSTGRESQL_STATEMENTS_TOOL,
+            &["kronika_list_recorded_sections", "derived_*"],
+        ),
+        (
+            PLAN_TEXT_TOOL,
+            &["kronika_list_recorded_sections", "derived_*"],
+        ),
+        (
+            FIND_POSTGRESQL_ACTIVITY_TOOL,
+            &["kronika_list_recorded_sections", "detail_ref"],
+        ),
+        (
+            FIND_PROCESSES_TOOL,
+            &["kronika_list_recorded_sections", "ts", "sample_from"],
+        ),
+        (OS_TOOL, &["kronika_list_recorded_sections", "detail_ref"]),
+    ];
+    let catalog = tools();
+    for (name, phrases) in cases {
+        let tool = catalog.iter().find(|t| t.name == *name).expect("tool");
+        let schema = tool.output_schema.as_ref().expect("output");
+        let items = &schema["properties"]["rows"]["items"];
+        assert_eq!(items["type"], "object", "{name}");
+        assert_eq!(
+            items["additionalProperties"],
+            serde_json::json!(true),
+            "{name}"
+        );
+        assert!(
+            items.get("properties").is_none(),
+            "{name}: per-field listing is back"
+        );
+        assert!(
+            items.get("required").is_none(),
+            "{name}: required list is back"
+        );
+        let description = items["description"].as_str().expect("items description");
+        for phrase in *phrases {
+            assert!(
+                description.contains(phrase),
+                "{name}: missing {phrase:?} in {description}"
+            );
+        }
+        assert_eq!(
+            schema["properties"]["truncated"]["type"], "boolean",
+            "{name}"
+        );
+        assert_eq!(schema["properties"]["rows"]["type"], "array", "{name}");
+    }
+}
+
+/// The common input contract lives once in the server instructions; schemas keep bare types.
+#[test]
+fn server_instructions_state_the_common_input_contract_once() {
+    let instructions = crate::mcp::catalog::SERVER_INSTRUCTIONS;
+    for phrase in [
+        "Common inputs",
+        "Unix microsecond integer",
+        "now-N{us,ms,s,m,h,d,w}",
+        "omitted means the latest recorded timestamp",
+        "up to 8 ANDed",
+        "eq/in/contains for text",
+        "gt/lt for quantities",
+        "filter_aliases",
+        "nulls last",
+        "cumulative fields sort by interval rate",
+        "truncated is true when more matched",
+        "rows items carry ts, sample_from and detail_ref",
+        "preserve decimal strings",
+        "Pass it unchanged to kronika_get_row_detail",
+    ] {
+        assert!(
+            instructions.contains(phrase),
+            "instructions lack {phrase:?}"
+        );
+    }
+    // And no tool schema repeats it.
+    let catalog = tools();
+    for tool in &catalog {
+        let input = serde_json::to_string(tool.input_schema.as_ref()).expect("encode input schema");
+        for repeated in [
+            "omitted means the latest",
+            "nulls last",
+            "More rows matched",
+        ] {
+            assert!(
+                !input.contains(repeated),
+                "{} repeats {repeated:?}",
+                tool.name
             );
         }
     }

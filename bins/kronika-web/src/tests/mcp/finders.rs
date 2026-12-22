@@ -111,6 +111,106 @@ fn detail(config: &Config, row: &Value) -> Value {
 }
 
 #[test]
+fn os_snapshots_sort_and_filter_before_limit_and_keep_exact_details() {
+    let mut fixture = Fixture::new();
+    fixture.append_reordering_mount_snapshot(100);
+    fixture.finish();
+    let config = test_config(fixture.root().to_path_buf());
+    let call = |args: Value| crate::mcp::os::call(&config, arguments(&args), &|| false);
+    let mounts = structured(call(
+        json!({"section":"os_mountinfo","at":100,"limit":1,"sort":{"field":"total_bytes","direction":"desc"}}),
+    ));
+    assert_eq!(mounts["truncated"], true);
+    let row = &mounts["rows"][0];
+    assert_eq!(row["ts"], "100");
+    assert_eq!(row["total_bytes"], "1000");
+    assert_eq!(detail(&config, row)["total_bytes"], row["total_bytes"]);
+    let mount = structured(call(
+        json!({"section":"os_mountinfo","labels":{"minor":"18","fstype":"xfs"},"limit":1}),
+    ));
+    assert_eq!(mount["truncated"], false);
+    assert_eq!(mount["rows"][0]["minor"], 18);
+    assert_eq!(
+        structured(call(json!({"section":"os_mountinfo","at":99,"limit":1})))["rows"],
+        json!([])
+    );
+    for args in [
+        json!({"section":"pg_settings","limit":1}),
+        json!({"section":"os_fake","limit":1}),
+        json!({"section":"os_mountinfo","limit":1,"labels":{"total_bytes":"900"}}),
+        json!({"section":"os_process","limit":0}),
+    ] {
+        assert_eq!(call(args).is_error, Some(true));
+    }
+}
+
+#[test]
+fn zero_query_id_keeps_the_recorded_statement_inline() {
+    let mut fixture = Fixture::new();
+    fixture.append_statement_snapshots(&[(100, 0, 1, 1.0), (100, 11, 2, 1.0)]);
+    fixture.finish();
+    let config = test_config(fixture.root().to_path_buf());
+    let output = structured(crate::mcp::postgresql::call_statements(
+        &config,
+        arguments(&json!({"limit":5})),
+        &|| false,
+    ));
+    let rows = output["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 2);
+    let zero = rows
+        .iter()
+        .find(|row| row["queryid"] == "0")
+        .expect("zero id");
+    assert_eq!(zero["query"]["stored_text"], "boundary statement 0");
+    assert_eq!(zero["query"], detail(&config, zero)["query"]);
+    let other = rows
+        .iter()
+        .find(|row| row["queryid"] == "11")
+        .expect("known id");
+    assert!(other.get("query").is_none());
+}
+
+#[test]
+fn direct_text_preserves_bigints_all_matches_and_detail_shape() {
+    use crate::mcp::catalog::{PLAN_TEXT_TOOL, QUERY_TEXT_TOOL};
+    let mut fixture = Fixture::new();
+    fixture.append_statement_snapshots(&[(100, i64::MIN, 1, 1.0)]);
+    fixture.append_plan_snapshots(&[(100, 11, 2, 1.0), (100, 12, 3, 1.0)]);
+    fixture.finish();
+    let config = test_config(fixture.root().to_path_buf());
+    let call =
+        |name, args: Value| crate::mcp::text::call(&config, name, arguments(&args), &|| false);
+    let sql = structured(call(
+        QUERY_TEXT_TOOL,
+        json!({"at":100, "query_id":i64::MIN.to_string(), "database":"operators", "role":"reporter"}),
+    ));
+    let row = &sql["rows"][0];
+    assert_eq!(
+        row["query"]["stored_text"],
+        format!("boundary statement {}", i64::MIN)
+    );
+    assert_eq!(row["query"], detail(&config, row)["query"]);
+    assert_eq!(row["source"], "pg_stat_statements");
+    let plans = structured(call(PLAN_TEXT_TOOL, json!({"plan_id":"-7"})));
+    assert_eq!(plans["rows"].as_array().expect("matches").len(), 2);
+    let one = structured(call(PLAN_TEXT_TOOL, json!({"plan_id":-7,"query_id":12})));
+    assert_eq!(one["rows"][0]["plan"]["stored_text"], "boundary plan 12");
+    assert_eq!(one["rows"][0]["statement_query_id"], "12");
+    assert_eq!(
+        structured(call(PLAN_TEXT_TOOL, json!({"plan_id":-7,"limit":1})))["truncated"],
+        true
+    );
+    for bad in [
+        json!({}),
+        json!({"query_id":"1.5"}),
+        json!({"query_id":1,"limit":101}),
+        json!({"query_id":1,"plan_id":1}),
+    ] {
+        assert_eq!(call(QUERY_TEXT_TOOL, bad).is_error, Some(true));
+    }
+}
+
+#[test]
 fn process_time_selects_rows_without_exposing_internal_sample_metadata() {
     let mut fixture = Fixture::new();
     fixture.append_process_gauge_rows(&[(100, 101, 50, "alpha"), (300, 101, 60, "alpha")]);
@@ -185,7 +285,21 @@ fn relation_and_recorded_postgresql_cadences_bound_current_samples() {
             &|| false,
         ));
         assert_eq!(result["rows"].as_array().expect("rows").len(), 1);
+        assert_eq!(result["rows"][0]["tablespace"], "pg_default");
     }
+
+    let filtered = structured(crate::mcp::postgresql::call_indexes(
+        &config,
+        arguments(&json!({
+            "at": 200, "group": "object", "limit": 10,
+            "filters": [
+                {"field":"definition", "op":"contains", "value":"(id)"},
+                {"field":"access_method", "op":"eq", "value":"btree"}
+            ]
+        })),
+        &|| false,
+    ));
+    assert_eq!(filtered["rows"][0]["amname"], "btree");
 
     let old_table = structured(crate::mcp::postgresql::call_tables(
         &config,
@@ -365,6 +479,9 @@ fn a_predecessor_before_the_current_window_still_feeds_rates() {
     assert_eq!(process["rows"][0]["read_bytes"], 5.0);
     let process_detail = detail(&config, &process["rows"][0]);
     assert_eq!(process_detail["at"], CURRENT.to_string());
+    assert_eq!(process_detail["sample_from"], "100");
+    assert_eq!(process_detail["read_bytes"], 5.0);
+    assert_eq!(process_detail["raw_counters"]["read_bytes"], "200");
 
     let table = structured(crate::mcp::postgresql::call_tables(
         &config,

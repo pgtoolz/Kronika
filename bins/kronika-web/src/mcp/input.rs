@@ -14,11 +14,7 @@ use super::time::TimeSpecInput;
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct OverviewInput {
-    /// Inclusive start of the recorded interval. Accepts Unix microseconds as
-    /// a JSON integer or decimal string, RFC 3339, `now`, or `now-N`.
     pub(crate) from: TimeSpecInput,
-    /// Exclusive end of the recorded interval. Accepts the same time forms as
-    /// `from`.
     pub(crate) to: TimeSpecInput,
     /// Ordered nonempty ranking groups. Each field expands to an independent
     /// result position; exact duplicates remain in place.
@@ -107,6 +103,7 @@ impl From<GroupInput> for RelationGroup {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[schemars(inline)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DirectionInput {
     Asc,
@@ -122,16 +119,11 @@ impl From<DirectionInput> for Order {
     }
 }
 
-/// Sorts matching rows before applying `limit`; omit for stable identity order.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SortInput {
-    /// Sort token documented by the enclosing tool. Unknown tokens are
-    /// rejected; a plain tool retains identity order for a known column the
-    /// selected rows do not expose.
+    // Semantics are stated once on each tool's `sort` property.
     pub(crate) field: String,
-    /// `asc` puts the lowest non-null value first; `desc` puts the highest.
-    /// Nulls remain last.
     pub(crate) direction: DirectionInput,
 }
 
@@ -153,9 +145,6 @@ macro_rules! finder_inputs {
         #[derive(Debug, Deserialize, JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub(crate) struct $name {
-            /// Recorded point to read. If omitted, uses the latest recorded timestamp
-            /// across the store. Accepts Unix microseconds as a JSON integer or decimal
-            /// string, RFC 3339, `now`, or `now-N`.
             #[serde(default)]
             pub(crate) at: Option<TimeSpecInput>,
             $(
@@ -170,7 +159,6 @@ macro_rules! finder_inputs {
             $(#[$sort_doc])*
             #[serde(default)]
             pub(crate) sort: Option<SortInput>,
-            /// Maximum rows returned. If additional rows matched, `truncated` is true.
             #[schemars(range(min = 1, max = MAX_SNAPSHOT_PAGE_SIZE))]
             pub(crate) limit: u32,
         }
@@ -181,163 +169,49 @@ finder_inputs! {
     /// Input for `kronika_find_postgresql_tables`.
     TablesInput {
         group: GroupInput,
-        /// AND-only predicates. Text fields (`eq`, `in`, or `contains`): `text`,
-        /// `database`, `schema`, `table_name`, `tablespace`. Quantity fields
-        /// (`gt` or `lt`): `size` (bytes), `table_count` and `xid_age` (count),
-        /// `buffer_hit` (percentage points), `seq_scan_rate`, `change_rate`, and
-        /// `autovacuum_rate` (count/s), `autovacuum_mean` (ms). Empty or omitted
-        /// matches all rows.
         filters,
-        /// Returned field available for the selected group, such as `seq_scan`,
-        /// `n_live_tup`, `dead_pct`, `buffer_hit_pct`,
-        /// `displayed_storage_bytes`, or `xid_age`. Invalid fields are rejected.
-        /// Omit for identity order.
         sort,
     }
     /// Input for `kronika_find_postgresql_indexes`.
     IndexesInput {
         group: GroupInput,
-        /// AND-only predicates. Text fields (`eq`, `in`, or `contains`): `text`,
-        /// `database`, `schema`, `table_name`, `index_name`, `access_method`,
-        /// `definition`, `tablespace`. Quantity fields (`gt` or `lt`): `size`
-        /// (bytes), `index_count` (count), `buffer_hit` (percentage points), and
-        /// `scan_rate` (count/s). Empty or omitted matches all rows.
         filters,
-        /// Returned field available for the selected group, such as `idx_scan`,
-        /// `idx_tup_read`, `tuples_per_scan`, `main_fork_bytes`,
-        /// `buffer_hit_pct`, or `state_severity`. Invalid fields are rejected.
-        /// Omit for identity order.
         sort,
     }
     /// Input for `kronika_find_postgresql_activity`.
     ActivityInput {
-        /// AND-only predicates. Text fields (`eq`, `in`, or `contains`): `text`,
-        /// `database`, `role`, `application`, `client_addr`, `backend_type`,
-        /// `state`, `wait_event_type`, `wait_event`. Identifier fields (`eq` or `in`):
-        /// `pid`, `query_id`. Quantity fields (`gt` or `lt`): `backend_xid_age`
-        /// and `backend_xmin_age` (count). Empty or omitted matches all rows.
         filters,
-        /// Returned field, such as `pid`, `datname`, `state`,
-        /// `backend_xid_age`, `backend_xmin_age`, or `query_start`. Filter aliases
-        /// are not sort aliases; unknown names are rejected.
         sort,
     }
     /// Input for `kronika_find_postgresql_locks`. Every returned row includes
     /// `blocked_by`, a list of direct blocker PIDs; it is not filterable.
     LocksInput {
-        /// AND-only predicates. Text fields (`eq`, `in`, or `contains`): `text`,
-        /// `database`, `role`, `state`, `lock_type`, `lock_mode`, `table_name`.
-        /// Identifier field (`eq` or `in`): `pid`. Empty or omitted matches all
-        /// rows.
         filters,
-        /// Returned scalar field, such as `pid`, `datname`, `state`,
-        /// `lock_locktype`, `lock_mode`, `lock_relname`, or `waitstart`. Filter
-        /// aliases are not sort aliases; unknown names are rejected.
         sort,
     }
     /// Input for `kronika_find_postgresql_vacuum`.
     VacuumInput {
-        /// AND-only predicates. Text fields (`eq`, `in`, or `contains`): `text`,
-        /// `database`, `schema`, `table_name`, `phase`, `is_autovacuum`; use the
-        /// string `"true"` or `"false"` for `is_autovacuum`. Identifier field
-        /// (`eq` or `in`): `pid`. Quantity fields (`gt` or `lt`): `heap_blks_total`,
-        /// `heap_blks_scanned`, `heap_blks_vacuumed` (count). Empty or omitted
-        /// matches all rows.
         filters,
-        /// Returned field, such as `pid`, `datname`, `schemaname`,
-        /// `relname`, `phase`, `heap_blks_scanned`, or `heap_blks_vacuumed`.
-        /// Filter aliases are not sort aliases. An unavailable name leaves rows in
-        /// identity order.
         sort,
     }
     /// Input for `kronika_find_postgresql_databases`.
     DatabasesInput {
-        /// AND-only predicates. Text fields (`eq`, `in`, or `contains`): `text`,
-        /// `database`. Identifier field (`eq` or `in`): `datid`. Quantity fields
-        /// (`gt` or `lt`): `numbackends` (count); `xact_commit`, `xact_rollback`, and
-        /// `deadlocks` compare counter delta per microsecond; `temp_bytes` compares
-        /// byte delta per microsecond. Returned versions of the latter four are
-        /// per-second rates. Empty or omitted matches all rows.
         filters,
-        /// Returned field, such as `datid`, `datname`, `numbackends`,
-        /// `xact_commit`, `deadlocks`, `temp_bytes`, or `active_time`. Cumulative
-        /// fields sort by interval rate. Filter aliases are not sort aliases;
-        /// unknown names are rejected.
         sort,
     }
     /// Input for `kronika_find_postgresql_statements`.
     StatementsInput {
-        /// AND-only predicates. Text: `text`, `database`, `role`; identifier:
-        /// `query_id`; count/s: `call_rate`, `row_rate`, `plan_rate`; ms/s:
-        /// `exec_time_rate`, `planning_time_rate`, `shared_read_time_rate`,
-        /// `shared_write_time_rate`, `local_read_time_rate`,
-        /// `local_write_time_rate`, `temp_read_time_rate`,
-        /// `temp_write_time_rate`; ms: `mean_exec`, `min_exec_since_reset`,
-        /// `max_exec_since_reset`, `mean_exec_since_reset`,
-        /// `stddev_exec_since_reset`; unitless: `rows_per_call`, `exec_cv`;
-        /// percentage points: `planning_share`, `buffer_hit`; bytes/s:
-        /// `shared_buffer_hit_rate`, `shared_buffer_read_rate`,
-        /// `shared_buffer_dirty_rate`, `shared_buffer_write_rate`,
-        /// `local_buffer_hit_rate`, `local_buffer_read_rate`,
-        /// `local_buffer_dirty_rate`, `local_buffer_write_rate`,
-        /// `temp_buffer_read_rate`, `temp_buffer_write_rate`, `wal_rate`; bytes:
-        /// `buffer_per_call`, `wal_per_call`. Use `eq`/`in`/`contains` for text,
-        /// `eq`/`in` for the identifier, and `gt`/`lt` for quantities. Empty or
-        /// omitted matches all rows.
         filters,
-        /// Returned field, such as `calls`, `total_exec_time`, `rows`,
-        /// `shared_blks_read`, or `wal_bytes`, or one of the seven returned
-        /// `derived_*` names (`derived_hit_fraction` and
-        /// `derived_plan_time_fraction` rank by their 0-100 renderings — the
-        /// same order). Unknown names are rejected; omit for identity order.
         sort,
     }
     /// Input for `kronika_find_postgresql_plans`.
     PlansInput {
-        /// AND-only predicates. Text: `text`, `database`, `role`; identifiers:
-        /// `query_id`, `plan_id`; count: `calls`; count/s: `call_rate`, `row_rate`,
-        /// `slow_call_rate`; ms/s: `exec_time_rate`, `planning_time_rate`,
-        /// `shared_read_time_rate`, `shared_write_time_rate`,
-        /// `local_read_time_rate`, `local_write_time_rate`, `temp_read_time_rate`,
-        /// `temp_write_time_rate`; ms: `mean_exec`, `min_exec_since_reset`,
-        /// `max_exec_since_reset`, `mean_exec_since_reset`,
-        /// `stddev_exec_since_reset`; unitless: `rows_per_call`, `exec_cv`;
-        /// percentage points: `planning_share`, `buffer_hit`; bytes/s:
-        /// `shared_buffer_hit_rate`, `shared_buffer_read_rate`,
-        /// `shared_buffer_dirty_rate`, `shared_buffer_write_rate`,
-        /// `local_buffer_hit_rate`, `local_buffer_read_rate`,
-        /// `local_buffer_dirty_rate`, `local_buffer_write_rate`,
-        /// `temp_buffer_read_rate`, `temp_buffer_write_rate`; bytes:
-        /// `buffer_per_call`. Use `eq`/`in`/`contains` for text, `eq`/`in` for
-        /// identifiers, and `gt`/`lt` for quantities. Empty or omitted matches all
-        /// rows.
         filters,
-        /// Returned field, such as `calls`, `total_time`, `rows`, or
-        /// `shared_blks_read`, or one of the seven returned `derived_*` names.
-        /// `calls` sorts by its interval rate although the returned field is an
-        /// exact cumulative count. Unknown names are rejected; omit for
-        /// identity order.
         sort,
     }
     /// Input for `kronika_find_processes`.
     ProcessesInput {
-        /// AND-only predicates. Text: `text`, `user`, `effective_user`, `command`,
-        /// `state`; identifiers: `user_id`, `effective_user_id`, `pid`,
-        /// `parent_pid`; bytes: `rss`, `vsz`, `swap`; count: `threads`; unitless
-        /// CPU cores: `cpu_cores`, `user_cpu_cores`, `system_cpu_cores`; bytes/s:
-        /// `disk_read_rate`, `disk_write_rate`, `logical_read_rate`,
-        /// `logical_write_rate`; count/s: `read_syscall_rate`,
-        /// `write_syscall_rate`, `major_fault_rate`, `minor_fault_rate`,
-        /// `context_switch_rate`, `voluntary_context_switch_rate`,
-        /// `involuntary_context_switch_rate`; ms/s: `run_delay`,
-        /// `block_io_delay`. Use `eq`/`in`/`contains` for text, `eq`/`in` for
-        /// identifiers, and `gt`/`lt` for quantities. Empty or omitted matches all
-        /// rows.
         filters,
-        /// Returned field, such as `pid`, `comm`, `rmem_kb`, `vmem_kb`,
-        /// `num_threads`, `utime`, `read_bytes`, or `rundelay_ns`. Filter aliases
-        /// (`rss`, `vsz`, `threads`, and rate names) and virtual fields are not
-        /// sort aliases; unknown names are rejected. Omit for identity order.
         sort,
     }
 }
@@ -382,10 +256,7 @@ pub(crate) struct EventsInput {
     /// reads none. Repeats are removed after their first occurrence.
     #[serde(default)]
     pub(crate) sources: Option<Vec<String>>,
-    /// Inclusive start of the recorded interval. Accepts Unix microseconds as
-    /// a JSON integer or decimal string, RFC 3339, `now`, or `now-N`.
     pub(crate) from: TimeSpecInput,
-    /// Exclusive end of the recorded interval. Accepts the same time forms as
     /// `from`; the interval may not exceed one hour.
     pub(crate) to: TimeSpecInput,
     /// `groups` returns merged event summaries. `occurrences` returns

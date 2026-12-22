@@ -24,9 +24,7 @@ pub(crate) enum Op {
     In,
 }
 
-/// JSON atom accepted by a structured predicate. Encoding this restriction in
-/// the input schema keeps arrays, objects, booleans, nulls, and floats from
-/// being advertised as values the runtime will later refuse.
+/// A string, a signed 64-bit integer or an unsigned 64-bit integer.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum FilterAtom {
@@ -44,11 +42,36 @@ impl FilterAtom {
     }
 }
 
-/// One predicate. Tool handlers combine all predicates with AND; at most
-/// 8 predicates per call, the same clause budget the text parser
-/// enforces.
+/// Schema-only shape of one predicate. Deserialization stays on `FilterInput`.
+#[derive(JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[expect(
+    dead_code,
+    reason = "schema-only shape; deserialization stays on FilterInput"
+)]
+// Field docs live on the `filters` property of each tool; inline repetition would cost ~500 bytes per tool.
+pub(crate) struct FilterInputSchema {
+    op: OpInput,
+    field: String,
+    value: Option<FilterAtom>,
+    #[schemars(length(min = 1, max = SEARCH_MAX_CLAUSES))]
+    values: Option<Vec<FilterAtom>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OpInput {
+    Eq,
+    Gt,
+    Lt,
+    Contains,
+    In,
+}
+/// One predicate: {op, field, value} or {op:"in", field, values}. Predicates combine with AND.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+// The schema is one object; `oneOf` branches would repeat `field` and `value` five times.
+#[schemars(with = "FilterInputSchema")]
 pub(crate) enum FilterInput {
     Eq {
         field: String,

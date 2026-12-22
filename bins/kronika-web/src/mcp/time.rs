@@ -11,15 +11,12 @@ use kronika_query::TimeRange;
 
 const VALID_FORMS: &str = "a JSON integer or canonical signed decimal-string i64 Unix timestamp in microseconds, RFC 3339 with Z or a numeric UTC offset, now, or now-N{us,ms,s,m,h,d,w}";
 
-/// Shared MCP time input. Decimal-string `recorded_from` and `recorded_to`
-/// outputs can be passed unchanged to `from`, `to`, and `at`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum TimeSpecInput {
-    /// Exact Unix timestamp in microseconds as a JSON integer.
+    #[doc(hidden)]
     UnixMicros(i64),
-    /// Canonical signed decimal-string i64 Unix microseconds, RFC 3339, `now`,
-    /// or a fixed-duration expression such as `now-1h`.
+    #[doc(hidden)]
     Expression(String),
 }
 
@@ -37,6 +34,10 @@ pub(crate) struct TimeSpecError(String);
 
 impl std::fmt::Display for TimeSpecError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Width errors are not about the input format; the accepted-forms hint would mislead.
+        if self.0.starts_with("window too wide") {
+            return write!(f, "{}", self.0);
+        }
         write!(f, "{}; expected {VALID_FORMS}", self.0)
     }
 }

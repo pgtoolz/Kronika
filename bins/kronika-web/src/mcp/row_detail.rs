@@ -37,5 +37,13 @@ pub(crate) fn call(
         Ok(row) => row,
         Err(error) => return detail_ref_error(&error),
     };
-    mcp_structured(Value::Object(row.fields))
+    let mut fields = row.fields;
+    if !row.raw_counters.is_empty() {
+        fields.insert("raw_counters".into(), Value::Object(row.raw_counters));
+        fields.insert(
+            "sample_from".into(),
+            Value::from(row.sample_from.map(|ts| ts.to_string())),
+        );
+    }
+    mcp_structured(Value::Object(fields))
 }

@@ -33,7 +33,7 @@ type RenderedIds = HashMap<(usize, u64), Value>;
 /// Counter rates may cross at most fifteen minutes between samples. Timestamps
 /// are in microseconds; this fixed limit is independent of collector cadence and
 /// display column width, so sparse data cannot bridge arbitrarily long gaps.
-const MAX_COUNTER_GAP_US: i64 = 15 * 60 * 1_000_000;
+pub(crate) const MAX_COUNTER_GAP_US: i64 = 15 * 60 * 1_000_000;
 
 #[derive(Debug)]
 enum HeatmapQueryErrorKind {

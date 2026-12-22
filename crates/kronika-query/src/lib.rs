@@ -42,8 +42,8 @@ pub use heatmap::{
     validate_heatmap_request,
 };
 pub use hour::{
-    GroupKey, Metric, RelationAggregate, RelationField, RelationKind, RelationSource,
-    index_scan_rate_is_zero, key_fields, output_fields,
+    GroupKey, Metric, MetricPoint, MetricSeries, RelationAggregate, RelationField, RelationKind,
+    RelationSource, index_scan_rate_is_zero, key_fields, metric_series, output_fields,
 };
 pub use index_provider::{IndexProvider, IndexResource, MemoryIndexProvider};
 pub use projection::{OutputField, Plan, plans, resolved_dictionary};
@@ -54,14 +54,16 @@ pub use request::{
 };
 pub use row_detail::{
     PreparedRowDetail, RowDetailResult, ValidatedRowDetailQuery, execute_row_detail,
-    prepare_row_detail, validate_row_detail_ref,
+    normalize_detail_text, prepare_row_detail, validate_row_detail_ref,
 };
 pub use row_key::{
     DETAIL_REF_MAX_ENCODED_BYTES, DetailLocator, RowIdentity, detail_locator, identity,
     identity_columns, is_detail_text, validate,
 };
 pub use snapshot_neighbor::{MAX_SNAPSHOT_NEIGHBOR_SECTIONS, SNAPSHOT_NEIGHBOR_MIN_STEP_MICROS};
-pub use statement_scope::{COLLECTOR_STATEMENT_PREFIX, STATEMENTS_SECTION, StatementScope};
+pub use statement_scope::{
+    COLLECTOR_STATEMENT_PREFIX, STATEMENTS_SECTION, StatementScope, plan_statement_query_id_columns,
+};
 pub use time::TimeRange;
 
 use catalog::PreparedCatalog;

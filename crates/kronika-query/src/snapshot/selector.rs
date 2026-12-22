@@ -47,11 +47,13 @@ pub enum SnapshotPoint {
     At(i64),
 }
 
-/// One of the nine typed current-state finder surfaces.
+/// Typed current-state finder surfaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FinderSurface {
     /// Operating-system processes.
     Processes,
+    /// One registered Linux section, including reference-only snapshots.
+    Linux(&'static str),
     /// `PostgreSQL` user tables.
     Tables,
     /// `PostgreSQL` user indexes.
@@ -80,6 +82,7 @@ impl FinderSurface {
     const fn policy(self) -> SamplePolicy {
         let (logical_name, cadence_column) = match self {
             Self::Processes => ("os_process", None),
+            Self::Linux(section) => (section, None),
             Self::Tables => (
                 "pg_stat_user_tables",
                 Some("postgresql_relations_interval_seconds"),
@@ -112,6 +115,8 @@ impl FinderSurface {
             cadence_column,
             default_cadence_seconds: match self {
                 Self::Processes => 5,
+                // Sparse topology/user snapshots are slower than process observations.
+                Self::Linux(_) => 1_440,
                 Self::Tables | Self::Indexes => 300,
                 _ => DEFAULT_POSTGRESQL_CADENCE_SECONDS,
             },
@@ -234,6 +239,25 @@ pub fn execute_processes(
     prepared.compute_process_rows(limit, cancelled)
 }
 
+/// Read one registered OS snapshot with exact recorded label predicates.
+///
+/// # Errors
+/// Rejects non-Linux sections, malformed predicates and failed captured reads.
+pub fn execute_os(
+    context: &QueryContext,
+    query: &FinderQuery,
+    labels: Vec<crate::Filter>,
+    cancelled: &(impl Fn() -> bool + ?Sized),
+) -> Result<FinderResult<PlainRowOut>, QueryError> {
+    if !matches!(query.surface, FinderSurface::Linux(name) if name.starts_with("os_")) {
+        return Err(QueryError::NoSuchSection);
+    }
+    let Some(prepared) = prepare_filtered(context, query, labels, cancelled)? else {
+        return Ok(FinderResult::empty());
+    };
+    prepared.compute_plain_rows(query.limit, cancelled)
+}
+
 /// Execute one non-relation `PostgreSQL` finder through the shared snapshot engine.
 ///
 /// # Errors
@@ -246,7 +270,10 @@ pub fn execute_plain(
 ) -> Result<FinderResult<PlainRowOut>, QueryError> {
     if matches!(
         query.surface,
-        FinderSurface::Processes | FinderSurface::Tables | FinderSurface::Indexes
+        FinderSurface::Linux(_)
+            | FinderSurface::Processes
+            | FinderSurface::Tables
+            | FinderSurface::Indexes
     ) {
         return Err(QueryError::BadFilter("surface".to_owned()));
     }
@@ -274,9 +301,20 @@ pub fn execute_relation(
         return Err(QueryError::BadFilter("surface".to_owned()));
     }
     let limit = query.limit;
-    let Some(prepared) = prepare(context, query, cancelled)? else {
+    let Some(mut prepared) = prepare(context, query, cancelled)? else {
         return Ok(FinderResult::empty());
     };
+    // An index definition belongs to one object, never to a group or time series.
+    if query.surface == FinderSurface::Indexes && query.group == Some(RelationGroup::Object) {
+        for section in &mut prepared.sections {
+            for plan in &mut section.plans {
+                if plan.contract.column("indexdef").is_some() {
+                    plan.add_projection_columns(&["indexdef"]);
+                }
+            }
+        }
+        prepared.relation_fields.push("indexdef".to_owned());
+    }
     prepared.compute_relation_rows(limit, cancelled)
 }
 
@@ -376,6 +414,15 @@ fn prepare(
     query: &FinderQuery,
     cancelled: &(impl Fn() -> bool + ?Sized),
 ) -> Result<Option<PreparedSnapshot>, QueryError> {
+    prepare_filtered(context, query, Vec::new(), cancelled)
+}
+
+fn prepare_filtered(
+    context: &QueryContext,
+    query: &FinderQuery,
+    filters: Vec<crate::Filter>,
+    cancelled: &(impl Fn() -> bool + ?Sized),
+) -> Result<Option<PreparedSnapshot>, QueryError> {
     if cancelled() {
         return Err(QueryError::Cancelled);
     }
@@ -444,22 +491,24 @@ fn prepare(
         search: None,
         first_match: false,
         text: None,
-        filters: Vec::new(),
+        filters,
         type_id: None,
         row_ordinal: None,
         scope: StatementScope::All,
     };
     drop(catalog);
-    let prepared = super::preparation::prepare_selected(
+    super::preparation::prepare_selected_state(
         dataset,
         context.indexes.clone(),
         anchor,
         segments,
         clean,
         request,
+        false,
         Some(current_from),
-    )?;
-    prepared.with_search(query.search.clone()).map(Some)
+    )?
+    .finish_finder(query.search.clone())
+    .map(Some)
 }
 
 fn selected_segment(segments: &[DatasetSegment], logical_name: &str) -> Option<usize> {

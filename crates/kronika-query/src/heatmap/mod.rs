@@ -5,7 +5,7 @@ mod query;
 mod result;
 
 pub use execution::{HeatmapError, ValidatedHeatmapQuery, execute_heatmap_batch};
-pub(crate) use execution::{PreparedHeatmap, prepare};
+pub(crate) use execution::{MAX_COUNTER_GAP_US, PreparedHeatmap, prepare};
 pub use query::{
     DEFAULT_TOP, HeatmapBatchQuery, HeatmapItemQuery, HeatmapView, MAX_FIELDS, MAX_TOP,
     NormalizedRanking,

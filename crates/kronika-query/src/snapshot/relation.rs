@@ -7,7 +7,6 @@ use kronika_reader::{Cell, Row};
 use serde_json::{Map, Value, json};
 
 use super::filter::search_matches;
-use super::preparation::validate_search_projection;
 use super::{
     CounterReadings, PageContext, Plan, PreparedSnapshot, SearchClause, SearchOperator,
     SearchValue, SectionPlans, SnapshotCursor, StructuredSearch, identity_of, result_field,
@@ -86,8 +85,10 @@ pub struct RelationRow {
     /// Requested semantic metrics keyed by public field name.
     pub metrics: BTreeMap<String, Option<Metric>>,
     source: RelationSource,
-    from: Option<i64>,
-    to: Option<i64>,
+    /// Earliest predecessor used by a contributing rate, in Unix microseconds.
+    pub from: Option<i64>,
+    /// Latest observation in this row, in Unix microseconds.
+    pub to: Option<i64>,
 }
 
 impl PreparedSnapshot {
@@ -324,28 +325,6 @@ impl PreparedSnapshot {
             truncated,
             as_of,
         })
-    }
-
-    /// Applies a typed expression after grouped-phase and projection
-    /// validation. `None` leaves the snapshot unchanged.
-    pub(crate) fn with_search(
-        mut self,
-        search: Option<StructuredSearch>,
-    ) -> Result<Self, QueryError> {
-        let Some(search) = search else {
-            return Ok(self);
-        };
-        if self
-            .group
-            .is_some_and(|group| group != RelationGroup::Object)
-        {
-            search
-                .validate_grouped_phase()
-                .map_err(|_diagnostic| QueryError::BadFilter("search".to_owned()))?;
-        }
-        validate_search_projection(Some(&search), &self.sections)?;
-        self.search = Some(Box::new(search));
-        Ok(self)
     }
 }
 

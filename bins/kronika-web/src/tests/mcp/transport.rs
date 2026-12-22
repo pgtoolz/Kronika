@@ -256,7 +256,7 @@ async fn initialize_and_discover_publish_the_same_server_instructions() {
 }
 
 #[tokio::test]
-async fn tools_list_returns_the_fourteen_tool_catalog() {
+async fn tools_list_returns_the_eighteen_tool_catalog() {
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -307,6 +307,10 @@ async fn tools_list_returns_the_fourteen_tool_catalog() {
             "kronika_find_processes",
             "kronika_get_row_detail",
             "kronika_find_events",
+            "kronika_metric_series",
+            "kronika_find_os",
+            "kronika_get_query_text",
+            "kronika_get_plan_text",
         ]
     );
     assert_public_tool_contract(tools);
@@ -321,6 +325,8 @@ fn assert_public_tool_contract(tools: &[serde_json::Value]) {
     }
     assert_tool_descriptions(tools);
     for tool in tools {
+        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        assert_eq!(tool["annotations"]["openWorldHint"], false);
         let output_schema = tool
             .get("outputSchema")
             .unwrap_or_else(|| panic!("{} is missing outputSchema", tool["name"]));
@@ -390,7 +396,7 @@ fn assert_tool_descriptions(tools: &[serde_json::Value]) {
         ),
         (
             "kronika_find_postgresql_plans",
-            "`calls_per_second` is its interval rate",
+            "`calls_per_second` its interval rate",
         ),
         (
             "kronika_find_processes",
@@ -1309,6 +1315,13 @@ fn find_postgresql_indexes_returns_keyed_rows_with_indexrelname() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["indexrelname"], "alpha_pkey");
     assert_eq!(rows[0]["relname"], "alpha");
+    assert_eq!(rows[0]["ts"], "200");
+    assert_eq!(rows[0]["sample_from"], "100");
+    assert_eq!(rows[0]["amname"], "btree");
+    assert_eq!(
+        rows[0]["indexdef"],
+        "CREATE UNIQUE INDEX alpha_pkey ON alpha USING btree (id)"
+    );
     assert_eq!(structured["truncated"], false);
     assert_no_storage_coordinate_keys(&structured);
 }
@@ -1339,7 +1352,10 @@ fn find_postgresql_activity_ranks_and_filters() {
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0]["pid"], 10_000);
     assert_eq!(rows[0]["state"], "idle");
-    assert_detail_ref(&rows[0], "pg_stat_activity", &["query"]);
+    assert_detail_ref(&rows[0], "pg_stat_activity", &[]);
+    assert!(rows[0]["query_id"].is_null());
+    assert!(rows[0]["query"]["stored_text"].is_string());
+    assert_detail_roundtrip(&config, &rows[0], "query", &rows[0]["query"]);
     assert_detail_roundtrip(&config, &rows[0], "pid", &json!(10_000));
     assert_eq!(structured["truncated"], false);
 
@@ -1437,7 +1453,9 @@ fn find_postgresql_locks_ranks_and_filters() {
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["pid"], 702);
     assert_eq!(rows[1]["pid"], 701);
-    assert_detail_ref(&rows[0], "pg_locks", &["query"]);
+    assert_detail_ref(&rows[0], "pg_locks", &[]);
+    assert!(rows[0].get("query").is_some());
+    assert_detail_roundtrip(&config, &rows[0], "query", &rows[0]["query"]);
     assert_detail_roundtrip(&config, &rows[0], "pid", &json!(702));
     assert_eq!(structured["truncated"], false);
 
@@ -1792,6 +1810,26 @@ fn find_postgresql_plans_computes_plan_time_fraction_on_the_vadv_layout() {
     let row = &rows[0];
     // total_plan_time=25.0, total_time=100.0 => 25 / (25 + 100) = 0.2.
     assert_close(&row["derived_plan_time_fraction"], 0.2);
+    assert_eq!(row["queryid"], "1");
+    assert_eq!(row["statement_query_id"], "42");
+    for (id, expected) in [(1, 0), (42, 1)] {
+        let args = json!({"plan_id":"-7","query_id":id});
+        let plans = crate::mcp::text::call(
+            &config,
+            crate::mcp::catalog::PLAN_TEXT_TOOL,
+            args.as_object().expect("object").clone(),
+            &|| false,
+        )
+        .structured_content
+        .expect("text response");
+        let matches = plans["rows"].as_array().expect("plans");
+        assert_eq!(matches.len(), expected);
+        if let Some(plan) = matches.first() {
+            assert_eq!(plan["plan"]["stored_text"], "ranked vadv plan");
+            assert_eq!(plan["statement_query_id"], "42");
+            assert_eq!(plan["detail_ref"], row["detail_ref"]);
+        }
+    }
 }
 
 #[test]
@@ -2152,6 +2190,8 @@ fn find_events_returns_structural_fields_with_one_opaque_ref() {
     assert_eq!(detail.is_error, Some(false));
     let detail = detail.structured_content.expect("occurrence detail");
     assert_eq!(detail["sample"]["stored_text"], "fixture");
+    assert!(rows[0]["ts"].is_string());
+    assert_eq!(rows[0]["ts"], detail["at"]);
     assert_no_storage_coordinate_keys(&detail);
 }
 
@@ -2340,8 +2380,8 @@ fn find_events_rejects_a_3_600_000_000_microsecond_endpoint_difference() {
         .text
         .clone();
     assert!(
-        message.contains("3600000000") || message.contains("one hour"),
-        "error must name the window limit: {message}"
+        message.contains("the limit is 3600 s"),
+        "error must name the window limit in seconds: {message}"
     );
 }
 
@@ -3194,9 +3234,18 @@ fn get_context_reports_the_recorded_range_and_field_catalog() {
             .keys()
             .map(String::as_str)
             .collect::<std::collections::BTreeSet<_>>(),
-        ["bytes", "fields", "logical_name", "rows", "source_family"]
-            .into_iter()
-            .collect(),
+        [
+            "bytes",
+            "derived_metrics",
+            "fields",
+            "filter_aliases",
+            "logical_name",
+            "rows",
+            "source",
+            "source_family"
+        ]
+        .into_iter()
+        .collect(),
     );
     assert_no_storage_coordinate_keys(&structured);
     let fields = os_process["fields"].as_array().expect("fields array");

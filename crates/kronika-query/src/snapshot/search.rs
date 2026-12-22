@@ -218,6 +218,32 @@ pub struct SearchField {
     pub kind: SearchFieldKind,
 }
 
+impl SearchField {
+    /// Accepted names: the canonical key and its aliases.
+    #[must_use]
+    pub const fn names(&self) -> (&'static str, &'static [&'static str]) {
+        (self.key, self.aliases)
+    }
+
+    /// Unit code for quantities; `None` for identifiers and text.
+    #[must_use]
+    pub const fn unit(&self) -> Option<&'static str> {
+        match &self.kind {
+            SearchFieldKind::Quantity(result) => Some(match result.kind {
+                QuantityKind::ByteRate => "bytes/s",
+                QuantityKind::Bytes => "bytes",
+                QuantityKind::Count => "count",
+                QuantityKind::CountRate => "count/s",
+                QuantityKind::Duration => "ms",
+                QuantityKind::DurationRate => "ms/s",
+                QuantityKind::Percentage => "percent",
+                QuantityKind::Scalar => "ratio",
+            }),
+            SearchFieldKind::Identifier { .. } | SearchFieldKind::String => None,
+        }
+    }
+}
+
 /// Value and evaluation phase of a structured-search field.
 #[derive(Debug, Clone, Copy)]
 pub enum SearchFieldKind {

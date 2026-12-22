@@ -35,6 +35,10 @@ pub struct RowDetailResult {
     pub at: i64,
     /// Complete rendered row, including its decimal-string `at` member.
     pub fields: Map<String, Value>,
+    /// Recorded cumulative values before conversion to interval rates.
+    pub raw_counters: Map<String, Value>,
+    /// Earlier timestamp used for rates when the predecessor is compatible.
+    pub sample_from: Option<i64>,
 }
 
 /// One prepared row-detail lookup over a captured catalog.
@@ -149,25 +153,33 @@ impl PreparedRowDetail {
         let ordinal = locate_row(segment, contract, timestamp, locator, sink)?;
         let row = read_row(segment, contract, ordinal, sink)?;
         let dictionary = chunk_dictionary(segment, &[(ordinal, row.clone())])?;
-        let previous = self.previous_readings(segment, contract, timestamp, sink)?;
-        let elapsed = previous
-            .as_ref()
-            .and_then(|before| locator.at.checked_sub(before.at))
-            .filter(|elapsed| *elapsed > 0);
-        let before = previous.as_ref().and_then(|before| {
-            let changed_process = contract
-                .column("starttime")
-                .is_some_and(|column| row.get(column.name) != before.values.get(column.name));
-            (!changed_process).then_some(&before.values)
-        });
+        let previous = self
+            .previous_readings(segment, contract, timestamp, sink)?
+            .filter(|prior| {
+                contract
+                    .column("starttime")
+                    .is_none_or(|column| row.get(column.name) == prior.values.get(column.name))
+            });
+        let sample_from = previous.as_ref().map(|prior| prior.at);
+        let elapsed = sample_from
+            .and_then(|ts| locator.at.checked_sub(ts))
+            .filter(|us| *us > 0);
+        let before = previous.as_ref().map(|prior| &prior.values);
         let users = ProcessUsers::load(segment, contract, sink)?;
         if sink.cancelled() {
             return Err(QueryError::Cancelled);
         }
 
         let mut fields = Map::new();
+        let mut raw_counters = Map::new();
         for column in contract.columns {
             let stored = row.get(column.name);
+            if column.class == ColumnClass::Cumulative {
+                raw_counters.insert(
+                    column.name.to_owned(),
+                    stored.map_or(Ok(Value::Null), |v| cell(v, &dictionary))?,
+                );
+            }
             let exact_plan_calls = matches!(locator.type_id, 1_003_001 | 1_004_001 | 1_018_001)
                 && column.name == "calls";
             let value = if column.class == ColumnClass::Cumulative && !exact_plan_calls {
@@ -208,6 +220,8 @@ impl PreparedRowDetail {
             section: locator.section.clone(),
             at: locator.at,
             fields,
+            raw_counters,
+            sample_from,
         })
     }
 
@@ -601,7 +615,14 @@ fn counter_delta(now: &Cell, earlier: &Cell) -> Option<f64> {
     (exact >= 0).then_some(exact as f64)
 }
 
-fn normalize_detail_text(section: &str, fields: &mut Map<String, Value>) -> Result<(), QueryError> {
+/// Normalize retained text in selected rows exactly as for opaque detail lookups.
+///
+/// # Errors
+/// Returns an error if a recorded text value has an invalid representation.
+pub fn normalize_detail_text(
+    section: &str,
+    fields: &mut Map<String, Value>,
+) -> Result<(), QueryError> {
     for (field, value) in fields {
         if row_key::is_detail_text(section, field) && !value.is_null() {
             *value = stable_text(std::mem::take(value)).map_err(|error| {

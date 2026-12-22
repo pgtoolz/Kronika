@@ -154,8 +154,8 @@ selection, intervals, access permissions and removal of old recordings.
 
 The web server serves the browser, HTTP API and MCP at one address and port.
 The **AI** panel provides connection settings. [MCP tools](docs/features.md#mcp) return
-values at a chosen time, objects ranked by a measurement, field descriptions,
-events and row details.
+recorded PostgreSQL and Linux snapshots, SQL and plans by ID, numeric Linux
+series with timed peaks and minima, rankings, events and row details.
 
 ## Portable HTML export
 

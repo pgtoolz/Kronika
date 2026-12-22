@@ -174,11 +174,14 @@ pub(crate) fn invalid_arguments(
     usage: &str,
     error: impl std::fmt::Display,
 ) -> CallToolResult {
+    let text = error.to_string().replace(
+        "data did not match any variant of untagged enum FilterAtom",
+        "value must be a string, a signed integer or a non-negative integer",
+    );
     mcp_error(format!(
-        "invalid arguments for {tool}: {error}. Usage: {usage}"
+        "invalid arguments for {tool}: {text}. Usage: {usage}"
     ))
 }
-
 /// Accepts the inclusive range `1..=cap` and never clamps.
 pub(crate) fn bounded_limit(name: &str, value: u32, cap: usize) -> Result<usize, CallToolResult> {
     let value = value as usize;

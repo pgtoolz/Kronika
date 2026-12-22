@@ -130,7 +130,7 @@ impl Fixture {
         self.append(buffers);
     }
 
-    fn append_resolved_diskstats(&mut self, rows: &[(i64, i32, i64)]) {
+    pub(crate) fn append_resolved_diskstats(&mut self, rows: &[(i64, i32, i64)]) {
         let mut interner = Interner::new(DictLimits::default());
         let device = StrId(
             interner
@@ -586,7 +586,7 @@ impl Fixture {
             .expect("append process user fixture");
     }
 
-    fn append_quantitative_processes(&mut self) {
+    pub(crate) fn append_quantitative_processes(&mut self) {
         let mut interner = Interner::new(DictLimits::default());
         let label = fixture_label(&mut interner, "quantity-worker");
         let dictionary = dict::encode(interner.window()).expect("process quantity dictionary");
@@ -913,6 +913,7 @@ impl Fixture {
         for ts in [100, 200] {
             let current = ts == 200;
             let mut row = store_plan_vadv(ts, label);
+            row.queryid_stat_statements = 42; // Deliberately distinct from pg_store_plans.queryid.
             row.calls = if current { 10 } else { 0 };
             row.total_time = if current { 100.0 } else { 0.0 };
             row.total_plan_time = if current { 25.0 } else { 0.0 };

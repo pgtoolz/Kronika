@@ -28,12 +28,42 @@ struct RecordedSectionOutput {
     logical_name: String,
     /// Recorded source family, or null when the registry has none.
     source_family: Option<String>,
+    /// View, extension, log or Linux subsystem and interpretation of this section.
+    source: String,
     /// Recorded row count as an exact decimal integer string.
     rows: String,
     /// Recorded encoded byte count as an exact decimal integer string.
     bytes: String,
     /// Public fields in stable name order.
     fields: Vec<RecordedFieldOutput>,
+    /// Filter names the finders accept for this section; empty when no finder reads it.
+    filter_aliases: Vec<FilterAliasOutput>,
+    /// Finder metrics computed from recorded fields (rates, shares, means), by name and unit.
+    /// Present only for sections a finder reduces, such as `pg_stat_user_tables`.
+    derived_metrics: Vec<DerivedMetricOutput>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+struct FilterAliasOutput {
+    /// Canonical filter name; `aliases` are accepted spellings of the same field.
+    name: String,
+    aliases: Vec<String>,
+    /// `text` (eq, in, contains), `id` (eq, in) or `quantity` (gt, lt).
+    kind: String,
+    /// Output field a quantity evaluates to; can differ from the filter name.
+    metric: Option<String>,
+    /// Comparison unit for quantities; null for text and ids.
+    unit: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+struct DerivedMetricOutput {
+    name: String,
+    /// `number`, `integer`, `bool` or `timestamp`.
+    kind: String,
+    unit: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -41,7 +71,7 @@ struct RecordedSectionOutput {
 struct RecordedFieldOutput {
     /// Public field name.
     name: String,
-    /// Metric class such as `counter`, `gauge`, or `identity`.
+    /// Stored class: cumulative counter, gauge, timestamp or label. Finder rates and rank totals are derived, not stored.
     class: String,
     /// Field unit, or null when the field has no unit.
     unit: Option<String>,
@@ -57,7 +87,7 @@ struct HeatmapItemResult {
     ranking: NormalizedRanking,
     coverage: HeatmapCoverage,
     class: String,
-    /// Summary reduction: `sum`, `max`, or `mean`.
+    /// Reduction across entities; the unit describes a counter change or a gauge, not a per-second rate.
     summary: String,
     unit: Option<String>,
     entities: Vec<HeatmapEntity>,
@@ -96,7 +126,9 @@ enum CoverageState {
 struct HeatmapEntity {
     identity: std::collections::BTreeMap<String, Value>,
     labels: std::collections::BTreeMap<String, Value>,
+    /// Entity row reference; not necessarily the sample at the maximum.
     detail_ref: String,
+    /// Nonnegative change for a cumulative counter, observed maximum for a gauge.
     total: Option<f64>,
 }
 
@@ -139,6 +171,7 @@ pub(super) struct EventGroup {
     count: f64,
     first_ts: i64,
     last_ts: i64,
+    /// Time of one representative event, Unix microseconds.
     representative_ts: i64,
     minutes: Vec<f64>,
     stat: EventStat,
@@ -219,6 +252,8 @@ pub(super) struct EventOccurrence {
     #[serde(flatten)]
     fields: Map<String, Value>,
     source: String,
+    /// Recorded event timestamp, Unix microseconds as a decimal string.
+    ts: String,
     detail_ref: String,
 }
 
@@ -242,11 +277,53 @@ fn output_schema<T: JsonSchema>() -> Value {
 }
 
 fn into_schema_object(mut value: Value) -> Arc<JsonObject> {
+    let defs = value.get_mut("$defs").map(std::mem::take);
+    if let Some(Value::Object(defs)) = defs {
+        inline_refs(&mut value, &defs);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("$defs");
+        }
+    }
     let object = value
         .as_object_mut()
         .map(std::mem::take)
         .expect("schema is a JSON object");
     Arc::new(object)
+}
+
+/// Replaces every `{$ref: "#/$defs/X"}` with the definition itself. Repeating a short
+/// definition inline costs fewer bytes than a `$ref` plus a `$defs` entry per tool, and a
+/// client never has to resolve references. Siblings of `$ref` (description, default) win
+/// over the definition's own keys.
+fn inline_refs(value: &mut Value, defs: &Map<String, Value>) {
+    match value {
+        Value::Object(object) => {
+            // `format` (int64, uint64, double) adds nothing a model can act on; `type` already says it.
+            object.remove("format");
+            let resolved = object
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|reference| reference.strip_prefix("#/$defs/"))
+                .and_then(|name| defs.get(name))
+                .and_then(Value::as_object)
+                .cloned();
+            if let Some(mut merged) = resolved {
+                for (key, sibling) in object.iter().filter(|(key, _)| key.as_str() != "$ref") {
+                    merged.entry(key.clone()).or_insert_with(|| sibling.clone());
+                }
+                *object = merged;
+            }
+            for child in object.values_mut() {
+                inline_refs(child, defs);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                inline_refs(item, defs);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Row fields depend on the referenced section, so only the common envelope
@@ -256,6 +333,12 @@ pub(super) fn row_detail_output_schema() -> Arc<JsonObject> {
         json!({
             "type": "object",
             "description": "One recorded row. Property names and scalar value types depend on the section. Long text values are objects with stored_text, full_len, truncated, and sha256.",
+            "properties": {
+                "at":{"type":"string","description":"Recorded timestamp in Unix microseconds."},
+                "sample_from":{"type":["string","null"],"description":"Compatible predecessor time for rates, Unix microseconds."},
+                "raw_counters":{"type":"object","description":"Exact recorded cumulative fields before conversion to rates. 64-bit integers are decimal strings."}
+            },
+            "required":["at"],
             "additionalProperties": {
                 "description": "A stored row field. Long text uses {stored_text:string, full_len:decimal-string, truncated:boolean, sha256:string|null}."
             }
@@ -281,7 +364,6 @@ pub(super) fn opaque_output_schema<T: JsonSchema>() -> Arc<JsonObject> {
 fn normalize_opaque_schema(value: &mut Value) {
     match value {
         Value::Object(object) => {
-            object.remove("description");
             for child in object.values_mut() {
                 normalize_opaque_schema(child);
             }
