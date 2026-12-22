@@ -123,13 +123,11 @@ impl From<DirectionInput> for Order {
     }
 }
 
-/// {field, direction}; omit for identity order.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SortInput {
-    /// Output field name from the tool description. Unknown names are rejected.
+    // Semantics are stated once on each tool's `sort` property.
     pub(crate) field: String,
-    /// asc: lowest first; desc: highest first. Nulls last.
     pub(crate) direction: DirectionInput,
 }
 
@@ -177,67 +175,67 @@ finder_inputs! {
     /// Input for `kronika_find_postgresql_tables`.
     TablesInput {
         group: GroupInput,
-        /// Aliases differ from output names. text: `text`, `database`, `schema`, `table_name`, `tablespace`; quantity: `size` (bytes), `table_count`, `xid_age` (count), `buffer_hit` (points), `seq_scan_rate`, `change_rate`, `autovacuum_rate` (count/s), `autovacuum_mean` (ms).
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field for the selected `group`, e.g. `seq_scan`, `n_live_tup`, `dead_pct`, `xid_age`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_indexes`.
     IndexesInput {
         group: GroupInput,
-        /// Aliases differ from output names. text: `text`, `database`, `schema`, `table_name`, `index_name`, `access_method`, `definition`, `tablespace`; quantity: `size` (bytes), `index_count` (count), `buffer_hit` (points), `scan_rate` (count/s).
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field for the selected `group`, e.g. `idx_scan`, `tuples_per_scan`, `main_fork_bytes`, `state_severity`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_activity`.
     ActivityInput {
-        /// text: `text`, `database`, `role`, `application`, `client_addr`, `backend_type`, `state`, `wait_event_type`, `wait_event`; id: `pid`, `query_id`; quantity: `backend_xid_age`, `backend_xmin_age` (count).
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name (not a filter alias), e.g. `pid`, `datname`, `state`, `backend_xid_age`, `query_start`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_locks`. Every returned row includes
     /// `blocked_by`, a list of direct blocker PIDs; it is not filterable.
     LocksInput {
-        /// text: `text`, `database`, `role`, `state`, `lock_type`, `lock_mode`, `table_name`; id: `pid`.
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name (not a filter alias), e.g. `pid`, `datname`, `state`, `lock_locktype`, `lock_relname`, `waitstart`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_vacuum`.
     VacuumInput {
-        /// text: `text`, `database`, `schema`, `table_name`, `phase`, `is_autovacuum` (`"true"`/`"false"`); id: `pid`; quantity: `heap_blks_total`, `heap_blks_scanned`, `heap_blks_vacuumed` (count).
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name, e.g. `pid`, `schemaname`, `relname`, `phase`, `heap_blks_scanned`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_databases`.
     DatabasesInput {
-        /// text: `text`, `database`; id: `datid`; quantity: `numbackends` (count), `xact_commit`, `xact_rollback`, `deadlocks`, `temp_bytes` (compared as per-microsecond deltas; returned as per-second rates).
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name; cumulative fields sort by interval rate.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_statements`.
     StatementsInput {
-        /// Aliases differ from output names. text: `text`, `database`, `role`; id: `query_id`; count/s: `call_rate`, `row_rate`, `plan_rate`; ms/s: `exec_time_rate`, `planning_time_rate`, `{shared,local,temp}_{read,write}_time_rate`; ms: `mean_exec`, `min_exec_since_reset`, `max_exec_since_reset`, `mean_exec_since_reset`, `stddev_exec_since_reset`; unitless: `rows_per_call`, `exec_cv`; points: `planning_share`, `buffer_hit`; bytes/s: `{shared,local,temp}_buffer_{hit,read,dirty,write}_rate`, `wal_rate`; bytes: `buffer_per_call`, `wal_per_call`.
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name or a `derived_*` field, e.g. `calls`, `total_exec_time`, `rows`, `wal_bytes`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_plans`.
     PlansInput {
-        /// Aliases differ from output names. text: `text`, `database`, `role`; id: `query_id`, `plan_id`; count: `calls`; count/s: `call_rate`, `row_rate`, `slow_call_rate`; ms/s: `exec_time_rate`, `planning_time_rate`, `{shared,local,temp}_{read,write}_time_rate`; ms: `mean_exec`, `min_exec_since_reset`, `max_exec_since_reset`, `mean_exec_since_reset`, `stddev_exec_since_reset`; unitless: `rows_per_call`, `exec_cv`; points: `planning_share`, `buffer_hit`; bytes/s: `{shared,local,temp}_buffer_{hit,read,dirty,write}_rate`; bytes: `buffer_per_call`.
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name or a `derived_*` field. `calls` sorts by its interval rate.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_processes`.
     ProcessesInput {
-        /// Aliases differ from output names. text: `text`, `user`, `effective_user`, `command`, `state`; id: `user_id`, `effective_user_id`, `pid`, `parent_pid`; bytes: `rss`, `vsz`, `swap`; count: `threads`; cores: `cpu_cores`, `user_cpu_cores`, `system_cpu_cores`; bytes/s: `disk_read_rate`, `disk_write_rate`, `logical_read_rate`, `logical_write_rate`; count/s: `read_syscall_rate`, `write_syscall_rate`, `major_fault_rate`, `minor_fault_rate`, `context_switch_rate`, `voluntary_context_switch_rate`, `involuntary_context_switch_rate`; ms/s: `run_delay`, `block_io_delay`.
+        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// Output field name (not a filter alias), e.g. `pid`, `comm`, `rmem_kb`, `vmem_kb`, `num_threads`, `utime`, `read_bytes`, `rundelay_ns`.
+        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
 }

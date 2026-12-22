@@ -91,11 +91,13 @@ fn context_lists_only_logical_product_sections_and_fields() {
         keys,
         BTreeSet::from([
             "bytes",
+            "derived_metrics",
             "fields",
+            "filter_aliases",
             "logical_name",
             "rows",
-            "source_family",
-            "source"
+            "source",
+            "source_family"
         ]),
     );
     assert_eq!(process["source_family"], "os");

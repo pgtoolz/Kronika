@@ -36,6 +36,34 @@ struct RecordedSectionOutput {
     bytes: String,
     /// Public fields in stable name order.
     fields: Vec<RecordedFieldOutput>,
+    /// Filter names the finders accept for this section; empty when no finder reads it.
+    filter_aliases: Vec<FilterAliasOutput>,
+    /// Finder metrics computed from recorded fields (rates, shares, means), by name and unit.
+    /// Present only for sections a finder reduces, such as `pg_stat_user_tables`.
+    derived_metrics: Vec<DerivedMetricOutput>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+struct FilterAliasOutput {
+    /// Canonical filter name; `aliases` are accepted spellings of the same field.
+    name: String,
+    aliases: Vec<String>,
+    /// `text` (eq, in, contains), `id` (eq, in) or `quantity` (gt, lt).
+    kind: String,
+    /// Output field a quantity evaluates to; can differ from the filter name.
+    metric: Option<String>,
+    /// Comparison unit for quantities; null for text and ids.
+    unit: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+struct DerivedMetricOutput {
+    name: String,
+    /// `number`, `integer`, `bool` or `timestamp`.
+    kind: String,
+    unit: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -249,11 +277,53 @@ fn output_schema<T: JsonSchema>() -> Value {
 }
 
 fn into_schema_object(mut value: Value) -> Arc<JsonObject> {
+    let defs = value.get_mut("$defs").map(std::mem::take);
+    if let Some(Value::Object(defs)) = defs {
+        inline_refs(&mut value, &defs);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("$defs");
+        }
+    }
     let object = value
         .as_object_mut()
         .map(std::mem::take)
         .expect("schema is a JSON object");
     Arc::new(object)
+}
+
+/// Replaces every `{$ref: "#/$defs/X"}` with the definition itself. Repeating a short
+/// definition inline costs fewer bytes than a `$ref` plus a `$defs` entry per tool, and a
+/// client never has to resolve references. Siblings of `$ref` (description, default) win
+/// over the definition's own keys.
+fn inline_refs(value: &mut Value, defs: &Map<String, Value>) {
+    match value {
+        Value::Object(object) => {
+            // `format` (int64, uint64, double) adds nothing a model can act on; `type` already says it.
+            object.remove("format");
+            let resolved = object
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|reference| reference.strip_prefix("#/$defs/"))
+                .and_then(|name| defs.get(name))
+                .and_then(Value::as_object)
+                .cloned();
+            if let Some(mut merged) = resolved {
+                for (key, sibling) in object.iter().filter(|(key, _)| key.as_str() != "$ref") {
+                    merged.entry(key.clone()).or_insert_with(|| sibling.clone());
+                }
+                *object = merged;
+            }
+            for child in object.values_mut() {
+                inline_refs(child, defs);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                inline_refs(item, defs);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Row fields depend on the referenced section, so only the common envelope

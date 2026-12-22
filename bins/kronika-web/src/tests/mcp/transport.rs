@@ -3236,11 +3236,13 @@ fn get_context_reports_the_recorded_range_and_field_catalog() {
             .collect::<std::collections::BTreeSet<_>>(),
         [
             "bytes",
+            "derived_metrics",
             "fields",
+            "filter_aliases",
             "logical_name",
             "rows",
-            "source_family",
-            "source"
+            "source",
+            "source_family"
         ]
         .into_iter()
         .collect(),

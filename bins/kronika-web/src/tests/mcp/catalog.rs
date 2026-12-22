@@ -54,6 +54,28 @@ fn find_property<'a>(value: &'a serde_json::Value, name: &str) -> Option<&'a ser
         _ => None,
     }
 }
+/// The schema object whose `properties` contain `key`. Definitions are inlined, so a
+/// structural lookup replaces the former `$defs/Name` paths.
+fn find_object_having<'a>(
+    value: &'a serde_json::Value,
+    key: &str,
+) -> Option<&'a serde_json::Map<String, serde_json::Value>> {
+    match value {
+        serde_json::Value::Object(object) => object
+            .get("properties")
+            .and_then(serde_json::Value::as_object)
+            .filter(|properties| properties.contains_key(key))
+            .or_else(|| {
+                object
+                    .values()
+                    .find_map(|child| find_object_having(child, key))
+            }),
+        serde_json::Value::Array(values) => values
+            .iter()
+            .find_map(|child| find_object_having(child, key)),
+        _ => None,
+    }
+}
 
 fn collect_descriptions<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a str>) {
     match value {
@@ -90,7 +112,7 @@ fn complete_tool_catalog_matches_stable_golden() {
     let catalog = serde_json::to_value(tools()).expect("encode complete tool catalog");
     assert_eq!(
         schema_digest(&catalog),
-        "74b4fa652ed248d21f05bb0bdecaaa48c49857d94a27ac59cd5f0e83e0342270"
+        "b3dc015e8040f58ceabeb27fd2f7b6f021a585332c4410dbd380c72325f8cc13"
     );
 }
 
@@ -99,13 +121,13 @@ fn mass_tool_schemas_match_stable_goldens() {
     for (tool_name, input_golden, output_golden) in [
         (
             OVERVIEW_TOOL,
-            "01519fa320a0777e0f7e61dc1690e755c500316cdd8ebf76bee551a88087a96b",
-            "1f102d55357fe7ba6171e6bcccb6e05320189307d39883913a72965ba6a54079",
+            "b2c82e3354b5f0eda71ca377daf134bda3717acc1250e8e5caa0c17d18944367",
+            "b6f1fbc11c52a27401177cd4bc9ac4a8ff4a54c5395d45484eebd5cc7408a37d",
         ),
         (
             FIND_EVENTS_TOOL,
-            "f3cb1bf55184be06d758c7286818ab0ff825b2fb287a52ba05c1951380a5dd4e",
-            "69bf921bc2a5f4d821f85ea332e08c6bc05a35de89cbffcc0beef5d15ca504fb",
+            "3130a8ceb85ebefbc2dc396a6966a574dd455ea7939197e06b760d7988aa71c2",
+            "4461e8c152073d31517db9c6bc72357b74b86c2b639e06691a338c652c4a896d",
         ),
     ] {
         let tool = tools()
@@ -226,11 +248,9 @@ fn overview_schema_exposes_the_ordered_batch_and_nested_top_cap() {
     for field in ["from", "to", "rankings"] {
         assert!(required.contains(field), "missing required field: {field}");
     }
-    assert_eq!(
-        overview.input_schema["properties"]["rankings"]["items"]["$ref"],
-        "#/$defs/OverviewRankingInput"
-    );
-    let ranking = &overview.input_schema["$defs"]["OverviewRankingInput"];
+    // Definitions are inlined: the ranking item is the object that owns `section`.
+    let ranking = overview.input_schema["properties"]["rankings"]["items"].clone();
+    let ranking = &ranking;
     let ranking_required = ranking["required"]
         .as_array()
         .expect("ranking required array");
@@ -284,16 +304,21 @@ fn overview_output_schema_is_rankings_only() {
         assert!(!encoded.contains(&format!("\"{removed}\"")), "{removed}");
     }
     assert!(encoded.contains("\"detail_ref\""), "missing detail_ref");
-    let fields = &schema["$defs"]["NormalizedRanking"]["properties"]["fields"];
+    let fields = &find_object_having(&schema, "top")
+        .expect("NormalizedRanking")
+        .get("fields")
+        .expect("fields");
     assert_eq!(fields["minItems"], 1);
     assert_eq!(fields["maxItems"], 1);
     assert!(
-        schema["$defs"]["HeatmapItemResult"]["properties"]
+        find_object_having(&schema, "entities")
+            .expect("HeatmapItemResult")
             .get("unit")
             .is_some(),
         "missing result unit",
     );
-    let entity = &schema["$defs"]["HeatmapEntity"];
+    // HeatmapEntity is the items schema of `entities`: it carries identity, labels, total and detail_ref.
+    let entity = &find_property(&schema, "entities").expect("entities")["items"];
     assert_eq!(entity["properties"]["detail_ref"]["type"], "string");
     assert!(entity["properties"].get("identity").is_some());
     assert_no_internal_coordinates("overview output", &schema);
@@ -318,10 +343,12 @@ fn mass_event_schema_has_opaque_detail_refs_without_embedded_raw_rows() {
     assert_eq!(branch_types, vec![Some("object"), Some("object")]);
     assert!(encoded.contains("\"detail_ref\""), "missing detail_ref");
     assert!(encoded.contains("\"label\""), "missing bounded group label");
-    for definition in ["EventGroup", "EventOccurrence"] {
+    // EventGroup owns `tier`; EventOccurrence owns `ts`.
+    for owner in ["tier", "ts"] {
         assert_eq!(
-            schema["$defs"][definition]["properties"]["detail_ref"]["type"], "string",
-            "{definition}.detail_ref"
+            find_object_having(&schema, owner).expect(owner)["detail_ref"]["type"],
+            "string",
+            "{owner}.detail_ref"
         );
     }
     for removed in ["\"text\"", "\"rows\"", "EventDataRow"] {
@@ -384,10 +411,10 @@ fn time_input_schemas_and_runtime_accept_decimal_string_outputs() {
             .iter()
             .find(|tool| tool.name.as_ref() == name)
             .unwrap_or_else(|| panic!("{name} tool"));
-        let definition = &tool.input_schema["$defs"]["TimeSpecInput"];
-        let description = definition["description"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{name} TimeSpec description"));
+        // Time inputs are inlined into each property (plain, or wrapped in anyOf[.., null]).
+        let definition = &tool.input_schema["properties"][fields[0]];
+        let definition_text = serde_json::to_string(definition).expect("encode TimeSpec schema");
+        let description = definition_text.as_str();
         assert!(
             description.contains("passed unchanged"),
             "{name}: {description}"
@@ -402,7 +429,7 @@ fn time_input_schemas_and_runtime_accept_decimal_string_outputs() {
             let field_schema = serde_json::to_string(&tool.input_schema["properties"][*field])
                 .expect("encode time field schema");
             assert!(
-                field_schema.contains("#/$defs/TimeSpecInput"),
+                field_schema.contains("\"integer\"") && field_schema.contains("\"string\""),
                 "{name}.{field}: {field_schema}"
             );
         }
@@ -501,11 +528,12 @@ fn recorded_sections_output_schema_matches_the_stable_catalog_envelope() {
         output["required"],
         serde_json::json!(["recorded_from", "recorded_to", "sections"])
     );
-    let section = &output["$defs"]["RecordedSectionOutput"];
+    let output = serde_json::Value::Object(output.as_ref().clone());
+    let section = &output["properties"]["sections"]["items"];
     assert_eq!(section["additionalProperties"], false);
     assert_eq!(section["properties"]["rows"]["type"], "string");
     assert_eq!(section["properties"]["bytes"]["type"], "string");
-    let field = &output["$defs"]["RecordedFieldOutput"];
+    let field = &section["properties"]["fields"]["items"];
     assert_eq!(field["additionalProperties"], false);
     assert_eq!(field["properties"]["name"]["type"], "string");
 }
@@ -520,11 +548,7 @@ fn instance_schema_exposes_scope_default_and_complete_typed_result() {
         tool.input_schema["properties"]["settings"]["default"],
         "non_default"
     );
-    assert_eq!(
-        tool.input_schema["properties"]["settings"]["$ref"],
-        "#/$defs/SettingsScopeInput"
-    );
-    let settings_scopes = tool.input_schema["$defs"]["SettingsScopeInput"]["oneOf"]
+    let settings_scopes = tool.input_schema["properties"]["settings"]["oneOf"]
         .as_array()
         .expect("settings scope choices")
         .iter()
@@ -549,19 +573,11 @@ fn instance_schema_exposes_scope_default_and_complete_typed_result() {
             "missing required instance output {field}"
         );
     }
-    assert_eq!(
-        output["properties"]["settings_request_all"]["$ref"],
-        "#/$defs/AllSettingsRequest"
-    );
-    let request_all = &output["$defs"]["AllSettingsRequest"];
+    let request_all = &output["properties"]["settings_request_all"];
     assert_eq!(request_all["additionalProperties"], false);
     assert_eq!(request_all["required"], serde_json::json!(["settings"]));
     assert_eq!(
-        request_all["properties"]["settings"]["$ref"],
-        "#/$defs/AllSettingsScope"
-    );
-    assert_eq!(
-        output["$defs"]["AllSettingsScope"]["enum"],
+        request_all["properties"]["settings"]["enum"],
         serde_json::json!(["all"])
     );
     assert!(output["properties"].get("settings_has_more").is_none());
@@ -738,18 +754,21 @@ fn finder_rows_list_only_non_catalog_fields_and_point_to_the_catalog() {
 }
 
 #[test]
-fn relation_rows_group_metric_names_by_unit_in_the_items_description() {
-    for (name, unit) in [
-        (FIND_POSTGRESQL_TABLES_TOOL, "per_second: "),
-        (FIND_POSTGRESQL_TABLES_TOOL, "Timestamp fields"),
-        (FIND_POSTGRESQL_INDEXES_TOOL, "count: "),
-    ] {
+fn relation_rows_point_to_the_catalog_for_metric_names() {
+    for name in [FIND_POSTGRESQL_TABLES_TOOL, FIND_POSTGRESQL_INDEXES_TOOL] {
         let tool = tools().into_iter().find(|t| t.name == name).expect("tool");
-        let description = tool.output_schema.as_ref().expect("output")["properties"]["rows"]["items"]
-            ["description"]
-            .as_str()
-            .expect("description");
-        assert!(description.contains(unit), "{name}: {unit}\n{description}");
+        let items = &tool.output_schema.as_ref().expect("output")["properties"]["rows"]["items"];
+        let description = items["description"].as_str().expect("description");
+        assert!(
+            description.contains("derived_metrics"),
+            "{name}: {description}"
+        );
+        assert!(
+            description.contains("filter_aliases"),
+            "{name}: {description}"
+        );
+        let fields = items["properties"].as_object().expect("properties");
+        assert!(fields.len() <= 3, "{name}: {fields:?}");
     }
 }
 

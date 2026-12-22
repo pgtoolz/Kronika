@@ -3,10 +3,9 @@
 
 use std::sync::Arc;
 
-use kronika_query::{RelationGroup, RelationKind, key_fields};
+use kronika_query::RelationKind;
 use rmcp::model::JsonObject;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 use super::catalog::{
     FIND_POSTGRESQL_ACTIVITY_TOOL, FIND_POSTGRESQL_DATABASES_TOOL, FIND_POSTGRESQL_INDEXES_TOOL,
@@ -22,7 +21,7 @@ pub(super) fn finder_output_schema(name: &str) -> Arc<JsonObject> {
     let mut properties = JsonObject::new();
     let mut required = vec!["ts"];
     let mut items_description = String::from(
-        "Fields not listed here follow the section entry in kronika_list_recorded_sections: class cumulative → number in unit/s (plan calls stay a count); gauge → number in unit; timestamp → decimal-string Unix microseconds; label → string, decimal string or null.",
+        "Other fields and their classes/units: kronika_list_recorded_sections. cumulative → unit/s (plan calls stay a count).",
     );
     match name {
         FIND_POSTGRESQL_TABLES_TOOL => {
@@ -62,59 +61,9 @@ pub(super) fn finder_output_schema(name: &str) -> Arc<JsonObject> {
     schema
 }
 
+/// Table and index rows list only fields absent from the catalog; metric names, units and
+/// filter aliases come from the section entry in `kronika_list_recorded_sections`.
 fn relation(properties: &mut JsonObject, kind: RelationKind) -> String {
-    let mut keys = Vec::new();
-    let mut numbers: Vec<(&str, &str)> = Vec::new();
-    let mut flags = Vec::new();
-    let mut times = Vec::new();
-    for group in [
-        RelationGroup::Object,
-        RelationGroup::Database,
-        RelationGroup::Schema,
-        RelationGroup::Tablespace,
-    ] {
-        for key in key_fields(kind, group) {
-            keys.push(*key);
-        }
-        for field in kind.fields(group) {
-            match field.kind_name() {
-                "bool" => flags.push(field.name()),
-                "timestamp" => times.push(field.name()),
-                _ => numbers.push((field.name(), field.unit().unwrap_or("count"))),
-            }
-        }
-    }
-    for list in [&mut keys, &mut flags, &mut times] {
-        list.sort_unstable();
-        list.dedup();
-    }
-    numbers.sort_unstable();
-    numbers.dedup();
-    let mut by_unit: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (name, unit) in &numbers {
-        by_unit.entry(unit).or_default().push(name);
-    }
-    let mut parts = vec![format!(
-        "Identity fields, present by group: {}.",
-        keys.join(", ")
-    )];
-    if !flags.is_empty() {
-        parts.push(format!("Boolean fields: {}.", flags.join(", ")));
-    }
-    if !times.is_empty() {
-        parts.push(format!(
-            "Timestamp fields (decimal-string Unix microseconds; null is not proof of absence): {}.",
-            times.join(", ")
-        ));
-    }
-    parts.push(format!(
-        "Numeric fields by unit (number or decimal string): {}.",
-        by_unit
-            .iter()
-            .map(|(unit, names)| format!("{unit}: {}", names.join(", ")))
-            .collect::<Vec<_>>()
-            .join("; ")
-    ));
     properties.insert("ts".into(), json!({"type":["string","null"]}));
     properties.insert("sample_from".into(), json!({"type":["string","null"]}));
     if kind == RelationKind::Indexes {
@@ -123,7 +72,13 @@ fn relation(properties: &mut JsonObject, kind: RelationKind) -> String {
             json!({"type":["string","null"],"description":"Recorded pg_get_indexdef() text; group=object only."}),
         );
     }
-    parts.join(" ")
+    let section = match kind {
+        RelationKind::Tables => "pg_stat_user_tables",
+        RelationKind::Indexes => "pg_stat_user_indexes",
+    };
+    format!(
+        "Identity fields depend on group (object, database, schema, tablespace). Metric names with units are in derived_metrics, and filter names in filter_aliases, of {section} in kronika_list_recorded_sections."
+    )
 }
 
 fn plain(properties: &mut JsonObject, name: &str) {

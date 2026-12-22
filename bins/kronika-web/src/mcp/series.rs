@@ -30,7 +30,7 @@ enum Sort {
 pub(super) struct SeriesInput {
     /// One `os_*` section (including `os_process`), or timeline for derived chart values.
     section: String,
-    /// Numeric catalog field. For timeline: `cpu_busy`, `cpu_stall`, `io_stall`, memory, `disk_busy`, `disk_queue`, `net_rx`, `net_tx`, `net_drop`, `net_errors`, `mem_swap`, `mem_oom`, `cg_cpu_cores`, `cg_cpu_share`, `cg_cpu_throttle`, `cg_cpu_psi`, `cg_mem_psi`, `cg_io_psi`, `cg_memory`, `cg_memory_bytes`, `cg_io_read`, `cg_io_write`, `cg_oom`, `cg_pids`, `cg_pids_share`.
+    /// Gauge or cumulative field of the section, or a timeline lane: `cpu_busy`, `cpu_stall`, `io_stall`, `disk_busy`, `cg_cpu_share`, `cg_cpu_throttle`, `cg_cpu_psi`, `cg_mem_psi`, `cg_io_psi`, memory, `cg_memory`, `cg_pids_share` (percent); `disk_queue` (requests); `net_rx`, `net_tx`, `cg_io_read`, `cg_io_write` (bytes/s); `net_drop`, `net_errors`, `mem_oom`, `cg_oom` (count/s); `mem_swap` (pages/s); `cg_cpu_cores` (cores); `cg_memory_bytes` (bytes); `cg_pids` (count).
     field: String,
     /// Inclusive start (Unix microseconds, RFC 3339 or now-N).
     from: TimeSpecInput,

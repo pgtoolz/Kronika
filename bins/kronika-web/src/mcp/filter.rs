@@ -49,14 +49,11 @@ impl FilterAtom {
     dead_code,
     reason = "schema-only shape; deserialization stays on FilterInput"
 )]
+// Field docs live on the `filters` property of each tool; inline repetition would cost ~500 bytes per tool.
 pub(crate) struct FilterInputSchema {
-    /// eq, in, contains for text; eq, in for identifiers; gt, lt for quantities.
     op: OpInput,
-    /// Filter alias from the tool description; it can differ from the output field name.
     field: String,
-    /// Required except for `in`.
     value: Option<FilterAtom>,
-    /// 1–8 alternatives for `in`; ignored otherwise.
     #[schemars(length(min = 1, max = SEARCH_MAX_CLAUSES))]
     values: Option<Vec<FilterAtom>>,
 }

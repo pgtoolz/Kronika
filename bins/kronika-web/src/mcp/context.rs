@@ -1,8 +1,13 @@
 //! `kronika_list_recorded_sections`: logical sections in recorded data.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use kronika_query::{CatalogField, CatalogRequest, CatalogSection, Window, catalog_facts};
+use kronika_query::snapshot::{SearchFieldKind, search_fields};
+use kronika_query::{
+    CatalogField, CatalogRequest, CatalogSection, RelationGroup, RelationKind, Window,
+    catalog_facts,
+};
 use rmcp::model::CallToolResult;
 use serde_json::{Map, Value, json};
 
@@ -81,6 +86,63 @@ pub(crate) fn call(
     }))
 }
 
+/// Finder output metrics that are not stored columns: rates, shares and means per grouping.
+fn derived_metrics(logical_name: &str) -> Value {
+    const GROUPS: [RelationGroup; 4] = [
+        RelationGroup::Object,
+        RelationGroup::Database,
+        RelationGroup::Schema,
+        RelationGroup::Tablespace,
+    ];
+    let kind = match logical_name {
+        "pg_stat_user_tables" => RelationKind::Tables,
+        "pg_stat_user_indexes" => RelationKind::Indexes,
+        _ => return json!([]),
+    };
+    let mut seen = BTreeSet::new();
+    json!(
+        GROUPS
+            .iter()
+            .flat_map(|group| kind.fields(*group))
+            .filter(|field| seen.insert(field.name()))
+            .map(|field| {
+                json!({
+                    "name": field.name(),
+                    "kind": field.kind_name(),
+                    "unit": field.unit(),
+                })
+            })
+            .collect::<Vec<_>>()
+    )
+}
+
+/// Filter names accepted by the finders for this section, from the shared search catalog.
+/// `metric` is the output field a quantity alias evaluates to; it can differ from the alias.
+fn filter_aliases(logical_name: &str) -> Value {
+    json!(
+        search_fields(logical_name)
+            .iter()
+            .map(|field| {
+                let (key, aliases) = field.names();
+                let (kind, metric, unit) = match &field.kind {
+                    SearchFieldKind::Identifier { .. } => ("id", None, None),
+                    SearchFieldKind::String => ("text", None, None),
+                    SearchFieldKind::Quantity(result) => {
+                        ("quantity", Some(result.metric), field.unit())
+                    }
+                };
+                json!({
+                    "name": key,
+                    "aliases": aliases,
+                    "kind": kind,
+                    "metric": metric,
+                    "unit": unit,
+                })
+            })
+            .collect::<Vec<_>>()
+    )
+}
+
 fn section_value(section: &CatalogSection) -> Value {
     json!({
         "logical_name": section.logical_name,
@@ -89,6 +151,8 @@ fn section_value(section: &CatalogSection) -> Value {
         "rows": section.rows.to_string(),
         "bytes": section.bytes.to_string(),
         "fields": section.fields.iter().map(field_value).collect::<Vec<_>>(),
+        "filter_aliases": filter_aliases(section.logical_name),
+        "derived_metrics": derived_metrics(section.logical_name),
     })
 }
 
