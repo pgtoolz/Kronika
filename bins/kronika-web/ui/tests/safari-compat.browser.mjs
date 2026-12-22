@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { gunzipSync } from "node:zlib"
 import { chromium, webkit } from "playwright"
 import { AT, answerFixture } from "./compat-fixture.mjs"
-
+import "./safari-section-overflow.browser.mjs"
 const repo = fileURLToPath(new URL("../../../../", import.meta.url))
 const results = fileURLToPath(new URL("../.browser-results/", import.meta.url))
 const id = (value) => `[data-testid="${value}"]`
