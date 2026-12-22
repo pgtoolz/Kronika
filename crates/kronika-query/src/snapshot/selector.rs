@@ -450,16 +450,18 @@ fn prepare(
         scope: StatementScope::All,
     };
     drop(catalog);
-    let prepared = super::preparation::prepare_selected(
+    super::preparation::prepare_selected_state(
         dataset,
         context.indexes.clone(),
         anchor,
         segments,
         clean,
         request,
+        false,
         Some(current_from),
-    )?;
-    prepared.with_search(query.search.clone()).map(Some)
+    )?
+    .finish_finder(query.search.clone())
+    .map(Some)
 }
 
 fn selected_segment(segments: &[DatasetSegment], logical_name: &str) -> Option<usize> {

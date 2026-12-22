@@ -459,6 +459,8 @@ pub(super) fn physical_fields(
     names.extend(keys.iter().copied());
     for field in fields {
         let dependencies: &[&str] = match (kind, field.as_str()) {
+            (_, "tablespace") => &["tablespace"],
+            (RelationKind::Indexes, "amname") => &["amname"],
             (RelationKind::Tables, "sequential_share_pct") => &["seq_scan", "idx_scan"],
             (RelationKind::Tables, "tuple_throughput") => &["seq_tup_read", "idx_tup_fetch"],
             (RelationKind::Tables, "seq_tuples_per_scan") => &["seq_tup_read", "seq_scan"],
@@ -511,10 +513,15 @@ pub(super) fn physical_fields(
             (RelationKind::Indexes, "primary_count") => &["indisprimary"],
             (RelationKind::Indexes, "exclusion_count") => &["indisexclusion"],
             _ => {
-                let timestamp = ["_oldest", "_latest", "_never_count"]
+                let timestamp = ["_oldest", "_latest", "_never_count", "_never"]
                     .iter()
-                    .find_map(|suffix| field.strip_suffix(suffix));
-                if let Some(timestamp) = timestamp {
+                    .find_map(|suffix| field.strip_suffix(suffix))
+                    .unwrap_or(field);
+                let timestamps = match kind {
+                    RelationKind::Tables => TABLE_TIMESTAMPS,
+                    RelationKind::Indexes => INDEX_TIMESTAMPS,
+                };
+                if timestamps.contains(&timestamp) {
                     names.insert(timestamp);
                     if timestamp == "toast_last_autovacuum" {
                         names.insert("toast_bytes");

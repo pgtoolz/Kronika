@@ -185,7 +185,21 @@ fn relation_and_recorded_postgresql_cadences_bound_current_samples() {
             &|| false,
         ));
         assert_eq!(result["rows"].as_array().expect("rows").len(), 1);
+        assert_eq!(result["rows"][0]["tablespace"], "pg_default");
     }
+
+    let filtered = structured(crate::mcp::postgresql::call_indexes(
+        &config,
+        arguments(&json!({
+            "at": 200, "group": "object", "limit": 10,
+            "filters": [
+                {"field":"definition", "op":"contains", "value":"(id)"},
+                {"field":"access_method", "op":"eq", "value":"btree"}
+            ]
+        })),
+        &|| false,
+    ));
+    assert_eq!(filtered["rows"][0]["amname"], "btree");
 
     let old_table = structured(crate::mcp::postgresql::call_tables(
         &config,
