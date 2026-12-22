@@ -112,7 +112,7 @@ fn complete_tool_catalog_matches_stable_golden() {
     let catalog = serde_json::to_value(tools()).expect("encode complete tool catalog");
     assert_eq!(
         schema_digest(&catalog),
-        "b3dc015e8040f58ceabeb27fd2f7b6f021a585332c4410dbd380c72325f8cc13"
+        "5d68e19814be820729381dbd695d7abd9a63c7c421049e02b6738bfa0eb4aba2"
     );
 }
 
@@ -121,12 +121,12 @@ fn mass_tool_schemas_match_stable_goldens() {
     for (tool_name, input_golden, output_golden) in [
         (
             OVERVIEW_TOOL,
-            "b2c82e3354b5f0eda71ca377daf134bda3717acc1250e8e5caa0c17d18944367",
+            "609cd8cf9dd44281515327da091a0c1474b9002ca88e2a8b6bf554fe0c856d09",
             "b6f1fbc11c52a27401177cd4bc9ac4a8ff4a54c5395d45484eebd5cc7408a37d",
         ),
         (
             FIND_EVENTS_TOOL,
-            "3130a8ceb85ebefbc2dc396a6966a574dd455ea7939197e06b760d7988aa71c2",
+            "95fe4ab18abc13093a9f038a14ec77a150ced6f18b40be25e29c0e5abc453fe3",
             "4461e8c152073d31517db9c6bc72357b74b86c2b639e06691a338c652c4a896d",
         ),
     ] {
@@ -412,19 +412,7 @@ fn time_input_schemas_and_runtime_accept_decimal_string_outputs() {
             .find(|tool| tool.name.as_ref() == name)
             .unwrap_or_else(|| panic!("{name} tool"));
         // Time inputs are inlined into each property (plain, or wrapped in anyOf[.., null]).
-        let definition = &tool.input_schema["properties"][fields[0]];
-        let definition_text = serde_json::to_string(definition).expect("encode TimeSpec schema");
-        let description = definition_text.as_str();
-        assert!(
-            description.contains("passed unchanged"),
-            "{name}: {description}"
-        );
-        let schema_text = serde_json::to_string(definition).expect("encode TimeSpec schema");
-        assert!(schema_text.contains("\"integer\""), "{name}: {schema_text}");
-        assert!(
-            schema_text.contains("decimal-string"),
-            "{name}: {schema_text}"
-        );
+        // Accepted forms are stated once in SERVER_INSTRUCTIONS; here only the type matters.
         for field in fields {
             let field_schema = serde_json::to_string(&tool.input_schema["properties"][*field])
                 .expect("encode time field schema");
@@ -642,133 +630,111 @@ fn finder_schemas_expose_optional_time_and_the_exact_runtime_envelope() {
     }
 }
 
-/// (tool, properties the schema lists, fields that belong to the catalog entry instead)
-type SchemaCase = (
-    &'static str,
-    &'static [&'static str],
-    &'static [&'static str],
-);
-const SCHEMA_CASES: &[SchemaCase] = &[
-    (
-        FIND_POSTGRESQL_TABLES_TOOL,
-        &["ts", "sample_from"],
-        &["last_vacuum", "n_live_tup", "xid_age"],
-    ),
-    (
-        FIND_POSTGRESQL_INDEXES_TOOL,
-        &["ts", "sample_from", "indexdef"],
-        &["amname", "indexrelid"],
-    ),
-    (
-        FIND_POSTGRESQL_LOCKS_TOOL,
-        &["ts", "sample_from", "detail_ref", "query"],
-        &["blocked_by", "pid"],
-    ),
-    (
-        FIND_POSTGRESQL_ACTIVITY_TOOL,
-        &["ts", "sample_from", "detail_ref", "query"],
-        &["query_id", "pid"],
-    ),
-    (
-        FIND_POSTGRESQL_VACUUM_TOOL,
-        &["ts", "sample_from", "detail_ref"],
-        &["pid", "phase"],
-    ),
-    (
-        FIND_POSTGRESQL_DATABASES_TOOL,
-        &["ts", "sample_from", "detail_ref"],
-        &["xact_commit", "datname"],
-    ),
-    (
-        FIND_POSTGRESQL_STATEMENTS_TOOL,
-        &["ts", "sample_from", "detail_ref", "query"],
-        &["calls", "queryid"],
-    ),
-    (
-        FIND_POSTGRESQL_PLANS_TOOL,
-        &[
-            "ts",
-            "sample_from",
-            "detail_ref",
-            "plan",
-            "statement_query_id",
-            "calls_per_second",
-        ],
-        &["planid"],
-    ),
-    (
-        FIND_PROCESSES_TOOL,
-        &["ts", "sample_from", "detail_ref"],
-        &["pid", "starttime", "read_bytes"],
-    ),
-    (
-        OS_TOOL,
-        &["ts", "sample_from", "detail_ref", "scope"],
-        &["device", "io_time_ms"],
-    ),
-    (
-        QUERY_TEXT_TOOL,
-        &["ts", "source", "detail_ref", "query"],
-        &["queryid", "query_id", "pid"],
-    ),
-    (
-        PLAN_TEXT_TOOL,
-        &["ts", "source", "detail_ref", "plan", "statement_query_id"],
-        &["planid"],
-    ),
-];
-
 #[test]
-fn finder_rows_list_only_non_catalog_fields_and_point_to_the_catalog() {
+fn finder_rows_are_envelopes_that_point_to_the_catalog_and_instructions() {
+    type Case = (&'static str, &'static [&'static str]);
+    // (tool, phrases the items description must carry)
+    let cases: &[Case] = &[
+        (
+            FIND_POSTGRESQL_TABLES_TOOL,
+            &["pg_stat_user_tables", "derived_metrics", "filter_aliases"],
+        ),
+        (
+            FIND_POSTGRESQL_INDEXES_TOOL,
+            &["pg_stat_user_indexes", "derived_metrics", "filter_aliases"],
+        ),
+        (
+            FIND_POSTGRESQL_STATEMENTS_TOOL,
+            &["kronika_list_recorded_sections", "derived_*"],
+        ),
+        (
+            PLAN_TEXT_TOOL,
+            &["kronika_list_recorded_sections", "derived_*"],
+        ),
+        (
+            FIND_POSTGRESQL_ACTIVITY_TOOL,
+            &["kronika_list_recorded_sections", "detail_ref"],
+        ),
+        (
+            FIND_PROCESSES_TOOL,
+            &["kronika_list_recorded_sections", "ts", "sample_from"],
+        ),
+        (OS_TOOL, &["kronika_list_recorded_sections", "detail_ref"]),
+    ];
     let catalog = tools();
-    for (name, keys, catalog_fields) in SCHEMA_CASES {
+    for (name, phrases) in cases {
         let tool = catalog.iter().find(|t| t.name == *name).expect("tool");
-        let items = &tool.output_schema.as_ref().expect("output")["properties"]["rows"]["items"];
-        let fields = items["properties"].as_object().expect("properties");
-        for key in *keys {
-            assert!(fields.contains_key(*key), "{name}: missing {key}");
-        }
-        for field in *catalog_fields {
-            assert!(
-                !fields.contains_key(*field),
-                "{name}: {field} belongs to the catalog"
-            );
-        }
+        let schema = tool.output_schema.as_ref().expect("output");
+        let items = &schema["properties"]["rows"]["items"];
+        assert_eq!(items["type"], "object", "{name}");
         assert_eq!(
             items["additionalProperties"],
             serde_json::json!(true),
             "{name}"
         );
+        assert!(
+            items.get("properties").is_none(),
+            "{name}: per-field listing is back"
+        );
+        assert!(
+            items.get("required").is_none(),
+            "{name}: required list is back"
+        );
         let description = items["description"].as_str().expect("items description");
-        assert!(description.contains("decimal"), "{name}: 64-bit rule");
-        if !matches!(
-            *name,
-            FIND_POSTGRESQL_TABLES_TOOL | FIND_POSTGRESQL_INDEXES_TOOL
-        ) {
+        for phrase in *phrases {
             assert!(
-                description.contains("kronika_list_recorded_sections"),
-                "{name}: {description}"
+                description.contains(phrase),
+                "{name}: missing {phrase:?} in {description}"
             );
         }
+        assert_eq!(
+            schema["properties"]["truncated"]["type"], "boolean",
+            "{name}"
+        );
+        assert_eq!(schema["properties"]["rows"]["type"], "array", "{name}");
     }
 }
 
+/// The common input contract lives once in the server instructions; schemas keep bare types.
 #[test]
-fn relation_rows_point_to_the_catalog_for_metric_names() {
-    for name in [FIND_POSTGRESQL_TABLES_TOOL, FIND_POSTGRESQL_INDEXES_TOOL] {
-        let tool = tools().into_iter().find(|t| t.name == name).expect("tool");
-        let items = &tool.output_schema.as_ref().expect("output")["properties"]["rows"]["items"];
-        let description = items["description"].as_str().expect("description");
+fn server_instructions_state_the_common_input_contract_once() {
+    let instructions = crate::mcp::catalog::SERVER_INSTRUCTIONS;
+    for phrase in [
+        "Common inputs",
+        "Unix microsecond integer",
+        "now-N{us,ms,s,m,h,d,w}",
+        "omitted means the latest recorded timestamp",
+        "up to 8 ANDed",
+        "eq/in/contains for text",
+        "gt/lt for quantities",
+        "filter_aliases",
+        "nulls last",
+        "cumulative fields sort by interval rate",
+        "truncated is true when more matched",
+        "rows items carry ts, sample_from and detail_ref",
+        "preserve decimal strings",
+        "Pass it unchanged to kronika_get_row_detail",
+    ] {
         assert!(
-            description.contains("derived_metrics"),
-            "{name}: {description}"
+            instructions.contains(phrase),
+            "instructions lack {phrase:?}"
         );
-        assert!(
-            description.contains("filter_aliases"),
-            "{name}: {description}"
-        );
-        let fields = items["properties"].as_object().expect("properties");
-        assert!(fields.len() <= 3, "{name}: {fields:?}");
+    }
+    // And no tool schema repeats it.
+    let catalog = tools();
+    for tool in &catalog {
+        let input = serde_json::to_string(tool.input_schema.as_ref()).expect("encode input schema");
+        for repeated in [
+            "omitted means the latest",
+            "nulls last",
+            "More rows matched",
+        ] {
+            assert!(
+                !input.contains(repeated),
+                "{} repeats {repeated:?}",
+                tool.name
+            );
+        }
     }
 }
 

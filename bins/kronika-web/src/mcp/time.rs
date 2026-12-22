@@ -11,7 +11,6 @@ use kronika_query::TimeRange;
 
 const VALID_FORMS: &str = "a JSON integer or canonical signed decimal-string i64 Unix timestamp in microseconds, RFC 3339 with Z or a numeric UTC offset, now, or now-N{us,ms,s,m,h,d,w}";
 
-/// Unix µs integer, or decimal-string, `RFC 3339`, `now`, `now-N{us,ms,s,m,h,d,w}`. Decimal-string `recorded_from` and `recorded_to` can be passed unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum TimeSpecInput {

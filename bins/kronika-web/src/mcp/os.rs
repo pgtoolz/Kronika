@@ -24,14 +24,12 @@ use crate::route::MAX_SNAPSHOT_PAGE_SIZE;
 pub(super) struct OsInput {
     /// One recorded `os_*` section, e.g. `os_diskstats`, `os_cpu`, `os_psi`, `os_cgroup_v2_memory` or `os_topology`.
     section: String,
-    /// Latest recorded sample at or before this time, at most one hour old. Omit for the archive end.
+    /// Latest recorded sample at or before this time, at most one hour old.
     at: Option<TimeSpecInput>,
     /// Up to eight exact label matches (AND), e.g. `{"device":"nvme0n1"}`. Numeric labels use decimal strings.
     #[serde(default)]
     labels: BTreeMap<String, String>,
-    /// Recorded field and direction, e.g. `io_time_ms` desc. Sort before limit; nulls last.
     sort: Option<SortInput>,
-    /// Maximum rows returned; truncated indicates more matches.
     #[schemars(range(min = 1, max = MAX_SNAPSHOT_PAGE_SIZE))]
     limit: u32,
 }

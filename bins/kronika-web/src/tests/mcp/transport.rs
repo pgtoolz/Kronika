@@ -396,7 +396,7 @@ fn assert_tool_descriptions(tools: &[serde_json::Value]) {
         ),
         (
             "kronika_find_postgresql_plans",
-            "`calls_per_second` is its interval rate",
+            "`calls_per_second` its interval rate",
         ),
         (
             "kronika_find_processes",

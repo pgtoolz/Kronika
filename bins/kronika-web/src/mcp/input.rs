@@ -14,11 +14,7 @@ use super::time::TimeSpecInput;
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct OverviewInput {
-    /// Inclusive start of the recorded interval. Accepts Unix microseconds as
-    /// a JSON integer or decimal string, RFC 3339, `now`, or `now-N`.
     pub(crate) from: TimeSpecInput,
-    /// Exclusive end of the recorded interval. Accepts the same time forms as
-    /// `from`.
     pub(crate) to: TimeSpecInput,
     /// Ordered nonempty ranking groups. Each field expands to an independent
     /// result position; exact duplicates remain in place.
@@ -149,7 +145,6 @@ macro_rules! finder_inputs {
         #[derive(Debug, Deserialize, JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub(crate) struct $name {
-            /// Recorded point to read; omitted means the latest recorded timestamp.
             #[serde(default)]
             pub(crate) at: Option<TimeSpecInput>,
             $(
@@ -164,7 +159,6 @@ macro_rules! finder_inputs {
             $(#[$sort_doc])*
             #[serde(default)]
             pub(crate) sort: Option<SortInput>,
-            /// Maximum rows returned. If additional rows matched, `truncated` is true.
             #[schemars(range(min = 1, max = MAX_SNAPSHOT_PAGE_SIZE))]
             pub(crate) limit: u32,
         }
@@ -175,67 +169,49 @@ finder_inputs! {
     /// Input for `kronika_find_postgresql_tables`.
     TablesInput {
         group: GroupInput,
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_indexes`.
     IndexesInput {
         group: GroupInput,
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_activity`.
     ActivityInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_locks`. Every returned row includes
     /// `blocked_by`, a list of direct blocker PIDs; it is not filterable.
     LocksInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_vacuum`.
     VacuumInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_databases`.
     DatabasesInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_statements`.
     StatementsInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_postgresql_plans`.
     PlansInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
     /// Input for `kronika_find_processes`.
     ProcessesInput {
-        /// AND of up to 8 {op, field, value} or {op: "in", field, values}. op: eq, in, contains for text; eq, in for ids; gt, lt for quantities. Names, kinds and units: `filter_aliases` of the section in `kronika_list_recorded_sections`. Omit to match all rows.
         filters,
-        /// asc: lowest first; desc: highest first; nulls last. Output field name; cumulative fields sort by interval rate.
         sort,
     }
 }
@@ -280,10 +256,7 @@ pub(crate) struct EventsInput {
     /// reads none. Repeats are removed after their first occurrence.
     #[serde(default)]
     pub(crate) sources: Option<Vec<String>>,
-    /// Inclusive start of the recorded interval. Accepts Unix microseconds as
-    /// a JSON integer or decimal string, RFC 3339, `now`, or `now-N`.
     pub(crate) from: TimeSpecInput,
-    /// Exclusive end of the recorded interval. Accepts the same time forms as
     /// `from`; the interval may not exceed one hour.
     pub(crate) to: TimeSpecInput,
     /// `groups` returns merged event summaries. `occurrences` returns

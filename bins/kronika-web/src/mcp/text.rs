@@ -31,7 +31,6 @@ pub(super) struct QueryInput {
     /// Representative statement or the individual backend texts at this snapshot.
     #[serde(default)]
     source: Source,
-    /// Unix microseconds or RFC 3339; omitted selects the latest recorded point.
     at: Option<TimeSpecInput>,
     /// Database name, case-insensitive equality.
     database: Option<String>,
@@ -50,7 +49,6 @@ pub(super) struct PlanInput {
     plan_id: FilterAtom,
     /// Optional statement ID (`queryid_stat_statements` for VADV, otherwise queryid).
     query_id: Option<FilterAtom>,
-    /// Unix microseconds or RFC 3339; omitted selects the latest recorded point.
     at: Option<TimeSpecInput>,
     /// Database name, case-insensitive equality.
     database: Option<String>,
