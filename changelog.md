@@ -2,6 +2,17 @@
 
 [Русская версия](changelog.ru.md)
 
+## [1.5.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.5.0)
+
+### MCP
+
+- Four new read-only tools: `kronika_find_os` (snapshots of every recorded Linux section, including topology, users and cgroup mappings), `kronika_metric_series` (numeric points and timed peaks and minima for Linux metrics and 25 dashboard lanes), `kronika_get_query_text` and `kronika_get_plan_text` (SQL and plans by ID with every match, source context and the VADV statement key). All tools carry read-only annotations.
+- Fixed table and index rows dropping maintenance timestamps, tablespaces and access methods. Index rows at `group: object` include the recorded `indexdef`. Filter predicates are planned before scanning.
+- PostgreSQL finders return SQL or plan text inline when the row has no usable ID; event occurrences carry their recorded `ts`; row detail exposes `raw_counters` and `sample_from` next to the existing rate fields.
+- `kronika_list_recorded_sections` returns `source` per section, `filter_aliases` (name, accepted aliases, kind, unit and the metric a quantity maps to) and `derived_metrics` for reduced sections.
+- Every refusal names its cause: window width in seconds, labels on `timeline`, unknown lanes with the list, non-label columns, invalid identifier values.
+- `tools/list` is 52 KB on the wire, down from 119 KB: shared definitions are inlined, the common input contract is stated once in `initialize.instructions`, and finder output schemas are envelopes pointing at the section catalog.
+
 ## [1.4.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.4.0)
 
 ### Web interface

@@ -2,7 +2,7 @@
 
 [Русская версия](operator-guide.ru.md) · [Controls](features.md#controls) · [Metric reference](features.md)
 
-The four examples use the Linux and PostgreSQL demo recording from **5 September 2026, 19:00–20:00 UTC**. Links open the archived 1.2.0 report. Screenshots show the same recording in 1.4.0. Displayed values are rounded. [Install and record your own host](../INSTALL.md).
+The four examples use the Linux and PostgreSQL demo recording from **5 September 2026, 19:00–20:00 UTC**. Links open the archived 1.2.0 report. Screenshots show the same recording in 1.5.0. Displayed values are rounded. [Install and record your own host](../INSTALL.md).
 
 ## Select time and an object
 

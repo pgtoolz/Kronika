@@ -11,8 +11,8 @@ and how they changed over time.
 ![Process CPU activity and the process snapshot for a recorded hour](docs/images/processes.png)
 
 [Open the interactive demo](https://pgtoolz.github.io/Kronika/) ·
-[Download the offline HTML report (1.4.0)](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html) ·
-[SHA-256](https://github.com/pgtoolz/Kronika/releases/download/v1.4.0/kronika-v1.4.0.html.sha256)
+[Download the offline HTML report (1.5.0)](https://github.com/pgtoolz/Kronika/releases/download/v1.5.0/kronika-v1.5.0.html) ·
+[SHA-256](https://github.com/pgtoolz/Kronika/releases/download/v1.5.0/kronika-v1.5.0.html.sha256)
 
 A recorded hour, 21 September 2026, 08:59:46–09:59:46 UTC:
 [Processes](https://pgtoolz.github.io/Kronika/?at=1789984000000000&view=processes&lens=cpu&lane=cg_cpu_share) ·
@@ -24,7 +24,7 @@ A recorded hour, 21 September 2026, 08:59:46–09:59:46 UTC:
 
 ## Install and run
 
-[Install Kronika 1.4.0](INSTALL.md) from a [Linux release archive](docs/releases.md#download),
+[Install Kronika 1.5.0](INSTALL.md) from a [Linux release archive](docs/releases.md#download),
 or [build from source](docs/build.md).
 
 Choose `local` to record Linux and, optionally, PostgreSQL in the same VM or pod.
