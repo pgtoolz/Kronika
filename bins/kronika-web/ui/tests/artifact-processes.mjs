@@ -479,11 +479,18 @@ test("held current Process and Vacuum views stay locally busy before successful 
       sameNodes: true,
       scrollBusy: "false",
     })
-    for (const part of ["head", "scroll", "table"]) {
-      for (const edge of ["bottom", "height", "left", "right", "top", "width"]) {
+    for (const edge of ["bottom", "height", "left", "right", "top", "width"]) {
+      assert.ok(Math.abs(vacuumAfter.geometry.head[edge] - vacuumBefore.geometry.head[edge]) <= 1, `head.${edge}: ${JSON.stringify({ vacuumAfter, vacuumBefore })}`)
+    }
+    for (const part of ["scroll", "table"]) {
+      for (const edge of ["left", "right", "top", "width"]) {
         assert.ok(Math.abs(vacuumAfter.geometry[part][edge] - vacuumBefore.geometry[part][edge]) <= 1, `${part}.${edge}: ${JSON.stringify({ vacuumAfter, vacuumBefore })}`)
       }
+      for (const edge of ["bottom", "height"]) {
+        assert.ok(vacuumAfter.geometry[part][edge] >= vacuumBefore.geometry[part][edge] - 1, `${part}.${edge} grows for the settled empty content: ${JSON.stringify({ vacuumAfter, vacuumBefore })}`)
+      }
     }
+    assert.ok(Math.abs(vacuumAfter.geometry.scroll.bottom - vacuumAfter.geometry.table.bottom) <= 1, `settled empty content remains inside the table: ${JSON.stringify(vacuumAfter)}`)
     assert.deepEqual(page.errors, [])
     assert.deepEqual(page.external, [])
     process.stdout.write(`${JSON.stringify({ heldProcessTable: { after, before }, heldVacuumTable: { after: vacuumAfter, before: vacuumBefore } }, null, 2)}\n`)

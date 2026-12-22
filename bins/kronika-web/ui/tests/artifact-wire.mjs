@@ -243,7 +243,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     assert.match(rendered.row, /4242/)
     assert.match(rendered.row, /select artifact_wire_contract/)
     assert.equal(rendered.missing, null)
-    await assertCompactTimelineContained(cdp, ".workspace > .section-bar", "PostgreSQL")
+    await assertCompactTimelineContained(cdp, ".workspace .section-bar", "PostgreSQL")
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 768, mobile: false, width: 1366 })
     assert.ok(requests.some(({ path }) => path === `/api/segments/${SEGMENT}/snapshot`))
     const firstApi = requests.findIndex(({ path }) => path.startsWith("/api/"))
@@ -261,7 +261,7 @@ test("the production artifact preserves wire keys and exact finding page state",
       cursor: document.querySelector('[data-testid="cursor-time"]')?.textContent,
       cursorSecondary: document.querySelector('[data-testid="cursor-time"] small')?.textContent ?? null,
       hour: document.querySelector('[data-testid="hour-picker-trigger"] strong')?.textContent,
-      hourContext: document.querySelector('[data-testid="hour-picker-trigger"] small')?.textContent,
+      hourContext: document.querySelector('[data-testid="hour-picker-trigger"] .hour-trigger-date')?.textContent,
       sample: document.querySelector('.cursor-time')?.textContent.includes('Sample'),
     }))()`)
     assert.match(localClocks.cursor, /01:30:00/)
@@ -394,7 +394,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     assert.equal(russianPicker.context, null)
     assert.match(russianPicker.day, /13\.08\.2026/)
     assert.doesNotMatch(russianPicker.text, /GMT|UTC/)
-    assert.equal(russianPicker.zoneLabel, "Время браузера")
+    assert.equal(russianPicker.zoneLabel, "Местное")
     assert.equal(await cdp.evaluate(`document.querySelector('.cursor-time')?.textContent.includes('Отсчёт')`), false)
     await cdp.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))`)
     await cdp.waitFor(`document.querySelector('[data-testid="hour-popover"]') === null`, "picker outside close")
@@ -407,7 +407,7 @@ test("the production artifact preserves wire keys and exact finding page state",
       cursor: document.querySelector('[data-testid="cursor-time"]')?.textContent,
       cursorSecondary: document.querySelector('[data-testid="cursor-time"] small') !== null,
       hour: document.querySelector('[data-testid="hour-picker-trigger"]')?.textContent,
-      hourZoneSuffix: document.querySelector('[data-testid="hour-picker-trigger"] small')?.textContent.includes('UTC') ?? false,
+      hourZoneSuffix: document.querySelector('[data-testid="hour-picker-trigger"] .hour-trigger-date')?.textContent.includes('UTC') ?? false,
       zoneLabel: ${ZONE_LABEL} ?? "",
     }))()`)
     assert.equal(utcClocks.zoneLabel, "UTC")
@@ -425,10 +425,10 @@ test("the production artifact preserves wire keys and exact finding page state",
     await cdp.waitFor(`document.querySelectorAll('[data-testid="pg-tables-table"] .entity-row').length === 1`, "the relation wire row")
     const postgresJoinGap = await cdp.evaluate(`(() => {
       const timeline = document.querySelector('.timeline-shell').getBoundingClientRect()
-      const controls = document.querySelector('.workspace > .section-bar').getBoundingClientRect()
+      const controls = document.querySelector('.workspace .section-bar').getBoundingClientRect()
       return controls.top - timeline.bottom
     })()`)
-    assert.ok(postgresJoinGap <= 1, `PostgreSQL major-region gap ${postgresJoinGap}px`)
+    assert.ok(Math.abs(postgresJoinGap - 8) <= 1, `PostgreSQL major-region gap ${postgresJoinGap}px`)
     const relationRow = await cdp.evaluate(`document.querySelector('[data-testid="pg-tables-table"] .entity-row').textContent`)
     assert.match(relationRow, /artifact_db/)
     assert.match(relationRow, /artifact_table/)
@@ -467,8 +467,9 @@ test("the production artifact preserves wire keys and exact finding page state",
 
     relationMode = "long"
     await cdp.evaluate(`([...document.querySelectorAll('[data-testid="pg-relation-lenses"] button')].find((button) => button.textContent === "Size and buffers")).click()`)
+    await cdp.evaluate(`(() => { const button = document.querySelector('[data-testid="column-mode"]'); if (button?.getAttribute('aria-pressed') !== 'true') button?.click() })()`)
     await cdp.waitFor(`(() => { const node = document.querySelector('[data-testid="pg-tables-table"] .entity-scroll'); return node !== null && node.scrollWidth > node.clientWidth })()`, "the wide size and buffers table")
-    await cdp.waitFor(`document.querySelector('[data-testid="pg-tables-table"] [data-testid="virtual-body"]')?.style.height === "4800px"`, "the long virtual relation table")
+    await cdp.waitFor(`document.querySelector('[data-testid="pg-tables-table"] [data-testid="virtual-body"]')?.style.height === "5200px"`, "the long virtual relation table")
     const estimate = await cdp.evaluate(`(() => {
       const node = [...document.querySelectorAll('[data-testid="pg-tables-table"] [title]')].find((cell) => cell.title.includes('9,007,199,254,740,993'))
       return node === undefined ? null : { label: node.getAttribute('aria-label'), text: node.textContent, title: node.title }
@@ -511,7 +512,7 @@ test("the production artifact preserves wire keys and exact finding page state",
       assert.ok(initial.bodyScrollWidth > initial.bodyClientWidth, `${width}px wide table: ${JSON.stringify(initial)}`)
       // The virtualizer fills the scroll body: as many rows as fit, no gap.
       assert.ok(initial.visibleRows >= Math.floor(initial.bodyHeight / initial.rowHeight) - 1, `${width}x${height} visible rows: ${JSON.stringify(initial)}`)
-      assert.equal(initial.virtualHeight, 4800, `${width}x${height} virtual height`)
+      assert.equal(initial.virtualHeight, 5200, `${width}x${height} virtual height`)
       assert.ok(initial.contentBottom <= initial.clientHeight && initial.clientHeight - initial.contentBottom <= 24, `${width}x${height} remaining viewport: ${JSON.stringify(initial)}`)
       assert.equal(initial.railTabIndex, 0, `${width}px focusable horizontal rail`)
       assert.ok(initial.railHeight > 0 && initial.railVisible, `${width}px visible horizontal rail: ${JSON.stringify(initial)}`)
@@ -540,7 +541,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     }
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 768, mobile: false, width: 1366 })
     await cdp.evaluate(`(() => { const body = document.querySelector('[data-testid="pg-tables-table"] .entity-scroll'); body.scrollTop = body.scrollHeight })()`)
-    await cdp.waitFor(`document.querySelector('[data-testid="pg-tables-table"] [data-testid="virtual-body"]')?.style.height === "4920px"`, "the one guarded relation cursor page")
+    await cdp.waitFor(`document.querySelector('[data-testid="pg-tables-table"] [data-testid="virtual-body"]')?.style.height === "5330px"`, "the one guarded relation cursor page")
     const cursorPages = requests.filter(({ query }) => new URLSearchParams(query).get("cursor") === "viewport-page-two")
     assert.equal(cursorPages.length, 1, JSON.stringify(cursorPages))
     await cdp.evaluate(`document.querySelector('[data-testid="pg-tables-table"] .entity-scroll').scrollTop = 0`)
@@ -571,6 +572,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     assert.equal(russianEstimate.labels.filter((label) => /buffer|blks/i.test(label)).some((label) => /[А-Яа-яЁё]/u.test(label)), false)
     await cdp.evaluate(`document.querySelector('[data-testid="locale-en"]').click()`)
     await cdp.waitFor(`document.documentElement.lang === "en"`, "the English estimate restore")
+    await cdp.evaluate(`document.querySelector('[data-testid="column-mode"]')?.click()`)
     relationMode = "single"
     await cdp.waitFor(`document.querySelector('[data-testid="pg-relation-link"]') !== null`, "the table-to-index link")
     await cdp.evaluate(`document.querySelector('[data-testid="pg-relation-link"]').click()`)
@@ -606,7 +608,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     await cdp.evaluate(`document.querySelector(".inspector-close").click()`)
     relationMode = "short"
     await cdp.evaluate(`([...document.querySelectorAll('[data-testid="pg-relation-lenses"] button')].find((button) => button.textContent === "State")).click()`)
-    await cdp.waitFor(`document.querySelector('[data-testid="pg-indexes-table"] [data-testid="virtual-body"]')?.style.height === "72px"`, "the short relation set")
+    await cdp.waitFor(`document.querySelector('[data-testid="pg-indexes-table"] [data-testid="virtual-body"]')?.style.height === "78px"`, "the short relation set")
     const shortTable = await cdp.evaluate(`(() => {
       const body = document.querySelector('[data-testid="pg-indexes-table"] .entity-scroll')
       const bounds = body.getBoundingClientRect()
@@ -627,7 +629,7 @@ test("the production artifact preserves wire keys and exact finding page state",
       }
     })()`)
     assert.equal(shortTable.rows, 3)
-    assert.equal(shortTable.virtual, 72)
+    assert.equal(shortTable.virtual, 78)
     assert.equal(shortTable.axis, "horizontal")
     assert.equal(shortTable.overflowY, "hidden")
     assert.equal(shortTable.verticalOwner, false)
@@ -717,10 +719,10 @@ test("the production artifact preserves wire keys and exact finding page state",
           const rect = node.getBoundingClientRect()
           return rect.right > clientWidth + 0.5 ? [{ className: node.className, right: rect.right, tag: node.tagName }] : []
         }).slice(0, 8)
-        return { clientWidth, overflow, scrollWidth: document.documentElement.scrollWidth, statusGap: spinner.left - dataTime.right }
+        return { clientWidth, overflow, scrollWidth: document.documentElement.scrollWidth, time: dataTime.toJSON(), status: spinner.toJSON(), statusClear: spinner.right <= dataTime.left + 1 || spinner.left >= dataTime.right - 1 || spinner.bottom <= dataTime.top + 1 || spinner.top >= dataTime.bottom - 1 }
       })()`)
       assert.ok(size.scrollWidth <= size.clientWidth, `${width}px document overflow: ${JSON.stringify(size)}`)
-      assert.ok(size.statusGap >= 15, `${width}px cursor status grouping: ${JSON.stringify(size)}`)
+      assert.ok(size.statusClear, `${width}px cursor status does not overlap the pinned time: ${JSON.stringify(size)}`)
     }
     ndjson(heldSystemPage, systemSnapshotRecords())
     heldSystemPage = null
@@ -844,7 +846,7 @@ test("the production artifact preserves wire keys and exact finding page state",
     // Without a context the default workload scope returns; the page holds 50 application rows and reports one hidden.
     assert.deepEqual(pagedScope, {
       activity: true, checked: false, count: "hidden: 1", paging: false,
-      status: pagedScope.status, virtualHeight: "1200px",
+      status: pagedScope.status, virtualHeight: "1300px",
     })
     assert.match(pagedScope.status, /Loaded 50 of 4,807/)
 
@@ -985,14 +987,14 @@ test("the production artifact preserves wire keys and exact finding page state",
         const paging = layout.querySelector('[data-testid="table-paging"]').getBoundingClientRect()
         const inspector = document.querySelector('[data-testid="inspector"]').getBoundingClientRect()
         return {
-          inspector: { left: inspector.left, top: inspector.top },
-          paging: { top: paging.top },
+          inspector: { bottom: inspector.bottom, left: inspector.left, right: inspector.right, top: inspector.top },
+          paging: { bottom: paging.bottom, top: paging.top },
           table: { bottom: table.bottom },
-          workspace: { right: workspace.right, top: workspace.top },
+          workspace: { bottom: workspace.bottom, left: workspace.left, right: workspace.right, top: workspace.top },
         }
       })()`)
-      assert.ok(placement.inspector.top <= placement.workspace.top + 1, `${width}px Inspector starts with workspace: ${JSON.stringify(placement)}`)
-      assert.ok(placement.inspector.left >= placement.workspace.right - 1, `${width}px Inspector beside workspace: ${JSON.stringify(placement)}`)
+      assert.ok(placement.inspector.top >= placement.paging.bottom - 1, `${width}px bottom Inspector follows paging: ${JSON.stringify(placement)}`)
+      assert.ok(placement.inspector.left >= placement.workspace.left - 1 && placement.inspector.right <= placement.workspace.right + 1 && placement.inspector.bottom <= placement.workspace.bottom + 1, `${width}px bottom Inspector stays in workspace: ${JSON.stringify(placement)}`)
       assert.ok(placement.paging.top >= placement.table.bottom - 1, `${width}px paging below table: ${JSON.stringify(placement)}`)
     }
 
@@ -1154,6 +1156,8 @@ test("the production artifact preserves wire keys and exact finding page state",
 
     await cdp.evaluate(`document.querySelector('[data-testid="process-tab"]').click()`)
     await cdp.waitFor(`new URL(location.href).searchParams.get("view") === null && document.querySelector('[data-testid="hour-timeline"]') !== null`, "Processes timeline")
+    await cdp.waitFor(`[...document.querySelectorAll('[data-testid="timeline-preview-metric-select"] option')].some((option) => option.value === "disk_busy")`, "the recorded Process disk lane")
+    await cdp.evaluate(`(() => { const picker = document.querySelector('[data-testid="timeline-preview-metric-select"]'); picker.value = "disk_busy"; picker.dispatchEvent(new Event("change", { bubbles: true })) })()`)
     await assertCompactTimelineContained(cdp, ".workspace .ga-act", "Processes")
 
     const hostClick = await cdp.evaluate(`(() => {

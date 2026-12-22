@@ -148,10 +148,12 @@
 @utility pg-stretch {
   :is(.pg-table-shell) & { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden; }
 }
+.pg-table-shell .pg-table-workspace { overflow-y: auto; }
 .pg-table-shell .pg-entity-fill {
   flex: 1 1 0;
-  grid-template-rows: minmax(0, 1fr);
-  min-height: 0;
+  /* Short windows still need a measurable virtual list; the workspace scrolls. */
+  grid-template-rows: minmax(140px, 1fr);
+  min-height: 140px;
   overflow: hidden;
 }
 @utility pg-detail {

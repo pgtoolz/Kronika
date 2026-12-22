@@ -129,7 +129,7 @@ button:disabled, select:disabled { cursor: default; }
 .topbar .cursor-time { flex: none; }
 @media (min-width: 1001px) {
   .topbar h1 { flex: 0 1 auto; min-width: 0; max-width: 14vw; overflow: hidden; text-overflow: ellipsis; }
-  .topbar .cursor-time [data-testid=cursor-behind] { position: absolute; bottom: 1px; margin-left: 0; font-size: 10px; line-height: 12px; }
+  .topbar .cursor-time [data-testid=cursor-behind] { font-size: 10px; line-height: 12px; }
 }
 @media (max-width: 1490px) {
   .topbar { gap: 6px; }

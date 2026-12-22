@@ -280,7 +280,7 @@ test("recorded environment owns every rail and Inspector across cold routes and 
       assert.equal(readings.find(([name]) => name === "CPU")?.[1], cpu)
       assert.equal(readings.find(([name]) => name === "Memory")?.[1], memory)
       if (!inspector) return
-      await cdp.evaluate(`document.querySelector('.timeline-open-chart').click()`)
+      await cdp.evaluate(`document.querySelector('[data-testid="charts-toggle"]').click()`)
       await cdp.waitFor(`${JSON.stringify(expected)}.every((key) => (${inspectorKeys}).includes(key))`, "the recorded scope in the Inspector", 15_000)
       assert.deepEqual((await cdp.evaluate(inspectorKeys)).filter((key) => excluded.includes(key)), [])
       await cdp.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)

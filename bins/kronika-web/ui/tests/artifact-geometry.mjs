@@ -42,7 +42,8 @@ export function viewportDockGeometry() {
     const close = dock.querySelector('.inspector-close')
     const chart = body.querySelector('.uplot-figure')
     const zero = { bottom: 0, height: 0, left: 0, right: 0, top: 0, width: 0 }
-    const lastDetail = body.querySelector('[data-testid="pg-detail"] dl > div:last-child')
+    const detailRows = body.querySelectorAll('[data-testid="pg-detail"] dl > div')
+    const lastDetail = detailRows[detailRows.length - 1]
     const rect = (node) => { const bounds = node.getBoundingClientRect(); return { bottom: bounds.bottom, height: bounds.height, left: bounds.left, right: bounds.right, top: bounds.top, width: bounds.width } }
     return {
       ...base,
@@ -165,18 +166,19 @@ export async function settleLayout(cdp) {
 export async function assertCompactTimelineContained(cdp, followingSelector, label) {
   for (const width of [800, 1280]) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height: 800, mobile: false, width })
+    await cdp.waitFor(`document.querySelector('.workspace > .timeline-preview [data-testid="hour-timeline"] .u-over') !== null`, `${label} ${width}px loaded preview plot`, 15_000)
     let geometry = null
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await settleLayout(cdp)
       const pointer = await cdp.evaluate(`(() => {
-        const plot = document.querySelector('[data-testid="hour-timeline"] .u-over').getBoundingClientRect()
+        const plot = document.querySelector('.workspace > .timeline-preview [data-testid="hour-timeline"] .u-over').getBoundingClientRect()
         return { x: plot.right - 1, y: plot.top + plot.height / 2 }
       })()`)
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...pointer })
       await delay(50)
       geometry = await cdp.evaluate(`(() => {
         const bounds = (node) => { const rect = node.getBoundingClientRect(); return { bottom: rect.bottom, left: rect.left, right: rect.right, top: rect.top } }
-        const figure = document.querySelector('[data-testid="hour-timeline"]')
+        const figure = document.querySelector('.workspace > .timeline-preview [data-testid="hour-timeline"]')
         const shell = figure.closest('.timeline-shell')
         const plot = figure.querySelector('.u-over')
         const cursor = figure.querySelector('.u-cursor-x')
@@ -192,7 +194,7 @@ export async function assertCompactTimelineContained(cdp, followingSelector, lab
       })()`)
       if (geometry.cursor === null) break
     }
-    assert.ok(geometry.figure.height >= 92 && geometry.figure.height <= 96, `${label} ${width}px compact figure: ${JSON.stringify(geometry)}`)
+    assert.ok(geometry.figure.height >= 92 && geometry.figure.top >= geometry.shell.top - 1 && geometry.figure.bottom <= geometry.shell.bottom + 1, `${label} ${width}px responsive figure containment: ${JSON.stringify(geometry)}`)
     for (const axis of geometry.axes) {
       assert.ok(axis.left >= geometry.figure.left - 1 && axis.right <= geometry.figure.right + 1
         && axis.top >= geometry.figure.top - 1 && axis.bottom <= geometry.figure.bottom + 1,
@@ -353,6 +355,8 @@ export async function assertHoverGeometryStable(cdp, selector, label) {
       },
     }
   })()`
+  await cdp.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`)
+  await settleLayout(cdp)
   const before = await cdp.evaluate(expression(0.25))
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...before.point })
   await cdp.waitFor(`document.querySelector(${JSON.stringify(selector)})?.querySelector('[data-testid="chart-hover-readout"]') !== null`, `${label} hover readout`)

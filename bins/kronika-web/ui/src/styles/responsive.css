@@ -121,10 +121,10 @@
   .use-row > .use-resource { grid-column: 1 / -1; padding-block: 5px; }
   .use-table > header > span:first-child { display: none; }
   .use-table > header { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  /* Values on one line, names on the next: a cell here is about 110px, and a
-     two-series name plus its readings does not fit across. */
+  /* Names stack above values; a long pair of readings may take a second line. */
   .use-cell > .use-cell-readings { align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
   .use-cell > .use-cell-readings > .use-cell-qualifier { flex-basis: 100%; }
+  .use-cell > .use-cell-readings > .use-cell-value { flex-basis: 100%; overflow-wrap: anywhere; white-space: normal; }
   /* Wrapped, these four facts cost four lines of the table. One scrolling row
      keeps every one of them and returns the height to rows. */
   .process-workspace > .lensbar > .process-summary-inline { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; }

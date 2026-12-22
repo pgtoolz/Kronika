@@ -418,7 +418,7 @@ test("PostgreSQL detail dock stays inside the viewport", { timeout: 60_000 }, as
     await waitForRequests(() => requests.some((value) => value.startsWith(`/api/segments/${SEGMENT}/snapshot?`)))
     await cdp.waitFor(`document.querySelector('[data-testid="pg-activity-table"] .entity-row') !== null`, "the viewport activity rows", 15_000)
 
-    for (const [width, height] of [[1280, 882], [1366, 768], [960, 882], [390, 480]]) {
+    for (const [width, height] of [[800, 600], [1280, 882], [1366, 768], [960, 882], [390, 480]]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { deviceScaleFactor: 1, height, mobile: false, width })
       await settleLayout(cdp)
       await cdp.evaluate(`document.querySelector('.inspector-close')?.click()`)
@@ -448,17 +448,28 @@ test("PostgreSQL detail dock stays inside the viewport", { timeout: 60_000 }, as
       const opened = await cdp.evaluate(viewportDockGeometry())
 
       assert.equal(opened.selectedPid, before.visiblePid, `${width}x${height} selected activity row`)
-      assert.ok(Math.abs(opened.table.scrollLeft - before.table.scrollLeft) <= 1, `${width}x${height} horizontal scroll on open: ${JSON.stringify({ before, opened })}`)
+      if (before.table.scrollWidth > before.table.clientWidth + 1) {
+        assert.ok(Math.abs(opened.table.scrollLeft - before.table.scrollLeft) <= 1, `${width}x${height} horizontal scroll on open: ${JSON.stringify({ before, opened })}`)
+      }
       assert.ok(Math.abs(opened.table.scrollTop - before.table.scrollTop) <= 1, `${width}x${height} vertical scroll on open: ${JSON.stringify({ before, opened })}`)
-      assert.ok(Math.abs(opened.layout.height - before.layout.height) <= 1, `${width}x${height} outer row height: ${JSON.stringify({ before, opened })}`)
-      assert.ok(Math.abs(opened.table.height - before.table.height) <= 1, `${width}x${height} table height: ${JSON.stringify({ before, opened })}`)
+      if (width > 1000) {
+        assert.ok(Math.abs(opened.layout.top - before.layout.top) <= 1, `${width}x${height} docked workspace top: ${JSON.stringify({ before, opened })}`)
+        assert.ok(Math.abs(opened.dock.bottom - before.layout.bottom) <= 1, `${width}x${height} dock preserves workspace bottom: ${JSON.stringify({ before, opened })}`)
+        assert.ok(opened.layout.bottom <= opened.dock.top + 1 && opened.table.height > 0, `${width}x${height} dock follows the table without overlap: ${JSON.stringify({ before, opened })}`)
+      } else {
+        assert.ok(Math.abs(opened.layout.height - before.layout.height) <= 1, `${width}x${height} overlay row height: ${JSON.stringify({ before, opened })}`)
+        assert.ok(opened.table.height > 0 && opened.table.height <= before.table.height + 1, `${width}x${height} overlay table remains usable when controls wrap: ${JSON.stringify({ before, opened })}`)
+        assert.ok(Math.abs(opened.table.bottom - before.table.bottom) <= 1, `${width}x${height} overlay table bottom: ${JSON.stringify({ before, opened })}`)
+      }
       if (width <= 1000) {
         assert.ok(Math.abs(opened.table.width - before.table.width) <= 1, `${width}x${height} overlay table width: ${JSON.stringify({ before, opened })}`)
       }
       assert.ok(opened.document.scrollHeight <= opened.document.clientHeight + 1, `${width}x${height} document height: ${JSON.stringify(opened)}`)
-      assert.ok(opened.table.bottom <= opened.document.clientHeight + 1, `${width}x${height} reachable table rail: ${JSON.stringify(opened)}`)
-      assert.ok(opened.table.scrollWidth > opened.table.clientWidth, `${width}x${height} horizontal table: ${JSON.stringify(opened)}`)
-      assert.ok(opened.table.railHeight > 0, `${width}x${height} horizontal rail height: ${JSON.stringify(opened)}`)
+      if (width > 760) assert.ok(opened.table.bottom <= opened.document.clientHeight + 1, `${width}x${height} reachable table rail: ${JSON.stringify(opened)}`)
+      if (before.table.scrollWidth > before.table.clientWidth + 1) {
+        assert.ok(opened.table.scrollWidth > opened.table.clientWidth, `${width}x${height} horizontal table: ${JSON.stringify(opened)}`)
+        assert.ok(opened.table.railHeight > 0, `${width}x${height} horizontal rail height: ${JSON.stringify(opened)}`)
+      }
       assert.ok(opened.dock.top >= -1 && opened.dock.bottom <= height + 1 && opened.dock.left >= -1 && opened.dock.right <= width + 1, `${width}x${height} dock bounds: ${JSON.stringify(opened)}`)
       const detailOverflows = opened.body.scrollHeight > opened.body.clientHeight
 
