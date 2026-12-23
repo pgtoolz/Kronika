@@ -31,8 +31,9 @@
   .workspace-frame:has(> .inspector[data-dock]) { gap: 8px; }
   .workspace-frame:has(> .inspector[data-dock=bottom]) { flex-direction: column; }
   .workspace-frame:has(> .inspector[data-dock=right]) .workspace-view { overflow: auto; }
-  .inspector[data-dock=bottom] { flex: 0 0 clamp(218px, 26vh, 300px); width: auto; border: 1px solid var(--color-line); border-top: 2px solid var(--color-acc); border-radius: 7px; }
+  .inspector[data-dock=bottom] { flex: 0 0 var(--inspector-height, clamp(218px, 26vh, 300px)); width: auto; border: 1px solid var(--color-line); border-top: 2px solid var(--color-acc); border-radius: 7px; }
   .inspector[data-dock=bottom] .inspector-splitter { display: none; }
+  .inspector[data-dock=bottom] .inspector-hsplitter { display: block; }
   .inspector[data-dock=bottom] .inspector-head { grid-template-columns: minmax(170px, max-content) auto minmax(32px, 1fr); gap: 18px; }
   .inspector[data-dock=bottom] .inspector-head > strong { order: -1; text-align: left; max-width: 32vw; }
   .inspector[data-dock=bottom] .inspector-head > div:last-child { justify-self: end; }

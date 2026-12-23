@@ -5,6 +5,7 @@ import {
   ExportResponseError,
   ExportServerStateUnknownError,
   FALLBACK_EXPORT_FILENAME,
+  exportCloseAllowed,
   exportFilename,
   exportPath,
   fetchExportArtifact,
@@ -13,6 +14,16 @@ import {
   releaseHtmlDownload,
   responseContentLength,
 } from "../src/export-download.ts"
+
+test("export close stays locked during active grace window and unlocks when stalled", () => {
+  for (const phase of ["idle", "ready", "handed"]) {
+    assert.equal(exportCloseAllowed(phase, 0), true, phase)
+  }
+  for (const phase of ["preparing", "downloading", "unknown"]) {
+    assert.equal(exportCloseAllowed(phase, 29_999, 30_000), false, phase)
+    assert.equal(exportCloseAllowed(phase, 30_000, 30_000), true, phase)
+  }
+})
 
 test("the export request streams exact bytes without a client cancellation signal", async () => {
   const calls: { input?: RequestInfo | URL, init?: RequestInit }[] = []

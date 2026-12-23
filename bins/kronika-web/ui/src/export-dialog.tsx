@@ -4,7 +4,7 @@ import { createPortal } from "react-dom"
 
 import { calendarDateLabel, calendarMonthDays, calendarMonthLabel } from "./display-time"
 import { useDisplayTime } from "./display-time-context"
-import { ExportResponseError, ExportServerStateUnknownError, fetchExportArtifact, handoffHtmlDownload, htmlDownload, releaseHtmlDownload, type HtmlDownload } from "./export-download"
+import { ExportResponseError, ExportServerStateUnknownError, exportCloseAllowed, fetchExportArtifact, handoffHtmlDownload, htmlDownload, releaseHtmlDownload, type HtmlDownload } from "./export-download"
 import {
   EXPORT_PRESETS,
   activePreset,
@@ -68,6 +68,8 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
   }))
   const [lastSeconds, setLastSeconds] = useState(() => readLastExportSeconds(persistentStorage))
   const activeJob = useRef(false)
+  const mounted = useRef(true)
+  const lastProgressAt = useRef(performance.now())
   const previousHour = useRef(hour)
   const dialog = useRef<HTMLElement>(null)
   const firstPreset = useRef<HTMLButtonElement>(null)
@@ -82,14 +84,20 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
     download.current = null
   }, [])
   useEffect(() => {
+    mounted.current = true
     // A bfcache restore keeps React state: release the URL, not the ready Blob.
     const suspend = () => releaseHtmlDownload(download.current)
     window.addEventListener("pagehide", suspend)
     return () => {
       window.removeEventListener("pagehide", suspend)
       release()
+      mounted.current = false
+      if (activeJob.current) {
+        activeJob.current = false
+        onActiveChange(false)
+      }
     }
-  }, [release])
+  }, [onActiveChange, release])
   const busy = job.phase === "preparing" || job.phase === "downloading" || job.phase === "unknown"
   const preset = activePreset(range, hour, cursor)
   const duration = validRange(range) ? formatExportDuration(rangeSeconds(range), locale) : "—"
@@ -134,17 +142,22 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
   }, [])
 
   useEffect(() => {
-    if (job.phase !== "preparing") return
+    if (job.phase !== "preparing" && job.phase !== "downloading" && job.phase !== "unknown") return
     setNow(performance.now())
     const timer = window.setInterval(() => setNow(performance.now()), 250)
     return () => window.clearInterval(timer)
   }, [job.phase])
 
+  const canClose = exportCloseAllowed(job.phase, now - lastProgressAt.current)
+  const stalled = canClose && (job.phase === "preparing" || job.phase === "downloading")
+
   const close = useCallback(() => {
-    if (activeJob.current) return
+    if (!exportCloseAllowed(job.phase, performance.now() - lastProgressAt.current)) return
+    activeJob.current = false
+    onActiveChange(false)
     release()
     onClose()
-  }, [onClose, release])
+  }, [job.phase, onActiveChange, onClose, release])
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -155,7 +168,7 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
         setDayPicker(null)
         return
       }
-      if (!activeJob.current) close()
+      close()
     }
     window.addEventListener("keydown", escape, true)
     return () => window.removeEventListener("keydown", escape, true)
@@ -220,6 +233,7 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
       return
     }
     const startedAt = performance.now()
+    lastProgressAt.current = startedAt
     const submitted = range
     release()
     activeJob.current = true
@@ -231,9 +245,12 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
     let headersAt: number | null = null
     try {
       const artifact = await fetchExportArtifact(apiFetch, submitted.from, submitted.to, ({ received, total }) => {
+        if (!mounted.current) return
+        lastProgressAt.current = performance.now()
         headersAt ??= performance.now()
         setJob({ phase: "downloading", range: submitted, received, startedAt, total })
       })
+      if (!mounted.current) return
       const seconds = ((headersAt ?? performance.now()) - startedAt) / 1_000
       writeLastExportSeconds(persistentStorage, seconds)
       setLastSeconds(seconds)
@@ -246,7 +263,10 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
       setJob({ phase: "ready", name: artifact.filename, seconds: Math.round((performance.now() - startedAt) / 1_000), size: artifact.blob.size })
     } catch (reason) {
       release()
+      if (!mounted.current) return
       if (reason instanceof ExportServerStateUnknownError) {
+        lastProgressAt.current = performance.now()
+        setNow(lastProgressAt.current)
         setJob({ phase: "unknown", range: submitted })
         return
       }
@@ -294,7 +314,8 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
           : job.phase === "unknown"
             ? t("export.error.server_state_unknown")
             : message ?? drafts.from.error ?? drafts.to.error ?? (orderError ? t("export.error.order") : null)
-  const closeLabel = job.phase === "unknown" ? t("export.close_unknown") : busy ? t("export.close_busy") : t("export.close")
+  const displayStatus = stalled ? `${status} · ${t("export.stalled_hint")}` : status
+  const closeLabel = canClose ? t("export.close") : job.phase === "unknown" ? t("export.close_unknown") : busy ? t("export.close_busy") : t("export.close")
   const problem = message !== null || job.phase === "unknown" || orderError || drafts.from.error !== null || drafts.to.error !== null
 
   const endpointRow = (endpoint: Endpoint) => {
@@ -344,7 +365,7 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
     </div>
   }
 
-  const content = <div className="export-scrim fixed inset-0 z-[1100] flex items-start justify-center bg-[var(--color-scrim)]" data-testid="export-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) close() }}>
+  const content = <div className="export-scrim fixed inset-0 z-[1100] flex items-start justify-center bg-[var(--color-scrim)]" data-testid="export-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget && canClose) close() }}>
     <section
       aria-busy={busy}
       aria-describedby={statusId}
@@ -362,7 +383,7 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
       <header className="flex min-h-10 flex-none items-center gap-2 border-b border-line3 px-3">
         <Download aria-hidden="true" className="flex-none text-fg3" size={14} />
         <h2 className="m-0 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-md font-semibold text-fg" id={titleId}>{t("export.title")}</h2>
-        <button aria-label={closeLabel} className="icon-button coarse:!h-11 coarse:!w-11" data-testid="export-close" disabled={busy} onClick={close} title={closeLabel} type="button"><X aria-hidden="true" size={14} /></button>
+        <button aria-label={closeLabel} className="icon-button coarse:!h-11 coarse:!w-11" data-testid="export-close" disabled={!canClose} onClick={close} title={closeLabel} type="button"><X aria-hidden="true" size={14} /></button>
       </header>
       <form aria-busy={busy} className="flex min-h-0 flex-col" data-testid="export-form" noValidate onSubmit={(event) => { void submit(event) }}>
         <fieldset className="m-0 grid gap-2 border-0 border-b border-line2 px-3 py-2.5" disabled={busy}>
@@ -392,7 +413,7 @@ export function ExportDialog({ availableHours, cursor, hour, initiator, locale, 
           <span className="text-fg4">{t("export.offline")}</span>
         </section>
         <footer className="flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
-          <span className={`export-status min-w-0 flex-1 font-sans text-sm ${problem ? "text-warn" : "text-fg2"}`} data-testid="export-status" id={statusId}>{status}</span>
+          <span className={`export-status min-w-0 flex-1 font-sans text-sm ${problem ? "text-warn" : "text-fg2"}`} data-testid="export-status" id={statusId}>{displayStatus}</span>
           <span aria-atomic="true" aria-live="polite" className="sr-only">{job.phase === "preparing" ? t("export.preparing.phase") : status ?? ""}</span>
           {job.phase === "ready" || job.phase === "handed"
             ? <>

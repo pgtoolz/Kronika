@@ -1,8 +1,9 @@
 import { Check, CircleHelp, Search, X } from "lucide-react"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { copyText } from "./clipboard"
+import { activePortalRoots, holdFocus, isolateBackground } from "./focus"
 import type { Translate } from "./help"
 import { parseSearch, searchFields, type SearchClause, type SearchError, type SearchExpr, type SearchSurface, withoutSearchClause } from "./search"
 
@@ -164,6 +165,16 @@ function SearchHelp({ onClose, surface, t }: { readonly onClose: () => void; rea
   const examples = searchExamples(surface)
   const dialog = useRef<HTMLElement>(null)
   const close = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const surface = dialog.current
+    if (surface === null) return
+    const release = isolateBackground([surface])
+    const stopHolding = holdFocus([surface], () => activePortalRoots([surface]))
+    return () => {
+      stopHolding()
+      release()
+    }
+  }, [])
   useEffect(() => { close.current?.focus() }, [])
   return <div className="fixed inset-0 z-[1100] flex items-start justify-end bg-[color-mix(in_srgb,var(--color-shadow)_34%,transparent)] p-2" data-testid="search-help" onKeyDown={(event) => {
     if (event.key === "Escape") { event.preventDefault(); onClose(); return }

@@ -257,6 +257,7 @@ export function Timeline({
   const totals = useMemo(() => markTotals(findings, hour), [findings, hour])
   const heroTone = selected?.key !== "health" || heroPoint === null ? undefined : heroPoint >= 80 ? "good" : heroPoint >= 50 ? "warning" : "critical"
   const diskTitle = diskPoint?.device === undefined ? "" : `${selectedReading} · ${diskPoint.device.major}:${diskPoint.device.minor}`
+  const diskDeviceName = diskPoint?.device === undefined ? "" : diskPoint.device.name ?? `${diskPoint.device.major}:${diskPoint.device.minor}`
   const laneStrip = useRef<HTMLDivElement>(null)
   // S6e: data-columns must survive a render, so the measured slot width lives
   // in state; the layout effect keeps it in step with the tile before paint.
@@ -384,9 +385,7 @@ export function Timeline({
   const clock = (at: number, hover = false) => {
     if (selectedEmpty || chartMode === "flat" || at < start || at > stop || stop <= start) return null
     const left = timeX(at)
-    return <span aria-hidden="true" className={hover ? "chart-clock chart-clock--hover" : "chart-clock"} style={{ left }}>
-      <time style={{ left: `max(0px, calc(var(--clock-start, 184px) - ${left}))` }}>{time.clock(at)}</time>
-    </span>
+    return <span aria-hidden="true" className={hover ? "chart-clock chart-clock--hover" : "chart-clock"} style={{ left }} />
   }
   const sample = sampleAtOrBefore(selected.series[0]?.points ?? [], cursor)
   const focusedBounds = recorded[0]?.scale === "focus" && chartStats.min !== null && chartStats.max !== null
@@ -398,10 +397,11 @@ export function Timeline({
   </>
   const chartHeadExtra = <>
     <label className="tile-lane-picker">
-      <select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} value={selected.key}>
+      <select aria-label={t("tile.lane")} data-testid="timeline-lane-select" onChange={(event) => setSelectedLane(event.currentTarget.value)} title={t(`lane.${selected.key}.help`)} value={selected.key}>
         {choices.map((lane) => <option key={lane.key} value={lane.key}>{t(`lane.${lane.key}.label`)}</option>)}
       </select>
     </label>
+    {diskDeviceName !== "" && <span className="tile__sub chart-device">{diskDeviceName}</span>}
     <span className="tile__legend" data-testid="tile-series-legend" data-tone={heroTone}>
       {heroParts?.map((part, index) => <span className="tile__legend-item" key={part.field}>
         <i aria-hidden="true" className="tile__dash" data-color={part.color} />
@@ -410,12 +410,10 @@ export function Timeline({
       </span>)}
     </span>
     {recorded.length === 1 && chartStats.min !== null && chartStats.max !== null && chartStats.mean !== null && <>
-      <span className="chart-samples" style={{ maxWidth: `max(0px, calc(${timeX(cursor)} - 264px))` }}>
+      <span className="chart-samples">
         {sample && <time title={time.timestamp(sample.timestamp)}>{t("table.sample")} {time.clock(sample.timestamp)}</time>}
       </span>
-      {hoverAt === null && <span className="chart-range" style={cursor > start + .7 * (stop - start)
-        ? { left: 346, width: `max(0px, calc(${timeX(cursor)} - 396px))` }
-        : { right: 10, width: `max(0px, min(100% - 350px, 100% - ${timeX(cursor)} - 54px))` }}>
+      {hoverAt === null && <span className="chart-range">
         <span>min {format(chartStats.min, selected.key, locale)} · avg {format(chartStats.mean, selected.key, locale)} · max {format(chartStats.max, selected.key, locale)}</span>
       </span>}
     </>}
@@ -435,7 +433,7 @@ export function Timeline({
             <CursorRow cursor={cursor} cursorTimes={cursorTimes} onCursor={onCursor} navigation={navigation} reading={selectedReading} t={t} />
           </>
         ) : (
-          <Tile kind="chart" title={t(`lane.${selected.key}.label`)} headExtra={chartHeadExtra} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t}  actions={diskTitle ? <span className="tile__sub">{diskTitle}</span> : undefined}>
+          <Tile kind="chart" title={t(`lane.${selected.key}.label`)} headExtra={chartHeadExtra} {...(threshold !== undefined ? { sub: t("chart.threshold", { value: format(threshold.below, selected.key, locale) }) } : {})} testid="tile-chart" t={t}>
             {chart}
             {hoverAt !== null && <span className="chart-preview-line" aria-hidden="true" style={{ left: timeX(hoverAt) }} />}
             {presentation === "preview" && <ThresholdStrip cursor={cursor} minutes={totals.minutes} hour={hour} range={axisWindow} t={t} />}

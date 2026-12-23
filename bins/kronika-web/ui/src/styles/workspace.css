@@ -115,6 +115,7 @@
   z-index: 96;
 }
 .inspector-maximized .inspector-splitter { display: none; }
+.inspector-maximized .inspector-hsplitter { display: none; }
 .inspector-maximized .inspector-body .uplot-figure {
   height: calc(100vh - 250px);
   height: calc(100dvh - 250px);
@@ -141,6 +142,22 @@
 }
 .inspector-splitter:hover,
 .inspector-splitter:focus-visible { background: var(--color-accent-line); outline: none; }
+.inspector-hsplitter {
+  background: transparent;
+  border: 0;
+  cursor: row-resize;
+  display: none;
+  height: 8px;
+  left: 0;
+  padding: 0;
+  position: absolute;
+  right: 0;
+  top: -4px;
+  touch-action: none;
+  z-index: 3;
+}
+.inspector-hsplitter:hover,
+.inspector-hsplitter:focus-visible { background: var(--color-accent-line); outline: none; }
 .inspector-head {
   align-items: center;
   border-bottom: 1px solid var(--color-line2);

@@ -313,7 +313,7 @@ test("first table settlement gates slow hour products without gating Process row
     app.indexOf('const [snapshotRequest, setSnapshotRequest]'),
     app.indexOf('if (backgroundTimeline === null || backgroundTimeline.segments.length === 0'),
   )
-  assert.match(foregroundSnapshotEffect, /\}, \[finishRefresh, foregroundKey, hour, snapshotReloadVersion, snapshotTarget\]\)/)
+  assert.match(foregroundSnapshotEffect, /\}, \[finishRefresh, error, foregroundKey, hour, snapshotReloadVersion, snapshotTarget\]\)/)
   assert.doesNotMatch(foregroundSnapshotEffect, /\[backgroundTimeline,/)
   assert.match(app, /enabled=\{processReadyHour === hour && foregroundReadyKey\.current === foregroundKey\}/)
   assert.match(summary, /if \(!enabled \|\| \(state\.hour === hour && state\.status !== "loading"\)\) return/)

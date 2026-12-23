@@ -11,6 +11,9 @@ const MIN_WIDTH = 320
 const MAX_WIDTH = 520
 const DEFAULT_WIDTH = 360
 const WIDTH_KEY = "kronika.inspector-width"
+const HEIGHT_KEY = "kronika.inspector-height"
+const MIN_HEIGHT = 180
+const MAX_HEIGHT = 560
 const DOCK_KEY = "kronika.activity-dock"
 const MOBILE_MODAL = "(max-width: 1000px)"
 
@@ -180,6 +183,24 @@ export function clampWidth(width: number): number {
   return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)))
 }
 
+export function clampHeight(height: number, max = MAX_HEIGHT): number {
+  const upper = Math.max(MIN_HEIGHT, Math.round(max))
+  return Math.max(MIN_HEIGHT, Math.min(upper, Math.round(height)))
+}
+
+export function defaultInspectorHeight(viewportHeight = typeof window === "undefined" ? 900 : window.innerHeight): number {
+  return Math.min(300, Math.max(218, Math.round(viewportHeight * 0.26)))
+}
+
+export function loadInspectorHeight(storage: Pick<Storage, "getItem">, fallback = defaultInspectorHeight()): number {
+  try {
+    const stored = Number.parseInt(storage.getItem(HEIGHT_KEY) ?? "", 10)
+    return Number.isFinite(stored) ? clampHeight(stored) : clampHeight(fallback)
+  } catch {
+    return clampHeight(fallback)
+  }
+}
+
 export function Inspector({
   dockable = false,
   chart,
@@ -207,6 +228,8 @@ export function Inspector({
 }) {
   const related = useContext(InspectorPortalContext)?.relatedTabs ?? []
   const [width, setWidth] = useState(() => loadInspectorWidth(persistentStorage))
+  const [height, setHeight] = useState(() => loadInspectorHeight(persistentStorage))
+  const [heightLimit, setHeightLimit] = useState(MAX_HEIGHT)
   const [maximized, setMaximized] = useState(false)
   const modal = useModalMode()
   const [dock, setDock] = useState<"bottom" | "right">(() => {
@@ -217,7 +240,11 @@ export function Inspector({
   const root = useRef<HTMLElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const resizeCleanup = useRef<(() => void) | null>(null)
-  const style = { "--inspector-width": `${width}px` } as CSSProperties
+  const heightCleanup = useRef<(() => void) | null>(null)
+  const effectiveHeight = clampHeight(height, heightLimit)
+  const heightLimitRef = useRef(heightLimit)
+  heightLimitRef.current = heightLimit
+  const style = { "--inspector-height": `${effectiveHeight}px`, "--inspector-width": `${width}px` } as CSSProperties
 
   // A resize can outlive the gesture when the panel closes or WebKit cancels
   // the pointer. The handler owns its listeners and releases them on unmount.
@@ -251,9 +278,38 @@ export function Inspector({
     }
   }, [])
 
+  // Measure the flex parent so a tall preference never overflows the frame or
+  // squashes the workspace above it; aria values follow the rendered height.
+  useLayoutEffect(() => {
+    if (dock !== "bottom" || !canDock) return
+    const parent = root.current?.parentElement
+    if (parent === null || parent === undefined) return
+    const update = () => setHeightLimit(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.round(parent.clientHeight - 148))))
+    update()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(update)
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [canDock, dock])
+
+  // Keep the preferred tab in props/URL, but display Detail while a related tab
+  // is unavailable (for example, before a companion snapshot loads or when a
+  // newly selected row lacks it). When the tab registers, it becomes active again.
+  const relatedAvailable = related.some((tab) => tab.id === panel)
+  const effectivePanel = panel === "chart" || relatedAvailable || (panel === "detail" && detailAvailable)
+    ? panel
+    : detailAvailable ? "detail" : panel
+
   useEffect(() => {
     try { persistentStorage.setItem(WIDTH_KEY, String(width)) } catch {}
   }, [width])
+
+  useEffect(() => {
+    try { persistentStorage.setItem(HEIGHT_KEY, String(height)) } catch {}
+  }, [height])
+
+  useEffect(() => () => { heightCleanup.current?.() }, [])
+  useEffect(() => () => { heightCleanup.current?.() }, [canDock, dock])
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -308,9 +364,40 @@ export function Inspector({
     resizeCleanup.current = finish
   }
 
+  const beginHeightResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    heightCleanup.current?.()
+    const handle = event.currentTarget
+    const pointerId = event.pointerId
+    const start = event.clientY
+    const initial = effectiveHeight
+    try { handle.setPointerCapture(pointerId) } catch {}
+    const move = (next: PointerEvent) => {
+      if (next.pointerId !== pointerId) return
+      setHeight(clampHeight(initial + start - next.clientY, heightLimitRef.current))
+    }
+    const finish = (next?: PointerEvent) => {
+      if (next !== undefined && next.pointerId !== pointerId) return
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", finish)
+      window.removeEventListener("pointercancel", finish)
+      handle.removeEventListener("lostpointercapture", finish)
+      try {
+        if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
+      } catch {}
+      heightCleanup.current = null
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", finish)
+    window.addEventListener("pointercancel", finish)
+    handle.addEventListener("lostpointercapture", finish)
+    heightCleanup.current = finish
+  }
+
   return <>
     <button aria-label={t("inspector.close")} className="inspector-scrim" onClick={onClose} type="button" />
-    <aside aria-label={t("inspector.title")} aria-modal={modal || undefined} className={`inspector${maximized ? " inspector-maximized" : ""}`} data-dock={canDock ? dock : undefined} data-panel={panel} data-testid="inspector" ref={root} role="dialog" style={style} tabIndex={-1}>
+    <aside aria-label={t("inspector.title")} aria-modal={modal || undefined} className={`inspector${maximized ? " inspector-maximized" : ""}`} data-dock={canDock ? dock : undefined} data-panel={effectivePanel} data-testid="inspector" ref={root} role="dialog" style={style} tabIndex={-1}>
       <button
         aria-label={t("inspector.resize")}
         aria-orientation="vertical"
@@ -327,11 +414,28 @@ export function Inspector({
         role="separator"
         type="button"
       />
+      <button
+        aria-label={t("inspector.resize_height")}
+        aria-orientation="horizontal"
+        aria-valuemax={heightLimit}
+        aria-valuemin={MIN_HEIGHT}
+        aria-valuenow={effectiveHeight}
+        className="inspector-hsplitter"
+        data-testid="inspector-height-splitter"
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Home" && event.key !== "End") return
+          event.preventDefault()
+          setHeight(event.key === "Home" ? MIN_HEIGHT : event.key === "End" ? heightLimit : clampHeight(effectiveHeight + (event.key === "ArrowUp" ? 16 : -16), heightLimit))
+        }}
+        onPointerDown={beginHeightResize}
+        role="separator"
+        type="button"
+      />
       <header className="inspector-head">
         <div className="inspector-tabs" role="tablist">
-          <button aria-selected={panel === "detail"} disabled={!detailAvailable} onClick={() => onPanel("detail")} role="tab" type="button">{t("inspector.detail")}</button>
-          <button aria-selected={panel === "chart"} onClick={() => onPanel("chart")} role="tab" type="button">{t("inspector.chart")}</button>
-          {related.map((tab) => <button aria-selected={panel === tab.id} data-testid={`inspector-tab-${tab.id}`} key={tab.id} onClick={() => onPanel(tab.id)} role="tab" type="button">{tab.label}</button>)}
+          <button aria-selected={effectivePanel === "detail"} disabled={!detailAvailable} onClick={() => onPanel("detail")} role="tab" type="button">{t("inspector.detail")}</button>
+          <button aria-selected={effectivePanel === "chart"} onClick={() => onPanel("chart")} role="tab" type="button">{t("inspector.chart")}</button>
+          {related.map((tab) => <button aria-selected={effectivePanel === tab.id} data-testid={`inspector-tab-${tab.id}`} key={tab.id} onClick={() => onPanel(tab.id)} role="tab" type="button">{tab.label}</button>)}
         </div>
         <strong title={title}>{title}</strong>
         <div className="flex flex-none items-center gap-1">
@@ -344,12 +448,12 @@ export function Inspector({
           <button aria-label={t("common.close")} className="inspector-close" onClick={onClose} type="button">×</button>
         </div>
       </header>
-      <div className="inspector-body" data-testid={`inspector-${panel}`} role="tabpanel">
+      <div className="inspector-body" data-testid={`inspector-${effectivePanel}`} role="tabpanel">
         {/* The detail stays mounted while the Chart tab is open: the selected
             entity's history section portals from it into the chart slot. */}
-        {detailAvailable && <div className={panel === "detail" ? "contents" : "hidden"}>{detail}</div>}
-        {(panel === "chart" || (!detailAvailable && related.every((tab) => tab.id !== panel))) && (entityChartAvailable && detailAvailable ? entityChart : chart)}
-        {related.map((tab) => panel === tab.id ? <RelatedSlot id={tab.id} key={tab.id} /> : null)}
+        {detailAvailable && <div className={effectivePanel === "detail" ? "contents" : "hidden"}>{detail}</div>}
+        {(effectivePanel === "chart" || (!detailAvailable && related.every((tab) => tab.id !== effectivePanel))) && (entityChartAvailable && detailAvailable ? entityChart : chart)}
+        {related.map((tab) => effectivePanel === tab.id ? <RelatedSlot id={tab.id} key={tab.id} /> : null)}
       </div>
     </aside>
   </>

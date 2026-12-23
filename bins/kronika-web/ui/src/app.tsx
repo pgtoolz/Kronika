@@ -3,7 +3,7 @@ import { Activity, ChartLine, CircleHelp, Download, LogOut, Moon, Plug, RotateCw
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { ProcessesActivity } from "./activity"
-import { pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type Source } from "./address"
+import { inspectorPanelForRow, pgSectionOf, readAddress, sourceOf, stepOf, viewOf, withoutViewReset, writeAddress, type InspectorPanel, type Source } from "./address"
 import {
   fieldNameForLocator,
   hourOf,
@@ -158,6 +158,8 @@ function App({ locale, onLocale, t }: {
   const [reportRange] = useState(() => KRONIKA_REPORT ? reportVisibleRange() : null)
   const initialAt = reportVisibleAt(opened.current.at, reportRange)
   const replaceReportAddress = useRef(true)
+  // Skip one address write right after popstate restoration so Back/Forward entries stay intact.
+  const skipPopstateKey = useRef<string | null>(null)
   const [cursor, setCursor] = useState(0)
   const neighborRequest = useRef<AbortController | null>(null)
   const [neighborPending, setNeighborPending] = useState(false)
@@ -398,6 +400,7 @@ function App({ locale, onLocale, t }: {
   }, [])
   const refreshProgressAt = useRef(0)
   const beginRefresh = useCallback(() => {
+    if (error !== null) return false
     // Recover a silent request without interrupting a long, progressing stream.
     if (refreshRequested.current && !refreshIsInactive(refreshProgressAt.current)) return false
     if (neighborRequest.current !== null || drawn.current === null || drawn.current !== selectedHour.current) return false
@@ -408,8 +411,21 @@ function App({ locale, onLocale, t }: {
     setRefreshing(true)
     setRefreshVersion((current) => current + 1)
     return true
-  }, [])
+  }, [error])
   const requestRefresh = beginRefresh
+  const retryLoad = useCallback(() => {
+    drawn.current = null
+    refreshRequested.current = false
+    refreshAwaitingSnapshot.current = false
+    pendingRefresh.current = null
+    setError(null)
+    setLoading(true)
+    if (followsLatest.current) {
+      wanted.current = null
+      setHour(null)
+    }
+    setRefreshVersion((version) => version + 1)
+  }, [])
   const chooseCursor = useCallback((next: number) => {
     neighborRequest.current?.abort()
     neighborRequest.current = null
@@ -425,7 +441,7 @@ function App({ locale, onLocale, t }: {
   useEffect(() => {
     const refresh = refreshRequested.current && hour !== null && drawn.current === hour
     if (!refresh) finishRefresh(false)
-    if (hour !== null && drawn.current === hour && !refresh) return
+    if (hour !== null && drawn.current === hour && backgroundTimeline !== null && !refresh) return
     const controller = new AbortController()
     const requestedHour = hour ?? reportLatestHour(reportRange)
     setRefreshFailed(false)
@@ -603,6 +619,11 @@ function App({ locale, onLocale, t }: {
       return
     }
     if (backgroundTimeline === null || backgroundTimeline.hour !== hour) {
+      if (error !== null) {
+        setSnapshotRequest({ target: snapshotTarget, phase: "missing" })
+        setDensePageState("idle")
+        return
+      }
       setSnapshotRequest(beginSnapshotRequest(snapshotTarget))
       setDensePageState("idle")
       return
@@ -729,7 +750,7 @@ function App({ locale, onLocale, t }: {
       action.load()
     }, foregroundReadyKey.current === foregroundKey ? 250 : 0)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [finishRefresh, foregroundKey, hour, snapshotReloadVersion, snapshotTarget])
+  }, [finishRefresh, error, foregroundKey, hour, snapshotReloadVersion, snapshotTarget])
   useEffect(() => {
     if (backgroundTimeline === null || backgroundTimeline.segments.length === 0
       || backgroundReadyHour !== backgroundTimeline.hour
@@ -764,7 +785,7 @@ function App({ locale, onLocale, t }: {
       .catch(() => {})
   }, [backgroundReadyHour, foregroundKey, hour, refreshReady])
   const automaticRefreshReady = useRef(refreshReady)
-  automaticRefreshReady.current = refreshReady
+  automaticRefreshReady.current = error === null && refreshReady
   const refreshSchedule = useRef<ReturnType<typeof scheduleRefresh> | null>(null)
   useEffect(() => {
     if (KRONIKA_REPORT || hour === null) return
@@ -896,6 +917,11 @@ function App({ locale, onLocale, t }: {
     }
     if (loading) return
     const destination = historyAddress(address, window.location.pathname)
+    const skipKey = skipPopstateKey.current
+    if (skipKey !== null) {
+      skipPopstateKey.current = null
+      if (stepOf(destination) === skipKey) return
+    }
     const replace = replaceReportAddress.current
     replaceReportAddress.current = false
     if (window.location.pathname + window.location.search === destination) return
@@ -942,11 +968,27 @@ function App({ locale, onLocale, t }: {
         setLoading(true)
         setCursor(0)
         setHour(null)
+      } else {
+        skipPopstateKey.current = stepOf(window.location.pathname + window.location.search)
+        followsLatest.current = true
+        wanted.current = null
+        setError(null)
+        const latestHour = availableHours.length === 0 ? hour : Math.max(...availableHours)
+        if (latestHour !== null && latestHour !== hour) {
+          setLoading(true)
+          setHour(latestHour)
+        } else if (latestHour !== null && backgroundTimeline !== null) {
+          setCursor(latestTimelineTimestamp(backgroundTimeline))
+        } else {
+          setLoading(true)
+          setCursor(0)
+          setHour(null)
+        }
       }
     }
     window.addEventListener("popstate", back)
     return () => window.removeEventListener("popstate", back)
-  }, [clearEntityContext, closeExport, reportRange])
+  }, [availableHours, backgroundTimeline, clearEntityContext, closeExport, hour, reportRange])
   const navigateRelation = useCallback((navigation: RelationNavigation) => {
     const nextSection = navigation.section === "pg_stat_user_tables" ? "tables" : "indexes"
     const crossing = nextSection !== pgSection
@@ -995,7 +1037,7 @@ function App({ locale, onLocale, t }: {
   }, [closeExport])
   const selectProcess = useCallback((row: DataRow) => {
     setSelectedKey(processKey(row))
-    setInspectorPanel("detail")
+    setInspectorPanel(inspectorPanelForRow)
   }, [])
   const selectFinding = useCallback((finding: Finding, grouped: readonly Finding[] = [finding], openSource = false) => {
     followsLatest.current = false
@@ -1069,14 +1111,14 @@ function App({ locale, onLocale, t }: {
     if (visibleSource === "events") setSelectedFinding(null)
   }
   const openChart = () => setInspectorPanel("chart")
-  const openPortalDetail = useCallback(() => setInspectorPanel((current) => current ?? "detail"), [])
+  const openPortalDetail = useCallback(() => setInspectorPanel(inspectorPanelForRow), [])
   const selectDetailKey = useCallback((key: string | null) => {
     setSelectedKey(key)
-    if (key !== null) setInspectorPanel("detail")
+    if (key !== null) setInspectorPanel(inspectorPanelForRow)
   }, [])
   const selectRelationDetail = useCallback((key: string | null) => {
     setRelationSelectedKey(key)
-    if (key !== null) setInspectorPanel("detail")
+    if (key !== null) setInspectorPanel(inspectorPanelForRow)
   }, [])
   // «Running» sessions open first wherever they were recorded; the other lanes stay one click away.
   const timelineActions = {
@@ -1122,14 +1164,14 @@ function App({ locale, onLocale, t }: {
       <div className="cursor-time max-[760px]:order-9">
         <span className="top-label max-[760px]:hidden">{t("top.cursor")}</span>
         <span data-testid="cursor-time" ref={cursorClock}>{cursor === 0 ? "—" : time.clock(cursor)}</span>
-        {cursorState === "loading" && <span className="ml-2.5 flex flex-none items-center gap-1.5 font-sans text-xs text-fg3" data-testid="cursor-behind" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none" />{t("status.updating")}</span>}
-        {!loading && cursorState === "missing" && <span className="cursor-missing ml-2 font-sans text-xs text-warn" data-testid="cursor-behind">{t("status.error")}</span>}
+        {error === null && cursorState === "loading" && <span className="ml-2.5 flex flex-none items-center gap-1.5 font-sans text-xs text-fg3" data-testid="cursor-behind" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none" />{t("status.updating")}</span>}
+        {error === null && !loading && cursorState === "missing" && <span className="cursor-missing ml-2 font-sans text-xs text-warn" data-testid="cursor-behind">{t("status.error")}</span>}
         {refreshFailed && <span>{t("refresh.error")}</span>}
       </div>
 
       <div className="top-actions">
         <button aria-label={t("inspector.open_chart")} aria-pressed={inspectorPanel === "chart"} className="pill-button text-fg2" data-testid="charts-toggle" onClick={openChart} title={t("inspector.open_chart")} type="button"><ChartLine aria-hidden="true" size={14} /><span>{t("inspector.chart")}</span></button>
-        {!KRONIKA_REPORT && <button aria-label={t("refresh.action")} className="icon-button" data-testid="refresh-action" disabled={refreshing || !refreshReady} onClick={requestRefresh} title={t("refresh.action")} type="button"><RotateCw aria-hidden="true" size={14} /></button>}
+        {!KRONIKA_REPORT && <button aria-label={t("refresh.action")} className="icon-button" data-testid="refresh-action" disabled={refreshing || (error === null && !refreshReady)} onClick={() => { if (error !== null) retryLoad(); else requestRefresh() }} title={t("refresh.action")} type="button"><RotateCw aria-hidden="true" size={14} /></button>}
         {!KRONIKA_REPORT && <button aria-expanded={exportOpen} aria-haspopup="dialog" aria-label={t("export.open")} className="inline-flex h-7 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border-0 bg-transparent px-2 font-sans text-sm font-medium text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45 max-[1180px]:w-7 max-[1180px]:px-0 coarse:h-11 coarse:min-w-11" data-testid="export-trigger" disabled={hour === null} onClick={() => { if (exportOpen) closeExport(); else { setExportRange((current) => current ?? (hour === null ? null : hourRange(hour))); setExportOpen(true); setMcpOpen(false); setHelpOpen(false) } }} ref={exportTrigger} title={t("export.open")} type="button"><Download aria-hidden="true" size={14} /><span className="max-[1400px]:hidden">{t("export.open")}</span></button>}
         <TimezoneSelect mode={time.mode} setMode={time.setMode} t={t} />
         <button aria-label={t("common.theme.switch")} className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} title={t(theme === "dark" ? "common.theme.light" : "common.theme.dark")} type="button">
@@ -1153,7 +1195,7 @@ function App({ locale, onLocale, t }: {
       </p>
       {!loading && error === null && hour !== null && <MobileControls disk={mobileDiskPoint?.device === undefined ? null : { label: mobileDiskPoint.device.name ?? `${mobileDiskPoint.device.major}:${mobileDiskPoint.device.minor}`, onOpen: () => timelineActions.disk(mobileDiskPoint) }} filtered={find !== ""} onOpenChart={openChart} onSearch={setMobileSearch} searchOpen={mobileSearch} t={t} />}
       {loading && <HourSkeleton locale={locale} progress={loadProgress} t={t} />}
-      {!loading && error !== null && <StateCard message={t("status.error")} />}
+      {!loading && error !== null && <StateCard message={t("status.error")} onRetry={retryLoad} retryLabel={t("refresh.action")} />}
       {!loading && error === null && hour !== null && <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} />}
     <div className="workspace-frame flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <section className={`workspace-view min-h-0 min-w-0 flex-1${stretchPostgres ? " pg-table-workspace flex flex-col overflow-hidden [&>.section-bar]:flex-none [&>.lensbar]:flex-none [&>[data-testid=table-paging]]:flex-none" : " overflow-auto"}${visibleSource === "processes" ? " process-workspace flex flex-col overflow-hidden" : ""}`}>
@@ -1208,10 +1250,11 @@ function App({ locale, onLocale, t }: {
   </main></TimelineActionsContext></TimelineRequestContext></CursorNavigationContext></DisplayTimeScope>
 }
 
-function StateCard({ message }: { readonly message: string }) {
+function StateCard({ message, onRetry, retryLabel }: { readonly message: string; readonly onRetry?: () => void; readonly retryLabel?: string }) {
   return <div className="grid min-h-[calc(100dvh-40px)] place-items-center p-4">
     <div className="w-full max-w-[620px] rounded-[var(--radius-md)] border border-line2 bg-s1 px-3 py-3" data-testid="state-card" role="alert">
       <div className="flex items-center gap-2 border-l-2 border-accent pl-2.5"><span className="text-xs uppercase tracking-[.1em] text-fg4">KRONIKA</span><h2 className="text-sm">{message}</h2></div>
+      {onRetry && retryLabel !== undefined && <button type="button" data-testid="state-card-retry" className="mt-3 min-h-8 rounded-[var(--radius-sm)] border border-line3 bg-s2 px-3 text-sm text-fg hover:bg-s3" onClick={onRetry}>{retryLabel}</button>}
     </div>
   </div>
 }

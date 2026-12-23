@@ -171,6 +171,17 @@ function responseErrorCode(detail: string): string | null {
   return null
 }
 
+export const EXPORT_CLOSE_GRACE_MS = 30_000
+
+// While an export is running (or its outcome is unknown) closing stays locked
+// during a grace window so a new request cannot duplicate a live server job.
+// Once the job is stalled past the window the user may close the dialog UI;
+// the server-side export gate still refuses concurrent builds.
+export function exportCloseAllowed(phase: string, idleMs: number, graceMs = EXPORT_CLOSE_GRACE_MS): boolean {
+  if (phase !== "preparing" && phase !== "downloading" && phase !== "unknown") return true
+  return idleMs >= graceMs
+}
+
 function safeHtmlFilename(value: string): boolean {
   return value.length > 0 && value.length <= 200
     && value !== "." && value !== ".."
