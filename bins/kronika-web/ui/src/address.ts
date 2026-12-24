@@ -48,6 +48,11 @@ export type View =
 
 type Lens = "generic" | "cpu" | "memory" | "disk" | "tree"
 export type Source = "host" | "processes" | "postgresql" | "events"
+
+// Switching rows keeps the Inspector tab the user chose; Detail opens only when closed.
+export function inspectorPanelForRow(current: InspectorPanel): InspectorPanel {
+  return current ?? "detail"
+}
 export type PgLens = "load" | "per_call" | "io" | "resources" | "stability" | "timing" | "identity"
   | "access" | "changes" | "maintenance" | "size_buffers" | "freeze"
   | "usage" | "low_activity" | "state"
@@ -64,7 +69,7 @@ const LENSES: readonly Lens[] = ["generic", "cpu", "memory", "disk", "tree"]
 const PG_LENSES: readonly PgLens[] = ["load", "per_call", "io", "resources", "stability", "timing", "identity", "access", "changes", "maintenance", "size_buffers", "freeze", "usage", "low_activity", "state"]
 const PG_LEVELS: readonly PgLevel[] = ["database", "schema", "tablespace", "object"]
 
-const TIMELINE_LANES = ["health", "cpu_busy", "cpu_stall", "memory", "io_stall", "disk_busy", "host_disk", "cg_cpu_share", "cg_cpu_cores", "cg_cpu_psi", "cg_memory", "cg_memory_bytes", "cg_io_psi", "pg_running", "pg_waiting", "pg_lock_waiting", "oldest_xact"]
+export const TIMELINE_LANES = ["health", "cpu_busy", "cpu_stall", "memory", "io_stall", "disk_busy", "host_disk", "cg_cpu_share", "cg_cpu_cores", "cg_cpu_psi", "cg_memory", "cg_memory_bytes", "cg_io_psi", "pg_running", "pg_waiting", "pg_lock_waiting", "oldest_xact"]
 
 export const DEFAULT_ADDRESS: Address = {
   at: null,
@@ -88,7 +93,8 @@ export const DEFAULT_ADDRESS: Address = {
 
 export function readAddress(search: string): Address {
   const parameters = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)
-  const at = Number.parseInt(parameters.get("at") ?? "", 10)
+  const atText = parameters.get("at") ?? ""
+  const at = /^\d+$/.test(atText) ? Number(atText) : Number.NaN
   const view = parameters.get("view")
   const lens = parameters.get("lens")
   const pgLens = parameters.get("pg_lens")

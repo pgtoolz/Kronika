@@ -12,7 +12,7 @@
   .top-actions > button, .top-actions .pill-button, .top-actions .timezone-select, .locale-switch > button { align-items: center; background: var(--color-panel); border: 1px solid var(--color-line-strong); border-radius: 5px; color: var(--color-fg2); display: inline-flex; font-size: 12.5px; gap: 5px; height: 28px; padding: 0 7px; }
   .top-actions > button svg, .top-actions .timezone-select svg { flex: none; }
   .top-actions > button:hover, .locale-switch > button:hover { background: var(--color-s3); color: var(--color-fg); }
-  .locale-switch > button[aria-pressed="true"], .top-actions [aria-pressed="true"] { background: color-mix(in srgb, var(--color-acc) 12%, var(--color-panel)); border-color: var(--color-acc); color: var(--color-acc); }
+  .locale-switch > button[aria-pressed="true"], .top-actions [aria-pressed="true"] { background: color-mix(in srgb, var(--color-acc) 12%, var(--color-panel)); border-color: var(--color-acc); color: var(--color-accent3); }
 }
 @media (max-width: 760px) { .pill-button { padding: 0 8px; } .pill-button > span { display: none; } .hour-trigger-date { display: none; } }
 .cursor-time { color: var(--color-fg-hi); font-size: 15px; }
@@ -52,11 +52,9 @@ button:disabled, select:disabled { cursor: default; }
 .timeline-shell .tile--chart .tile__title, .tile--chart.tile--collapsed .tile__value { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
 .tile--chart .tile-lane-picker { order: -1; flex: none; }
 .tile--chart .tile__legend { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.chart-clock { pointer-events: none; position: absolute; top: 0; bottom: 0; color: var(--color-pin); width: 1px; }
-.chart-clock time { position: absolute; top: 50%; transform: translate(-50%, -50%); font: 600 13px var(--font-mono); }
-.chart-clock::after { content: ""; position: absolute; left: -4px; bottom: 0; border: 4px solid transparent; border-top: 5px solid; border-bottom: none; }
+.chart-clock { pointer-events: none; position: absolute; bottom: 0; height: 7px; color: var(--color-pin); width: 1px; }
+.chart-clock::after { content: ""; position: absolute; left: -4px; top: 0; border: 4px solid transparent; border-top: 5px solid; border-bottom: none; }
 .chart-clock--hover { color: var(--color-fg3); }
-.chart-clock--hover time { font-weight: 400; font-size: 12px; }
 .tile--chart .tile__body { position: relative; }
 .chart-preview-line { position: absolute; top: 0; bottom: 4px; border-left: 1px dashed var(--color-fg3); pointer-events: none; z-index: 6; }
 .chart-action, .comparison select { background: var(--color-panel); border: 1px solid var(--color-line-strong); color: var(--color-fg2); border-radius: 4px; cursor: pointer; font: 500 12px var(--font-sans); padding: 2px 6px; min-height: 23px; }
@@ -68,13 +66,12 @@ button:disabled, select:disabled { cursor: default; }
 .record-fields dd { overflow-wrap: anywhere; font: 12px/1.5 var(--font-mono); }
 .record-fields dd :is(span,code) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-fields .process-load::after { display: none; }
-.chart-samples, .chart-range { color: var(--color-fg3); font: 11px var(--font-mono); white-space: nowrap; overflow: hidden; container-type: inline-size; }
-.tile--chart .tile__head:has(.chart-samples) { --clock-start: 225px; }
-.chart-samples { width: 116px; }
-.chart-range { position: absolute; text-align: right; }
-@container (max-width: 240px) { .chart-range > span { display: none; } }
-@container (max-width: 106px) { .chart-samples time { display: none; } }
-@container (max-width: 530px) { .chart-samples, .chart-range { display: none; } }
+.chart-samples, .chart-range { color: var(--color-fg3); font: 11px var(--font-mono); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-samples { flex: 0 1 auto; }
+.chart-range { flex: 0 1 auto; margin-left: auto; text-align: right; }
+.chart-device { flex: none; }
+@container (max-width: 640px) { .chart-samples { display: none; } }
+@container (max-width: 460px) { .chart-range { display: none; } }
 .comparison { margin: auto; width: min(96vw, 1700px); max-width: 98vw; padding: 0; border: 1px solid var(--color-line-strong); border-radius: 8px; background: var(--color-panel); color: var(--color-fg); }
 .comparison::backdrop { background: rgb(0 0 0 / .55); }
 .comparison header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--color-s2); padding: 8px 12px; }
@@ -90,11 +87,6 @@ button:disabled, select:disabled { cursor: default; }
   .comparison-data { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .comparison-data select { min-width: 0; }
   .comparison .comparison-plot .uplot-figure { height: 126px; }
-}
-.tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) { --clock-start: 550px; }
-.tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) .chart-clock--hover time { display: none; }
-@container (max-width: 680px) {
-  .tile--chart .tile__head:has(.tile__legend-item:nth-child(2), .tile__sub) .chart-clock time { display: none; }
 }
 .tile--chart .u-cursor-x { border-color: var(--color-fg3); }
 .marker-cluster-badge { display: flex; width: 100%; justify-content: center; }
@@ -164,5 +156,4 @@ button:disabled, select:disabled { cursor: default; }
 @container (max-width: 425px) {
   .tile--chart .tile__sub { font-size: 11px; }
   .tile--chart .tile-lane-picker select { max-width: 110px; }
-  .chart-clock time { display: none; }
 }

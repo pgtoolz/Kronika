@@ -55,6 +55,13 @@ test("a process row never leaks into a PostgreSQL address", () => {
   assert.equal(readAddress("view=pg.statements&row=1244346:1784523346370000").row, null)
 })
 
+test("partial numeric timestamps fall back instead of prefix parsing", () => {
+  for (const raw of ["123abc", "123.9", "1e3", "+123", "%20123", "0x10", "123%20abc"]) {
+    assert.equal(readAddress(`at=${raw}`).at, null, raw)
+  }
+  assert.equal(readAddress("at=1700000000000123").at, 1_700_000_000_000_123)
+})
+
 test("an unreadable value falls back instead of failing", () => {
   const address = readAddress("at=tomorrow&view=hostile.klingon&lens=quantum&sort=")
 

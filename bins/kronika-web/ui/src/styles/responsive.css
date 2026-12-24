@@ -216,6 +216,7 @@
    needs a wider box; a 44px overlay there would shadow the panel header tabs. */
 @media (hover: none), (pointer: coarse) {
   .inspector-splitter { touch-action: none; width: 16px; }
+  .inspector-hsplitter { touch-action: none; height: 16px; top: -8px; }
   .entity-head .column-grip { right: 0; touch-action: none; width: 16px; }
   .entity-head .column-grip::after {
     content: "";
