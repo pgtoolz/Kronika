@@ -163,7 +163,7 @@ impl EntryParent {
 
 /// Opaque capability for one unsupported entry found by a tolerant scan.
 ///
-/// Its raw name remains private so only [`WriterOwner`] can mutate it through
+/// Its raw name remains private so only [`crate::WriterOwner`] can mutate it through
 /// descriptor-relative, identity-checked operations.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ForeignEntry {

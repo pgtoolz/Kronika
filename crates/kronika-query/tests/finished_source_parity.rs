@@ -13,9 +13,9 @@ use kronika_format::DictLimits;
 use kronika_index::build_from_reader;
 use kronika_layout::{DataRoot, LayoutLimits, SegmentAddress, SegmentId};
 use kronika_query::snapshot::{
-    CurrentSnapshotQuery, FinderQuery, FinderResult, FinderSurface, PlainRowOut, ProcessRowOut,
-    RelationRow, SnapshotPoint, execute_current_plain, execute_current_relation, execute_os,
-    execute_plain, execute_processes, execute_relation,
+    CurrentSnapshotQuery, FinderOrder, FinderQuery, FinderResult, FinderSurface, PlainRowOut,
+    ProcessRowOut, RelationRow, SnapshotPoint, execute_current_plain, execute_current_relation,
+    execute_os, execute_plain, execute_processes, execute_relation,
 };
 use kronika_query::{
     CatalogRequest, DatasetSegment, EventsQuery, EventsRepresentation, EventsResult, Filter,
@@ -247,12 +247,12 @@ fn row_detail_result(dataset: Arc<dyn QueryDataset>, detail_ref: &str) -> RowDet
 }
 
 #[derive(Debug)]
-struct CountingRowDetailDataset {
+struct CountingDataset {
     inner: FinishedDataset<PosixSource>,
     opens: AtomicUsize,
 }
 
-impl QueryDataset for CountingRowDetailDataset {
+impl QueryDataset for CountingDataset {
     fn catalog(&self) -> Result<Box<dyn kronika_query::CapturedCatalog + '_>, QueryError> {
         self.inner.catalog()
     }
@@ -997,6 +997,58 @@ fn write_process_segment(root: &Path, segment_id: SegmentId, timestamp: i64, pid
     journal.reset().expect("reset process journal");
 }
 
+fn write_relation_segment(root: &Path, at: i64, datid: u32, seq_scan: i64, main_fork_bytes: i64) {
+    let data_root = DataRoot::open(root).expect("open relation data root");
+    let owner = data_root
+        .acquire_writer(LayoutLimits::default())
+        .expect("acquire relation writer");
+    let mut journal =
+        Journal::open(&owner, JournalConfig::default()).expect("open relation journal");
+    let mut interner = Interner::new(DictLimits::default());
+    let database = fixture_label(&mut interner, b"parity_database");
+    let schema = fixture_label(&mut interner, b"parity_schema");
+    let table = fixture_label(&mut interner, b"parity_table");
+    let mut buffers = SectionBuffers::new();
+    buffers
+        .push(PgStatUserTablesV1 {
+            datid,
+            seq_scan,
+            main_fork_bytes,
+            ..parity_table(at, database, schema, table)
+        })
+        .expect("relation row fits");
+    let dictionary = dict::encode(interner.window()).expect("encode relation dictionary");
+    let part = buffers
+        .flush(&dictionary)
+        .expect("encode relation rows")
+        .expect("nonempty relation rows");
+    let id = SegmentId::new(at).expect("relation segment ID");
+    journal.append(id, &part).expect("append relation rows");
+    write_segment(
+        &journal,
+        &owner,
+        SegmentAddress::new(id).expect("relation address"),
+    )
+    .expect("write relation segment");
+    journal.reset().expect("reset relation journal");
+}
+
+fn counting_relation_dataset() -> (tempfile::TempDir, Arc<CountingDataset>) {
+    let root = tempfile::tempdir().expect("relation fixture directory");
+    for (at, datid, scans, bytes) in [
+        (SEGMENT_ID, 1, 5, 100),
+        (SEGMENT_ID + 1_000_000, 2, 10, 200),
+        (SEGMENT_ID + 2_000_000, 2, 20, 300),
+    ] {
+        write_relation_segment(root.path(), at, datid, scans, bytes);
+    }
+    let dataset = Arc::new(CountingDataset {
+        inner: FinishedDataset::new(PosixSource::open(root.path()).expect("POSIX source")),
+        opens: AtomicUsize::new(0),
+    });
+    (root, dataset)
+}
+
 #[test]
 fn catalog_query_is_byte_identical_for_posix_and_embedded_finished_zms() {
     let segment_id = SegmentId::new(SEGMENT_ID).expect("explicit segment identity");
@@ -1468,7 +1520,7 @@ fn row_detail_uses_the_target_identity_predecessor_once_per_needed_segment() {
     write_process_segment(root.path(), unrelated, SEGMENT_ID + 1_000_010, 99, 100);
     write_process_segment(root.path(), anchor, SEGMENT_ID + 2_000_010, 41, 20);
 
-    let dataset = Arc::new(CountingRowDetailDataset {
+    let dataset = Arc::new(CountingDataset {
         inner: FinishedDataset::new(PosixSource::open(root.path()).expect("POSIX source")),
         opens: AtomicUsize::new(0),
     });
@@ -1482,7 +1534,7 @@ fn row_detail_uses_the_target_identity_predecessor_once_per_needed_segment() {
     )
     .detail_ref()
     .expect("process detail reference");
-    let dataset_for_query: Arc<dyn QueryDataset> = Arc::<CountingRowDetailDataset>::clone(&dataset);
+    let dataset_for_query: Arc<dyn QueryDataset> = Arc::<CountingDataset>::clone(&dataset);
     let result = row_detail_result(dataset_for_query, &detail_ref);
 
     assert_eq!(result.fields["utime"], serde_json::json!(5.0));
@@ -1490,6 +1542,107 @@ fn row_detail_uses_the_target_identity_predecessor_once_per_needed_segment() {
         dataset.opens.load(Ordering::Relaxed),
         3,
         "prepare opens the anchor once, then only the unrelated and matching predecessor segments"
+    );
+}
+
+#[test]
+fn current_gauge_relation_skips_archive_but_rate_keeps_predecessor() {
+    let (_root, dataset) = counting_relation_dataset();
+    let query = |field: &str| CurrentSnapshotQuery {
+        logical_name: "pg_stat_user_tables".to_owned(),
+        fields: vec![field.to_owned()],
+        order: Some(FinderOrder {
+            field: field.to_owned(),
+            direction: kronika_query::Order::Desc,
+        }),
+        group: Some(RelationGroup::Database),
+        limit: 10,
+    };
+    let context = QueryContext::new(Arc::<CountingDataset>::clone(&dataset), 0b11, false);
+    let gauge = execute_current_relation(&context, query("displayed_storage_bytes"), &|| false)
+        .expect("current gauge relation")
+        .expect("newest relation segment");
+
+    assert_eq!(dataset.opens.load(Ordering::Relaxed), 2);
+    assert_eq!(gauge.rows.len(), 1, "only the newest segment's datid");
+    let row = &gauge.rows[0];
+    assert_eq!(
+        row.key.json(RelationKind::Tables, RelationGroup::Database),
+        serde_json::json!({"datid": "2", "datname": "parity_database"})
+    );
+    assert_eq!(
+        row.metrics["displayed_storage_bytes"]
+            .as_ref()
+            .expect("storage gauge")
+            .json(),
+        serde_json::json!("300")
+    );
+    assert_eq!(row.from, None);
+    assert_eq!(row.to, Some(SEGMENT_ID + 2_000_000));
+
+    dataset.opens.store(0, Ordering::Relaxed);
+    let rate = execute_current_relation(&context, query("seq_scan"), &|| false)
+        .expect("current rate relation")
+        .expect("newest relation segment");
+    assert_eq!(rate.rows.len(), 1);
+    assert_eq!(
+        rate.rows[0].metrics["seq_scan"]
+            .as_ref()
+            .expect("scan rate")
+            .json(),
+        serde_json::json!(10.0)
+    );
+    assert_eq!(rate.rows[0].from, Some(SEGMENT_ID + 1_000_000));
+    assert!(
+        dataset.opens.load(Ordering::Relaxed) > 2,
+        "cumulative projection still opens its predecessor"
+    );
+}
+
+#[test]
+fn grouped_gauge_history_skips_archive_but_rate_keeps_predecessor() {
+    let (_root, dataset) = counting_relation_dataset();
+    let request = |field: &str| {
+        series_hour_request(
+            Window {
+                from: Some(SEGMENT_ID + 2_000_000),
+                to: Some(SEGMENT_ID + 2_000_000),
+            },
+            "pg_stat_user_tables",
+            vec![field.to_owned()],
+            vec![Filter {
+                column: "datid".to_owned(),
+                value: "2".to_owned(),
+            }],
+            Some(RelationGroup::Database),
+        )
+    };
+    let gauge = hour_bytes(
+        Arc::<CountingDataset>::clone(&dataset),
+        request("displayed_storage_bytes"),
+    );
+    let records = ndjson(&gauge);
+    let row = records
+        .iter()
+        .find(|record| record["record"] == "relation")
+        .expect("gauge history row");
+    assert_eq!(row["values"]["displayed_storage_bytes"], "300");
+    assert_eq!(row["sample_from"], serde_json::Value::Null);
+    assert_eq!(row["sample_to"], (SEGMENT_ID + 2_000_000).to_string());
+    assert_eq!(dataset.opens.load(Ordering::Relaxed), 3);
+
+    dataset.opens.store(0, Ordering::Relaxed);
+    let rate = hour_bytes(Arc::<CountingDataset>::clone(&dataset), request("seq_scan"));
+    let records = ndjson(&rate);
+    let row = records
+        .iter()
+        .find(|record| record["record"] == "relation")
+        .expect("rate history row");
+    assert_eq!(row["values"]["seq_scan"], 10.0);
+    assert_eq!(row["sample_from"], (SEGMENT_ID + 1_000_000).to_string());
+    assert!(
+        dataset.opens.load(Ordering::Relaxed) > 3,
+        "cumulative history still opens its predecessor"
     );
 }
 
@@ -1990,9 +2143,6 @@ fn selected_detail_uses_content_identity_across_segments() {
 
 #[path = "finished_source_parity/controller_continuity.rs"]
 mod controller_continuity;
-
-#[path = "finished_source_parity/encoded_lane_order.rs"]
-mod encoded_lane_order;
 
 #[path = "finished_source_parity/finder_cadence.rs"]
 mod finder_cadence;

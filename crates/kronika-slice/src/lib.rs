@@ -6,4 +6,7 @@
 
 mod slice;
 
-pub use slice::{RangeError, SliceError, SliceRange, SliceSummary, UtcSecond, slice_to_zms};
+pub use slice::{
+    RangeError, SliceCapture, SliceError, SliceRange, SliceSource, SliceSummary, UtcSecond,
+    slice_to_zms,
+};

@@ -231,6 +231,8 @@ function validateHtml(html, reportMode) {
       "/api/export",
       "/api/mcp-access",
       "/api/instance-label",
+      "/api/archive-sources",
+      "/api/archive-progress",
       "fetch(",
       "XMLHttpRequest",
       "WebSocket",

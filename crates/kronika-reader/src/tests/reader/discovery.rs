@@ -31,6 +31,14 @@ fn finished_segment_wins_over_the_same_active_generation() {
         "the active generation must not duplicate the finished segment"
     );
 
+    assert_eq!(
+        reader
+            .catalog_discovery()
+            .expect("compact scan")
+            .segment_bounds()
+            .collect::<Vec<_>>(),
+        vec![(address.id.get(), 100, 100)]
+    );
     let predecessor = reader
         .catalog_discovery()
         .expect("capture catalog scan")
@@ -60,6 +68,13 @@ fn active_segment_can_be_the_closest_catalog_predecessor() {
     assert_eq!(
         discovery.ranges().collect::<Vec<_>>(),
         vec![(100, 100), (200, 200)]
+    );
+    assert_eq!(
+        discovery.segment_bounds().collect::<Vec<_>>(),
+        vec![
+            (finished_address.id.get(), 100, 100),
+            (active_address.id.get(), 200, 200),
+        ]
     );
     let listing = discovery
         .segments_with_predecessor(300..=300)

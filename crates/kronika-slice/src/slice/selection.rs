@@ -4,10 +4,9 @@ use std::collections::BTreeMap;
 
 use arrow_array::{Array as _, BooleanArray, Int64Array, RecordBatch};
 use arrow_select::filter::filter_record_batch;
-use kronika_reader::{Reader, SegmentRef};
 use kronika_registry::{CodecError, ColumnType, Semantics, TypeContract, contract};
 
-use super::{MicrosRange, SliceError, is_dictionary};
+use super::{MicrosRange, SliceError, SliceSource, is_dictionary};
 
 #[derive(Debug)]
 pub(super) struct TypeSelection {
@@ -28,14 +27,14 @@ enum Boundary {
     },
 }
 
-pub(super) fn select_boundaries(
-    reader: &Reader,
-    references: &[SegmentRef],
+pub(super) fn select_boundaries<S: SliceSource>(
+    source: &S,
+    references: &[S::Segment],
     range: MicrosRange,
 ) -> Result<BTreeMap<u32, TypeSelection>, SliceError> {
     let mut selections = BTreeMap::new();
     for reference in references {
-        let segment = reader.open_segment(reference)?;
+        let segment = source.open(reference)?;
         for type_id in segment.type_ids() {
             if is_dictionary(type_id) {
                 continue;

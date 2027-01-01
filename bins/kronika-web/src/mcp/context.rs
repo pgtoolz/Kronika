@@ -31,7 +31,7 @@ pub(crate) fn call(
                 );
             }
         };
-    let dataset = match crate::query_adapter::NativeDataset::from_root(&config.data_root) {
+    let dataset = match crate::query_adapter::NativeDataset::from_config(config) {
         Ok(dataset) => Arc::new(dataset),
         Err(error) => return storage_error(&crate::api::ApiError::from(error)),
     };

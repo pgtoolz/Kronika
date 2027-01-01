@@ -1,12 +1,41 @@
-use super::*;
+use std::{path::Path, sync::Arc};
 
-use kronika_query::{ActiveCursor, SegmentBounds, SegmentSelection};
+use crate::{query_adapter::NativeDataset, tests::artifacts::SEGMENT_ID};
+use kronika_format::DictLimits;
+use kronika_layout::{DataRoot, LayoutLimits, SegmentAddress, SegmentId};
+use kronika_query::{
+    ActiveCursor, DatasetSegment, HourPart, HourRequest, QueryContext, QueryDataset, QueryError,
+    QueryRequest, SegmentBounds, SegmentSelection, Window, execute,
+};
+use kronika_reader::Reader;
 use kronika_registry::os_cgroup_context::OsCgroupContextV2;
 use kronika_registry::os_cgroup_cpu::OsCgroupCpuV3;
 use kronika_registry::os_cgroup_memory::OsCgroupMemoryV3;
+use kronika_registry::{
+    StrId, Ts, instance_metadata::InstanceMetadataV3, os_cpu::OsCpu,
+    pg_stat_activity::PgStatActivityV3,
+};
+use kronika_writer::{Interner, Journal, JournalConfig, SectionBuffers, dict, write_segment};
 
-#[path = "../../../../bins/kronika-web/src/query_adapter.rs"]
-mod query_adapter;
+fn fixture_label(interner: &mut Interner, value: &[u8]) -> StrId {
+    StrId(interner.intern(value).expect("intern fixture label").get())
+}
+
+fn hour_records(dataset: Arc<dyn QueryDataset>, request: HourRequest) -> Vec<serde_json::Value> {
+    let context = QueryContext::new(dataset, 0b11, false);
+    let execution = execute(&context, QueryRequest::Hour(request)).expect("prepare hour");
+    let mut records = Vec::new();
+    execution
+        .stream(&mut super::NativeSink {
+            emit: &mut |bytes: Vec<u8>| {
+                records.push(serde_json::from_slice(&bytes).expect("JSON record"));
+                true
+            },
+            cancelled: &|| false,
+        })
+        .expect("stream hour");
+    records
+}
 
 const fn at(seconds: i64) -> i64 {
     SEGMENT_ID + seconds * 1_000_000
@@ -253,13 +282,8 @@ fn encoded_overlap_orders_identities_and_preserves_deferred_host_cpu() {
         at(20),
         &lane_part(&[(20, b"A", 20_000_000)], false),
     );
-    let dataset = Arc::new(FinishedDataset::new(
-        PosixSource::open(directory.path()).expect("POSIX source"),
-    ));
-    let records = ndjson(&hour_bytes(
-        dataset,
-        lane_request(vec![at(10), at(20)], None),
-    ));
+    let dataset = Arc::new(NativeDataset::from_root(directory.path()).expect("production adapter"));
+    let records = hour_records(dataset, lane_request(vec![at(10), at(20)], None));
     assert_eq!(
         lane_values(&records, "cg_cpu_cores"),
         [(at(10), None), (at(20), Some(1.0)), (at(30), None)]
@@ -289,13 +313,8 @@ fn encoded_compact_segments_emit_pg_and_gauges_once() {
             &lane_part(&[(seconds, b"A", seconds * 1_000_000)], false),
         );
     }
-    let dataset = Arc::new(FinishedDataset::new(
-        PosixSource::open(directory.path()).expect("POSIX source"),
-    ));
-    let records = ndjson(&hour_bytes(
-        dataset,
-        lane_request(vec![at(10), at(20), at(30)], None),
-    ));
+    let dataset = Arc::new(NativeDataset::from_root(directory.path()).expect("production adapter"));
+    let records = hour_records(dataset, lane_request(vec![at(10), at(20), at(30)], None));
     assert_eq!(
         lane_values(&records, "cg_cpu_cores"),
         [(at(10), None), (at(20), Some(1.0)), (at(30), Some(1.0))]
@@ -347,9 +366,8 @@ fn encoded_active_prefix_reorders_after_validating_current_catalog_ids() {
             &lane_part(&[(10, b"A", 10_000_000)], false),
         )
         .expect("later admitted earlier observation");
-    let dataset: Arc<dyn QueryDataset> = Arc::new(
-        query_adapter::NativeDataset::from_root(directory.path()).expect("production adapter"),
-    );
+    let dataset: Arc<dyn QueryDataset> =
+        Arc::new(NativeDataset::from_root(directory.path()).expect("production adapter"));
     let catalog = dataset.catalog().expect("catalog");
     let mut listed = catalog
         .segments(SegmentSelection::new(SegmentBounds::all()))
@@ -377,7 +395,7 @@ fn encoded_active_prefix_reorders_after_validating_current_catalog_ids() {
         wal_position: position,
     });
     let request = lane_request(vec![at(0), active_id, at(20)], cursor);
-    let records = ndjson(&hour_bytes(Arc::clone(&dataset), request));
+    let records = hour_records(Arc::clone(&dataset), request);
     assert_eq!(
         lane_values(&records, "cg_cpu_cores"),
         [

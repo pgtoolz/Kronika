@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/kronika-layout",
+    "crates/kronika-archive",
     "crates/kronika-format",
     "crates/kronika-derive",
     "crates/kronika-registry",

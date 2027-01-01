@@ -288,7 +288,7 @@
     & > .top-actions { align-self: stretch; grid-column: 3; grid-row: 2; height: 32px; margin-left: 0; max-width: 42vw; overflow-x: auto; overflow-y: hidden; }
   }
   @media (max-width: 520px) {
-    & > [data-testid="hour-picker"] button:nth-child(2) { min-width: 102px; width: 102px; }
+    & > [data-testid="hour-picker"] button:nth-child(2) { min-width: 0; width: auto; padding-inline: 4px; gap: 4px; }
     & > .top-actions { max-width: calc(100vw - 236px); }
   }
 }

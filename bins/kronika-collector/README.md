@@ -62,6 +62,51 @@ and unrelated files are retained. If these still exceed the target,
 collection continues and logs `rotation_degraded`. Fixed mode also recounts
 files hourly to include new indexes created by web.
 
+### Object-storage archive
+
+The collector uploads closed ZMS files to S3 or Google Cloud Storage (GCS),
+newest first. It uses Google's native API for GCS. Neither Hub nor Web is required.
+
+| Option | Environment variable | Meaning |
+| --- | --- | --- |
+| `--archive-provider` | `KRONIKA_ARCHIVE_PROVIDER` | `s3` or `gcs`; unset disables archiving. |
+| `--archive-bucket` | `KRONIKA_ARCHIVE_BUCKET` | Name of an existing bucket. Required. |
+| `--archive-prefix` | `KRONIKA_ARCHIVE_PREFIX` | A separate prefix for each collector, such as `production/node-a`. Required. |
+| `--archive-region` | `KRONIKA_ARCHIVE_REGION` | Bucket region. Required for S3, invalid for GCS. |
+| `--archive-endpoint` | `KRONIKA_ARCHIVE_ENDPOINT` | URL of an S3-compatible service. Omit for AWS and GCS. |
+
+Use a relative prefix with `/` separators. The collector rejects empty components,
+`.` and `..`, backslashes, control characters and leading or trailing whitespace
+in each name. For `--archive-endpoint`, use an absolute URL without credentials,
+query or fragment. The collector puts the bucket name in the path. Use HTTPS
+except for local tests.
+
+If archive settings are incomplete or inconsistent, the collector logs
+`archive_disabled` with the reason and keeps collecting without uploading.
+
+- **S3:** the AWS SDK credential chain. Grant `s3:PutObject` and `s3:GetObject`.
+- **GCS:** Application Default Credentials. Grant `storage.objects.create` and `storage.objects.get`, plus `storage.objects.delete` to update `head.json.zst`.
+
+The collector never overwrites `<prefix>/YYYY/MM/DD/<SegmentId>.zms`. If the key
+already exists or the upload response is lost, the collector downloads the object
+and checks its size and SHA-256. A match counts as a successful upload. A mismatch
+is a conflict. The file size limit is 5 GiB. S3 uploads use a single `PutObject`.
+
+A file can reach the bucket before it appears in the [archive catalog](../../crates/kronika-archive/README.md).
+After a restart the collector resumes publication from `archive.pending`, a local
+journal limited to 128 entries and 1 MiB. The journal, WAL and `.idx` files stay
+on disk. [Web](../kronika-web/README.md#archive) only needs read access to the
+same prefix.
+
+Collection, rotation and shutdown never wait for uploads. If rotation removes
+a file before upload, the archive will have a gap. The collector never deletes
+objects from the bucket. Exclude `_index/` from ZMS expiration rules. If bucket
+versioning is enabled, set a separate retention period for old versions of
+`head.json.zst`.
+
+ZMS files are compressed but not encrypted. They may contain query text, logs
+and host data. Restrict access to the bucket and enable encryption.
+
 ### Collection mode
 
 | Option | Environment variable | Default | Values |
@@ -381,6 +426,53 @@ the peak physical memory occupied by the process in KiB.
 During container cgroup collection, `cgroup_discovery_finish` reports group/device counts, `elapsed_us`,
 process CPU `cpu_ticks` during acquisition and writing, and lifetime peak `rss_kib`.
 CPU ticks use the recorded `clock_ticks_per_sec`. Unavailable readings stay absent.
+
+## Archive checks
+
+The RustFS check requires Linux x86_64, the GNU Rust target, `curl`,
+`unzip`, `sha256sum`, `cmp` and Python 3 with `boto3`. It downloads a pinned
+RustFS 1.1.0 binary, verifies its SHA-256 and uses only loopback storage:
+
+```sh
+rustup target add x86_64-unknown-linux-gnu
+python3 -c 'import boto3'
+scripts/test-s3-archive.sh
+```
+
+The `s3-archive` CI job runs this script. It checks that the collector leaves
+conflicting objects intact and resumes uploads after an outage without restarting.
+Only ZMS files and the catalog should reach the bucket. The script also tests
+catalog recovery, Web reads and offline export. It deletes objects only in the
+disposable local RustFS instance.
+
+**AWS and GCS.** The following tests do not run automatically. Use a dedicated test
+bucket and configure AWS credentials or Google ADC. In addition to the collector's
+permissions, grant `s3:ListBucket` or `storage.objects.list`. Tests leave objects
+under `kronika-transport-<pid>-<nanoseconds>`. Delete them after inspection or
+set an expiration rule.
+
+For AWS, use a bucket in the `aws` partition with no dots in its name and specify
+its region:
+
+```sh
+export AWS_PROFILE=kronika-archive-test  # Optional; the standard AWS chain is used.
+export KRONIKA_S3_TEST_BUCKET=preallocated-bucket-without-dots
+export KRONIKA_S3_TEST_REGION=us-east-1
+unset KRONIKA_S3_TEST_ENDPOINT
+cargo test --locked --target x86_64-unknown-linux-gnu -p kronika-archive \
+  s3::tests::s3_contract_against_opt_in_aws \
+  -- --ignored --exact --nocapture
+```
+
+For GCS, configure ADC before running:
+
+```sh
+export KRONIKA_GCS_TEST_BUCKET=preallocated-gcs-test-bucket
+cargo test --locked --target x86_64-unknown-linux-gnu -p kronika-archive \
+  gcs::tests::gcs_contract_against_opt_in_bucket \
+  -- --ignored --exact --nocapture
+```
+
 
 ## Implementation
 

@@ -2,10 +2,8 @@
 
 [Русская версия](README.ru.md) · [Install](../../INSTALL.md)
 
-`kronika-web` lets you browse the history recorded by collector and read it
-through HTTP API and MCP. It reads the current journal (`active.wal`) and
-finished compressed files (`.zms`), and creates search indexes (`.idx`) in the
-same directory.
+`kronika-web` serves a collector recording through the browser, HTTP API and MCP.
+It reads the local directory, an [S3 or GCS archive](#archive), or both.
 
 [Storage failures and recovery](../../docs/storage-recovery.md) explains what
 happens after an abrupt stop or when a recording cannot be read.
@@ -20,7 +18,7 @@ Run `kronika-web --help` for all options and examples. Source: [config.rs](src/c
 
 | Option | Environment fallback | Default | Accepted value and meaning |
 | --- | --- | --- | --- |
-| `--storage-dir DIR` | `KRONIKA_STORAGE_DIR` | Required | Existing collector storage root containing `active.wal` and dated `YYYY/MM/DD/*.zms` files. Requires read/write access for `.idx` files and `.kronika-index.owner.lock`. |
+| `--storage-dir DIR` | `KRONIKA_STORAGE_DIR` | Required without an archive | Collector directory with `active.wal` and dated `YYYY/MM/DD/*.zms` files. Requires write access for `.idx` files and `.kronika-index.owner.lock`. |
 | `--listen IP:PORT` | `KRONIKA_WEB_LISTEN` | `127.0.0.1:8080` | IP address and port, including IPv6 as `[::1]:8080`. Hostnames are not accepted. Plain HTTP. |
 | `--sources SOURCES` | `KRONIKA_WEB_SOURCES` | `all` | `none`, `os`, `postgresql`, or `all`. Legacy bitsets also work: `0` neither, `1` OS, `2` PostgreSQL, `3` both. |
 | `--user USER` | `KRONIKA_WEB_USER` | Unset | Nonempty user name. |
@@ -64,12 +62,46 @@ accept the browser session cookie.
 For local access or a reverse proxy on the same machine, use
 `--listen 127.0.0.1:8080`, which is also the default when unset.
 
+## Archive
+
+Use the [collector's](../kronika-collector/README.md#object-storage-archive) bucket and prefix.
+Web needs read access to `_index/` and ZMS objects and never writes to the bucket.
+Credentials come from the AWS chain or Google Application Default Credentials.
+
+```sh
+kronika-web --archive-provider s3 --archive-bucket recordings \
+  --archive-prefix production/node-a --archive-region eu-west-1 \
+  --cache-dir /var/cache/kronika-web
+```
+
+For GCS, use `--archive-provider gcs` and omit `--archive-region` and `--archive-endpoint`.
+The optional endpoint is for S3-compatible services. Add `--storage-dir` to read
+both sources; unset `KRONIKA_STORAGE_DIR` for archive-only mode. Web archive
+options use `KRONIKA_WEB_ARCHIVE_*` (for example, `KRONIKA_WEB_ARCHIVE_BUCKET`),
+not the collector's variables.
+
+Local ZMS and WAL take precedence over cache and archive. The catalog
+refreshes in the background. The calendar shows each hour's source without
+downloading ZMS. Queries and exports download missing files to disk, including
+earlier samples used to calculate rates. Downloads report bytes and file counts.
+If cloud storage is unavailable, local and unexpired cached files remain readable
+after a restart.
+
+| Option | Environment fallback | Default | Meaning |
+| --- | --- | --- | --- |
+| `--cache-dir` | `KRONIKA_WEB_CACHE_DIR` | Required with an archive | Private writable directory outside collector storage. One Web process per archive cache. |
+| `--cache-max-bytes` | `KRONIKA_WEB_CACHE_MAX_BYTES` | `1073741824` | Combined limit for cached ZMS, indexes and reserved downloads. All files needed together must fit. |
+| `--cache-max-age` | `KRONIKA_WEB_CACHE_MAX_AGE` | `3600` | Idle seconds before eviction; space pressure evicts unused files earlier. |
+| `--archive-max-downloads` | `KRONIKA_WEB_ARCHIVE_MAX_DOWNLOADS` | `4` | Concurrent downloads across requests, `1`–`16`. |
+
 ## Endpoints
 
 | Route | Methods | Contract |
 | --- | --- | --- |
 | `/` | `GET`, `HEAD` | Embedded browser interface. |
 | `/auth/session` | `GET`, `POST`, `DELETE` | Check, create from Basic credentials, or clear a browser session. Cookies receive `Secure` over HTTPS. |
+| `/api/archive-sources` | `GET` | Archive status and UTC hour ranges by source: local, cache or remote. |
+| `/api/archive-progress?from=…&to=…` | `GET` | Ready, downloading and total archive bytes and files for inclusive Unix microsecond bounds. |
 | `/api/export?from=<unix_second>&to=<unix_second>` | `GET` | HTML attachment for inclusive whole-second bounds. |
 | `/api/snapshot/neighbor` | `GET` | Previous/next recorded timestamp for the requested sections. See below. |
 | Other `/api/*` | `GET` | JSON/NDJSON resources for recorded data. |

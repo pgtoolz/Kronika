@@ -14,6 +14,7 @@ journal bytes; `kronika-writer` encodes sections and writes final segments.
 ```text
 DATA_ROOT/
 ├── active.wal
+├── archive.pending
 ├── seal.seed
 ├── .kronika-writer.owner.lock
 ├── .kronika-index.owner.lock
@@ -41,6 +42,10 @@ data and uses the same stem. An IDX can be rebuilt from its ZMS.
 `KRNJNL1\0`. Its header stores the active `SegmentId`.
 `kronika-layout` controls access to the file, while `kronika-format` defines
 its bytes and `kronika-writer` implements its lifecycle.
+
+`archive.pending` stores archive recovery state for one destination and is
+replaced atomically through `archive.pending.tmp`. It is separate from WAL and
+removed when no operation is pending.
 
 `seal.seed` is a 16-byte control file holding the persistent random seed for
 age-driven segment closing. Collector creates it from OS randomness under

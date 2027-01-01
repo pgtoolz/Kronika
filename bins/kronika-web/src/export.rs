@@ -1,8 +1,8 @@
 //! Authenticated construction and bounded delivery of standalone HTML exports.
+mod source;
 
 use std::fs::File;
 use std::io::{self, BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,15 +10,17 @@ use chrono::{DateTime, Utc};
 use http_body_util::BodyExt as _;
 use hyper::Response;
 use hyper::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue, VARY};
-use kronika_reader::{Reader, ReaderError};
+use kronika_reader::ReaderError;
 use kronika_report::{HtmlReportError, ReportTimeRange, write_html_from_file_with_segment_id};
 use kronika_slice::{SliceError, SliceRange, UtcSecond, slice_to_zms};
 use tokio::sync::{Semaphore, mpsc};
 
 use crate::api::CachePolicy;
 use crate::body::{BODY_CHANNEL_CAPACITY, BodyError, BodyItem, ChannelBody, ChunkWriter, WebBody};
+use crate::config::Config;
 use crate::response::{common_headers, refused};
 use crate::route::RouteError;
+use source::ExportSource;
 
 // Buffer report output on disk without retaining the full HTML export in memory.
 const FILE_BUFFER_BYTES: usize = 64 * 1_024;
@@ -148,13 +150,9 @@ impl ExportError {
     }
 }
 
-pub(crate) async fn response(
-    data_root: PathBuf,
-    range: SliceRange,
-    gate: Arc<Semaphore>,
-) -> Response<WebBody> {
-    response_with(gate, move || {
-        let (prepared, preparation) = build(&data_root, range)?;
+pub(crate) async fn response(config: Arc<Config>, range: SliceRange) -> Response<WebBody> {
+    response_with(Arc::clone(&config.export_gate), move || {
+        let (prepared, preparation) = build(&config, range)?;
         eprintln!("kronika-web: export_prepared {preparation}");
         Ok(prepared)
     })
@@ -197,18 +195,17 @@ fn export_failure(error: &ExportError) -> Response<WebBody> {
 }
 
 fn build(
-    data_root: &Path,
+    config: &Config,
     range: SliceRange,
 ) -> Result<(PreparedExport, ExportPreparation), ExportError> {
     let total_started = Instant::now();
-    let open_started = Instant::now();
-    let reader = Reader::open(data_root).map_err(ExportError::Reader)?;
-    let open = open_started.elapsed();
+    let source = ExportSource::from_config(config).map_err(ExportError::Reader)?;
+    let open = total_started.elapsed();
 
     let slice_started = Instant::now();
     let mut html = tempfile::tempfile().map_err(ExportError::Temporary)?;
     let mut zms = tempfile::tempfile().map_err(ExportError::Temporary)?;
-    let summary = slice_to_zms(&reader, range, &mut html, &mut zms).map_err(ExportError::Slice)?;
+    let summary = slice_to_zms(&source, range, &mut html, &mut zms).map_err(ExportError::Slice)?;
     zms.flush().map_err(ExportError::Temporary)?;
     let zms_len = zms.metadata().map_err(ExportError::Temporary)?.len();
     if zms_len != summary.bytes_written {

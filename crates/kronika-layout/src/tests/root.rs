@@ -1,3 +1,5 @@
+#[path = "root/archive_pending.rs"]
+mod archive_pending;
 #[path = "root/discovery.rs"]
 mod discovery;
 #[path = "root/ownership.rs"]

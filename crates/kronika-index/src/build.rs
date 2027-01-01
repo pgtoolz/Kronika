@@ -162,8 +162,7 @@ impl From<ReaderError> for BuildError {
 
 #[cfg(feature = "posix")]
 fn predecessor_health_seed(
-    reader: &Reader,
-    predecessor: Option<&SegmentRef>,
+    predecessor: Option<&Segment>,
     requested: &[SeriesKey],
 ) -> Result<HealthSeed, BuildError> {
     let needs_os = requested
@@ -177,11 +176,10 @@ fn predecessor_health_seed(
     };
     let has_psi = predecessor
         .sections()
-        .iter()
-        .any(|section| section.type_id == OS_PSI_TYPE_ID);
-    let has_metadata = predecessor.sections().iter().any(|section| {
+        .any(|(type_id, _section)| type_id == OS_PSI_TYPE_ID);
+    let has_metadata = predecessor.sections().any(|(type_id, _section)| {
         matches!(
-            section.type_id,
+            type_id,
             INSTANCE_METADATA_TYPE_ID | INSTANCE_METADATA_V3_TYPE_ID | INSTANCE_METADATA_V4_TYPE_ID
         )
     });
@@ -189,10 +187,10 @@ fn predecessor_health_seed(
         return Ok(HealthSeed::default());
     }
 
-    let segment = reader.open_segment(predecessor)?;
-    let metadata_projection = metadata_projection(&segment)?;
+    let segment = predecessor;
+    let metadata_projection = metadata_projection(segment)?;
     let capacity = postgres_capacity(
-        &segment,
+        segment,
         metadata_projection.filter(|_| needs_capacity),
         None,
     )?;
@@ -206,12 +204,12 @@ fn predecessor_health_seed(
             })
     });
     let os = if needs_os && has_psi {
-        last_stall_snapshot(&segment, metadata_projection.as_ref())?
+        last_stall_snapshot(segment, metadata_projection.as_ref())?
     } else {
         None
     };
     let postgres = if needs_postgres && has_metadata {
-        let metadata = health_metadata(&segment, metadata_projection.as_ref())?;
+        let metadata = health_metadata(segment, metadata_projection.as_ref())?;
         if metadata.postgresql_enabled == Some(true) {
             let mut activity = BTreeMap::<u32, Vec<ActiveBackendPoint>>::new();
             for type_id in segment
@@ -220,7 +218,7 @@ fn predecessor_health_seed(
             {
                 activity.insert(
                     type_id,
-                    active_backend_points(&active_backend_samples(&segment, type_id)?),
+                    active_backend_points(&active_backend_samples(segment, type_id)?),
                 );
             }
             postgres_health_points(&metadata, &combined_active_points(&activity), &capacity)
@@ -310,6 +308,13 @@ pub fn build_selected(segment: &Segment, requested: &[SeriesKey]) -> Result<Inde
     Ok(index)
 }
 
+/// Start of the time range used to detect findings for this segment.
+#[cfg(feature = "posix")]
+#[must_use]
+pub fn history_window_start(segment: &Segment) -> i64 {
+    FindingBuilder::new(segment, &[]).window_start()
+}
+
 /// Build the complete index while reading earlier finished ZMS through the
 /// same production reader when a comparison needs prior values.
 ///
@@ -333,31 +338,59 @@ pub(crate) fn build_selected_from_reader(
     segment: &Segment,
     requested: &[SeriesKey],
 ) -> Result<Index, BuildError> {
-    let mut finder = FindingBuilder::new(segment, requested);
+    let finder = FindingBuilder::new(segment, requested);
     let listing = reader
         .catalog_discovery()?
         .segments_with_predecessor(finder.window_start()..segment_ref.min_ts())?;
-    let predecessor = listing
+    let mut history = Vec::with_capacity(listing.segments.len());
+    for prior in listing
         .segments
+        .into_iter()
+        .filter(|prior| prior.kind() == SegmentKind::Finished)
+    {
+        history.push(reader.open_segment(&prior)?);
+    }
+    build_selected_from_history(segment, requested, history)
+}
+
+/// Build an index using the supplied history instead of scanning a directory.
+/// Include segments from [`history_window_start`] up to `segment.min_ts()`
+/// and the closest segment before that window.
+///
+/// # Errors
+///
+/// Fails if a segment can't be read or its rows or dictionary can't be decoded.
+#[cfg(feature = "posix")]
+pub fn build_from_history(segment: &Segment, history: Vec<Segment>) -> Result<Index, BuildError> {
+    let requested = keys(segment);
+    build_selected_from_history(segment, &requested, history)
+}
+
+#[cfg(feature = "posix")]
+fn build_selected_from_history(
+    segment: &Segment,
+    requested: &[SeriesKey],
+    history: Vec<Segment>,
+) -> Result<Index, BuildError> {
+    let mut finder = FindingBuilder::new(segment, requested);
+    let predecessor = history
         .iter()
         .filter(|prior| prior.kind() == SegmentKind::Finished)
         .max_by_key(|prior| (prior.max_ts(), prior.id()));
-    let health_seed = predecessor_health_seed(reader, predecessor, requested)?;
+    let health_seed = predecessor_health_seed(predecessor, requested)?;
     // Include one segment before the 15-minute comparison window.
-    let mut priors: Vec<_> = listing
-        .segments
+    let mut priors: Vec<_> = history
         .into_iter()
         .filter(|prior| prior.kind() == SegmentKind::Finished)
         .filter(|prior| finder.needs(prior))
         .collect();
-    priors.sort_by_key(SegmentRef::min_ts);
+    priors.sort_by_key(Segment::min_ts);
     let inside = priors
         .iter()
         .position(|prior| prior.max_ts() >= finder.window_start())
         .unwrap_or(priors.len());
     let from = inside.saturating_sub(1);
-    for prior_ref in priors.drain(from..) {
-        let prior = reader.open_segment(&prior_ref)?;
+    for prior in priors.drain(from..) {
         finder.observe_prior(&prior)?;
     }
     let mut active_samples = BTreeMap::new();

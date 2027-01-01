@@ -69,6 +69,16 @@ import { hourRange, rangeOnHour } from "./export-range"
 import { HelpPanel, versionLabel, type Translate } from "./help"
 import { useHistoryRequest } from "./history-request"
 import { HourPicker } from "./hour-picker"
+import {
+  archiveErrorKey,
+  catalogNotReady,
+  hourSourceMap,
+  latestSourceHour,
+  loadArchiveSources,
+  mergeArchiveHours,
+  useArchiveProgress,
+  type ArchiveSources,
+} from "./archive"
 import { HourSkeleton, type LoadProgress } from "./hour-skeleton"
 import { Inspector, InspectorPortalProvider, InspectorRelatedPortal } from "./inspector"
 import { keyboardTargetOwnsArrows, overlayShortcut } from "./keyboard"
@@ -205,6 +215,22 @@ function App({ locale, onLocale, t }: {
   const [currentSnapshot, setCurrentSnapshot] = useState<CurrentSnapshot>(EMPTY_CURRENT_SNAPSHOT)
   const pgPresent = hasPostgresTelemetry(timelineData)
   const [loading, setLoading] = useState(true)
+  const [archiveSources, setArchiveSources] = useState<ArchiveSources | null>(null)
+  const [archiveSourcesVersion, setArchiveSourcesVersion] = useState(0)
+  const [loadCancelled, setLoadCancelled] = useState(false)
+  const [catalogWaiting, setCatalogWaiting] = useState(false)
+  const [catalogUnavailable, setCatalogUnavailable] = useState(false)
+  const hourLoadController = useRef<AbortController | null>(null)
+  const archiveEnabled = !KRONIKA_REPORT && archiveSources?.archive.enabled === true
+  const archiveLatestHour = useMemo(() => archiveEnabled ? latestSourceHour(archiveSources.hours) : null, [archiveEnabled, archiveSources])
+  const archiveTargetHour = hour ?? archiveLatestHour
+  const archiveProgressState = useArchiveProgress(archiveEnabled, archiveTargetHour, loading && !loadCancelled)
+  const archiveSourcesRef = useRef(archiveSources)
+  archiveSourcesRef.current = archiveSources
+  const archiveProgressRef = useRef(archiveProgressState.progress)
+  archiveProgressRef.current = archiveProgressState.progress
+  const archiveProgressFailedRef = useRef(archiveProgressState.failed)
+  archiveProgressFailedRef.current = archiveProgressState.failed
   const [loadProgress, setLoadProgress] = useState<LoadProgress | undefined>(undefined)
   const loadThrottle = useRef(0)
   const [error, setError] = useState<string | null>(null)
@@ -388,6 +414,7 @@ function App({ locale, onLocale, t }: {
       }))
       setBackgroundTimeline(pending.timeline)
       if (!foregroundAlreadyLoaded) setSnapshotReloadVersion((version) => version + 1)
+      setArchiveSourcesVersion((version) => version + 1)
     } else if (pending !== null) {
       setSegments(pending.previousSegments)
       setCursor(pending.previousCursor)
@@ -413,12 +440,29 @@ function App({ locale, onLocale, t }: {
     return true
   }, [error])
   const requestRefresh = beginRefresh
+  const cancelLoad = useCallback(() => {
+    hourLoadController.current?.abort()
+    hourLoadController.current = null
+    if (selectedHour.current !== null) followsLatest.current = false
+    refreshRequested.current = false
+    refreshAwaitingSnapshot.current = false
+    pendingRefresh.current = null
+    setRefreshing(false)
+    setCatalogWaiting(false)
+    setCatalogUnavailable(false)
+    setLoadCancelled(true)
+    setLoading(false)
+    setError(null)
+  }, [])
   const retryLoad = useCallback(() => {
     drawn.current = null
     refreshRequested.current = false
     refreshAwaitingSnapshot.current = false
     pendingRefresh.current = null
     setError(null)
+    setLoadCancelled(false)
+    setCatalogWaiting(false)
+    setCatalogUnavailable(false)
     setLoading(true)
     if (followsLatest.current) {
       wanted.current = null
@@ -439,10 +483,32 @@ function App({ locale, onLocale, t }: {
     clearEntityContext()
   }, [clearEntityContext, hour])
   useEffect(() => {
+    if (KRONIKA_REPORT) return
+    const controller = new AbortController()
+    loadArchiveSources(controller.signal).then((next) => {
+      if (!controller.signal.aborted) setArchiveSources(next?.archive.enabled === true ? next : null)
+    }).catch(() => {
+      // A failed refresh shouldn't erase the calendar's source labels.
+    })
+    return () => controller.abort()
+  }, [archiveSourcesVersion, refreshVersion])
+  const archiveCatalogPending = archiveEnabled && (archiveSources?.archive.catalog === "waiting" || archiveSources?.archive.catalog === "refreshing")
+  useEffect(() => {
+    if (!archiveCatalogPending) return
+    const timer = setInterval(() => setArchiveSourcesVersion((version) => version + 1), 2_000)
+    return () => clearInterval(timer)
+  }, [archiveCatalogPending])
+  useEffect(() => {
+    const status = archiveProgressState.progress?.archive
+    if (status !== undefined) setArchiveSources((current) => current === null || current.archive === status ? current : { ...current, archive: status })
+  }, [archiveProgressState.progress])
+  useEffect(() => {
+    if (error !== null || loadCancelled) return
     const refresh = refreshRequested.current && hour !== null && drawn.current === hour
     if (!refresh) finishRefresh(false)
     if (hour !== null && drawn.current === hour && backgroundTimeline !== null && !refresh) return
     const controller = new AbortController()
+    hourLoadController.current = controller
     const requestedHour = hour ?? reportLatestHour(reportRange)
     setRefreshFailed(false)
     if (!refresh) {
@@ -451,6 +517,9 @@ function App({ locale, onLocale, t }: {
       setLoading(true)
       setRefreshing(false)
       setError(null)
+      setLoadCancelled(false)
+      setCatalogUnavailable(false)
+      setCatalogWaiting(false)
       setLoadProgress({ received: 0, startedAt: Date.now() * 1_000, lastSeconds: readLastLoadSeconds() })
     }
     const loadStartedAt = Date.now() * 1_000
@@ -466,6 +535,15 @@ function App({ locale, onLocale, t }: {
       setLoadProgress((current) => current === undefined ? current : { ...current, received })
     }, reportRange).then((timeline) => {
       if (controller.signal.aborted) return
+      if (!refresh && timeline.segments.length === 0) {
+        const archiveStatus = archiveProgressRef.current?.archive ?? archiveSourcesRef.current?.archive
+        if (catalogNotReady(archiveStatus) && !archiveProgressFailedRef.current) {
+          setCatalogWaiting(true)
+          setArchiveSourcesVersion((version) => version + 1)
+          return
+        }
+      }
+      setCatalogWaiting(false)
       const asked = wanted.current
       wanted.current = null
       const latest = reportVisibleCursor(latestTimelineTimestamp(timeline), reportRange)
@@ -490,6 +568,7 @@ function App({ locale, onLocale, t }: {
         setTimelineData(hourOf(timeline))
         setBackgroundTimeline(timeline)
         setSnapshotReloadVersion((version) => version + 1)
+        setArchiveSourcesVersion((version) => version + 1)
         setCurrentSnapshot(EMPTY_CURRENT_SNAPSHOT)
         followsLatest.current = asked === null || floorHour(asked) !== timeline.hour
         setCursor(followsLatest.current ? latest : asked ?? latest)
@@ -516,8 +595,26 @@ function App({ locale, onLocale, t }: {
       setError(reason instanceof Error ? reason.message : String(reason))
       setLoading(false)
     })
-    return () => controller.abort()
-  }, [finishRefresh, hour, refreshVersion, reportRange])
+    return () => {
+      controller.abort()
+      if (hourLoadController.current === controller) hourLoadController.current = null
+    }
+  }, [error, finishRefresh, hour, loadCancelled, refreshVersion, reportRange])
+  useEffect(() => {
+    if (!catalogWaiting) return
+    const archiveStatus = archiveProgressState.progress?.archive ?? archiveSources?.archive
+    if (archiveProgressState.failed && catalogNotReady(archiveStatus)) {
+      setCatalogWaiting(false)
+      setCatalogUnavailable(true)
+      setError("archive_progress_unavailable")
+      setLoading(false)
+      return
+    }
+    if (archiveStatus !== undefined && !catalogNotReady(archiveStatus)) {
+      setCatalogWaiting(false)
+      setRefreshVersion((version) => version + 1)
+    }
+  }, [archiveProgressState.failed, archiveProgressState.progress, archiveSources, catalogWaiting])
   const [snapshotRequest, setSnapshotRequest] = useState<SnapshotRequestState>(READY_SNAPSHOT_REQUEST)
   const [densePageState, setDensePageState] = useState<"idle" | "loading" | "error">("idle")
   const cursorState = visibleSnapshotRequest(snapshotRequest, snapshotTarget)
@@ -1032,9 +1129,20 @@ function App({ locale, onLocale, t }: {
   }, [relationLens])
   const changeHour = useCallback((next: number) => {
     followsLatest.current = true
+    setLoadCancelled(false)
+    setError(null)
+    if (drawn.current !== floorHour(next)) setLoading(true)
     setHour(floorHour(next))
     closeExport()
   }, [closeExport])
+  const pickerHours = useMemo(
+    () => archiveEnabled ? mergeArchiveHours(availableHours, archiveSources.hours) : availableHours,
+    [archiveEnabled, archiveSources, availableHours],
+  )
+  const hourSources = useMemo(
+    () => archiveEnabled ? hourSourceMap(archiveSources.hours) : undefined,
+    [archiveEnabled, archiveSources],
+  )
   const selectProcess = useCallback((row: DataRow) => {
     setSelectedKey(processKey(row))
     setInspectorPanel(inspectorPanelForRow)
@@ -1159,13 +1267,13 @@ function App({ locale, onLocale, t }: {
 
       <span aria-hidden="true" className="top-sep" />
       <span className="top-label top-record-label">{t("top.record")}</span>
-      <HourPicker availableHours={availableHours} changeHour={changeHour} hour={hour} locale={locale} t={t} visibleRange={reportRange} />
+      <HourPicker availableHours={pickerHours} changeHour={changeHour} hour={hour ?? (loading ? archiveTargetHour : null)} hourSources={hourSources} locale={locale} t={t} visibleRange={reportRange} />
       <span aria-hidden="true" className="top-sep max-[760px]:hidden" />
       <div className="cursor-time max-[760px]:order-9">
         <span className="top-label max-[760px]:hidden">{t("top.cursor")}</span>
         <span data-testid="cursor-time" ref={cursorClock}>{cursor === 0 ? "—" : time.clock(cursor)}</span>
-        {error === null && cursorState === "loading" && <span className="ml-2.5 flex flex-none items-center gap-1.5 font-sans text-xs text-fg3" data-testid="cursor-behind" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none" />{t("status.updating")}</span>}
-        {error === null && !loading && cursorState === "missing" && <span className="cursor-missing ml-2 font-sans text-xs text-warn" data-testid="cursor-behind">{t("status.error")}</span>}
+        {error === null && cursorState === "loading" && !loadCancelled && <span className="ml-2.5 flex flex-none items-center gap-1.5 font-sans text-xs text-fg3" data-testid="cursor-behind" role="status"><span aria-hidden="true" className="loading-ring animate-loading-spin motion-reduce:animate-none" />{t("status.updating")}</span>}
+        {error === null && !loadCancelled && !loading && cursorState === "missing" && <span className="cursor-missing ml-2 font-sans text-xs text-warn" data-testid="cursor-behind">{t("status.error")}</span>}
         {refreshFailed && <span>{t("refresh.error")}</span>}
       </div>
 
@@ -1193,12 +1301,15 @@ function App({ locale, onLocale, t }: {
         {t(`nav.${visibleSource}`)}
         {visibleSource === "postgresql" ? ` · ${t(`pg.section.${pgSection}`)}` : ""}
       </p>
-      {!loading && error === null && hour !== null && <MobileControls disk={mobileDiskPoint?.device === undefined ? null : { label: mobileDiskPoint.device.name ?? `${mobileDiskPoint.device.major}:${mobileDiskPoint.device.minor}`, onOpen: () => timelineActions.disk(mobileDiskPoint) }} filtered={find !== ""} onOpenChart={openChart} onSearch={setMobileSearch} searchOpen={mobileSearch} t={t} />}
-      {loading && <HourSkeleton locale={locale} progress={loadProgress} t={t} />}
-      {!loading && error !== null && <StateCard message={t("status.error")} onRetry={retryLoad} retryLabel={t("refresh.action")} />}
-      {!loading && error === null && hour !== null && <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} />}
+      {!loadCancelled && !loading && error === null && hour !== null && <MobileControls disk={mobileDiskPoint?.device === undefined ? null : { label: mobileDiskPoint.device.name ?? `${mobileDiskPoint.device.major}:${mobileDiskPoint.device.minor}`, onOpen: () => timelineActions.disk(mobileDiskPoint) }} filtered={find !== ""} onOpenChart={openChart} onSearch={setMobileSearch} searchOpen={mobileSearch} t={t} />}
+      {loading && <HourSkeleton archiveProgress={archiveProgressState.progress} archiveProgressEnabled={archiveEnabled && !archiveProgressState.failed} locale={locale} onCancel={archiveEnabled ? cancelLoad : undefined} progress={loadProgress} t={t} />}
+      {!loadCancelled && !loading && error === null && archiveEnabled && archiveSources?.archive.state === "offline" && <p className="m-0 flex flex-none items-center gap-2 rounded-t-[var(--radius-sm)] border border-line2 border-b-0 bg-s2 px-2.5 py-1.5 font-sans text-xs text-fg2" data-testid="archive-offline-status" role="status">{t("archive.offline_banner")}</p>}
+      {!loading && loadCancelled && <StateCard message={t("archive.cancelled")} onRetry={retryLoad} retryLabel={t("archive.reopen")} role="status" testId="hour-cancelled-card" />}
+      {!loading && !loadCancelled && error !== null && <StateCard detail={httpStatusDetail(error)} message={catalogUnavailable ? t("archive.error.catalog_unavailable") : archiveEnabled ? t(archiveErrorKey(archiveSources?.archive)) : t("status.error")} onRetry={retryLoad} retryLabel={t("refresh.action")} />}
+      {!loadCancelled && !loading && error === null && hour !== null && <Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onSelectedLane={setTimelineLane} primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} viewOverrides={viewOverrides} />}
     <div className="workspace-frame flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <section className={`workspace-view min-h-0 min-w-0 flex-1${stretchPostgres ? " pg-table-workspace flex flex-col overflow-hidden [&>.section-bar]:flex-none [&>.lensbar]:flex-none [&>[data-testid=table-paging]]:flex-none" : " overflow-auto"}${visibleSource === "processes" ? " process-workspace flex flex-col overflow-hidden" : ""}`}>
+      {!loadCancelled && <>
       {!loading && error === null && hour !== null && visibleSource === "host" && <SystemView segmentId={denseLoad?.anchor.id} densePageState={densePageState} metadata={denseMetadata} onLoadMore={loadMoreDense} onRetry={retryDense} onOrder={setOrder} onPattern={applyFind} order={order ?? undefined} pattern={find} searchRequest={visibleSearchRequest} environment={environment} context={context} contextRow={contextRow} cursor={cursor} data={data} focus={systemFocus} historyRevision={refreshVersion} hour={hour} locale={locale} metric={systemMetric} onContextClear={clearEntityContext} onCursor={chooseCursor} onMetric={(next) => { if (cgroupTableSection(next) !== cgroupTableSection(systemMetric)) { setOrder(null); setFind(""); setSelectedKey(null) }; setSystemMetric(next); const lane = hostTimelineLane(next, environment); if (lane !== "health") setTimelineLane(lane) }} onSelectedKey={selectDetailKey} requestPhase={currentTableRequest} selectedKey={selectedKey} t={t} />}
       {!loading && error === null && hour !== null && visibleSource === "processes" && <div className="s-grid s-grid--processes">
         <div className="ga-sec">
@@ -1217,9 +1328,10 @@ function App({ locale, onLocale, t }: {
       </div>}
       {!loading && error === null && hour !== null && visibleSource === "postgresql" && <PostgresView context={context} densePageState={densePageState} searchRequest={visibleSearchRequest} requestPhase={currentTableRequest} onContextClear={clearEntityContext} onLoadMore={loadMoreDense} onRetry={retryDense} onRelated={openRelated} onOrder={setOrder} onPattern={applyFind} onSelectedKey={selectDetailKey} order={order ?? undefined} pattern={find} cursor={cursor} data={data} focus={pgFocus} focusFinding={selectedFinding} historyRevision={refreshVersion} hour={hour} locale={locale} onCursor={chooseCursor} onPlanLens={(next) => { setOrder(null); setPlanLens(next) }} onRelationLens={chooseRelationLens} onRelationNavigate={navigateRelation} onRelationSelectedKey={selectRelationDetail} onSection={choosePgSection} onStatementLens={(next) => { setOrder(null); setStatementLens(next) }} planLens={planLens} relationFilters={relationFilters} relationLens={activeRelationLens} relationLevel={relationLevel} relationSelectedKey={relationSelectedKey} section={pgSection} segments={segments} selectedKey={selectedKey} statementLens={statementLens} monitorQueries={monitorQueries} onMonitorQueries={setMonitorQueries} statementScope={statementScope} t={t} />}
       {!loading && error === null && hour !== null && visibleSource === "events" && <EventsView cursor={cursor} data={data} loading={cursorState === "loading"} hour={hour} locale={locale} onCursor={chooseCursor} onFinding={selectFinding} onPattern={applyFind} onReady={eventsReady} onShowAll={() => { setEventScope(null); setSelectedFinding(null); setInspectorPanel(null) }} pattern={find} revision={refreshVersion} scope={eventScope} selected={selectedFinding} selectedRow={contextRow} t={t} viewOverrides={viewOverrides} onViewOverride={(value) => setViewOverride("events", value)} />}
+      </>}
     </section>
 
-    {inspectorOpen && hour !== null && <Inspector
+    {!loadCancelled && inspectorOpen && hour !== null && <Inspector
       dockable
       chart={<Timeline cursor={cursor} environment={environment} findings={data.findings} health={data.health} hour={hour} lanePoints={data.lanePoints} locale={locale} navigationTimestamps={navigationTimestamps} onCursor={chooseCursor} onFinding={selectFinding} onPreview={previewClock} onSelectedLane={setTimelineLane} presentation="inspector" primaryLane={timelinePrimary} selectedLane={timelineLane} t={t} />}
       detail={selectedProcess === null
@@ -1250,13 +1362,26 @@ function App({ locale, onLocale, t }: {
   </main></TimelineActionsContext></TimelineRequestContext></CursorNavigationContext></DisplayTimeScope>
 }
 
-function StateCard({ message, onRetry, retryLabel }: { readonly message: string; readonly onRetry?: () => void; readonly retryLabel?: string }) {
+function StateCard({ detail, message, onRetry, retryLabel, role = "alert", testId = "state-card" }: {
+  readonly detail?: string | undefined
+  readonly message: string
+  readonly onRetry?: () => void
+  readonly retryLabel?: string
+  readonly role?: "alert" | "status"
+  readonly testId?: string
+}) {
   return <div className="grid min-h-[calc(100dvh-40px)] place-items-center p-4">
-    <div className="w-full max-w-[620px] rounded-[var(--radius-md)] border border-line2 bg-s1 px-3 py-3" data-testid="state-card" role="alert">
+    <div className="w-full max-w-[620px] rounded-[var(--radius-md)] border border-line2 bg-s1 px-3 py-3" data-testid={testId} role={role}>
       <div className="flex items-center gap-2 border-l-2 border-accent pl-2.5"><span className="text-xs uppercase tracking-[.1em] text-fg4">KRONIKA</span><h2 className="text-sm">{message}</h2></div>
+      {detail !== undefined && <p className="m-0 mt-2 pl-2.5 font-mono text-xs text-fg3">{detail}</p>}
       {onRetry && retryLabel !== undefined && <button type="button" data-testid="state-card-retry" className="mt-3 min-h-8 rounded-[var(--radius-sm)] border border-line3 bg-s2 px-3 text-sm text-fg hover:bg-s3" onClick={onRetry}>{retryLabel}</button>}
     </div>
   </div>
+}
+
+function httpStatusDetail(message: string | null): string | undefined {
+  const status = message?.match(/\bHTTP (\d{3})\b/)?.[1]
+  return status === undefined ? undefined : `HTTP ${status}`
 }
 
 const root = document.getElementById("root")

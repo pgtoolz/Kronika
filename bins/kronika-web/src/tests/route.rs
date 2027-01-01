@@ -4,7 +4,15 @@ use super::{Route, RouteError, parse};
 fn native_routes_take_no_query() {
     assert_eq!(parse("/api/mcp-access", None), Ok(Route::McpAccess));
     assert_eq!(parse("/api/instance-label", None), Ok(Route::InstanceLabel));
-    for path in ["/api/mcp-access", "/api/instance-label"] {
+    assert_eq!(
+        parse("/api/archive-sources", None),
+        Ok(Route::ArchiveSources)
+    );
+    for path in [
+        "/api/mcp-access",
+        "/api/instance-label",
+        "/api/archive-sources",
+    ] {
         assert_eq!(
             parse(path, Some("verbose=1")),
             Err(RouteError::BadParameter("query".to_owned()))
@@ -17,6 +25,7 @@ fn native_routes_accept_only_build_cache_metadata() {
     for (path, route) in [
         ("/api/mcp-access", Route::McpAccess),
         ("/api/instance-label", Route::InstanceLabel),
+        ("/api/archive-sources", Route::ArchiveSources),
     ] {
         assert_eq!(parse(path, Some("build=84e1609")), Ok(route));
         for query in [
@@ -36,6 +45,31 @@ fn native_routes_accept_only_build_cache_metadata() {
                 Some(&format!("build={}", "x".repeat(super::MAX_QUERY_BYTES)))
             )
             .is_err()
+        );
+    }
+}
+
+#[test]
+fn archive_progress_uses_unix_microseconds_and_rejects_bad_ranges() {
+    assert_eq!(
+        parse(
+            "/api/archive-progress",
+            Some("from=-10&to=20&build=84e1609")
+        ),
+        Ok(Route::ArchiveProgress { from: -10, to: 20 })
+    );
+    for (query, parameter) in [
+        ("from=1", "to"),
+        ("to=1", "from"),
+        ("from=2&to=1", "from"),
+        ("from=x&to=1", "from"),
+        ("from=1&from=2&to=3", "from"),
+        ("from=1&to=2&verbose=1", "verbose"),
+    ] {
+        assert_eq!(
+            parse("/api/archive-progress", Some(query)),
+            Err(RouteError::BadParameter(parameter.to_owned())),
+            "{query}"
         );
     }
 }

@@ -54,6 +54,10 @@ pub const INDEX_OWNER_LOCK_NAME: &str = ".kronika-index.owner.lock";
 pub const LOG_OFFSETS_NAME: &str = "log.offsets";
 /// The temporary the offsets file is renamed from.
 pub const LOG_OFFSETS_TEMP_NAME: &str = "log.tmp";
+/// Journal of uploads still missing from the archive catalog.
+pub const ARCHIVE_PENDING_NAME: &str = "archive.pending";
+/// Temporary file used to replace [`ARCHIVE_PENDING_NAME`].
+pub const ARCHIVE_PENDING_TEMP_NAME: &str = "archive.pending.tmp";
 /// The persistent random identity used to stagger age-driven sealing.
 pub const SEAL_SEED_NAME: &str = "seal.seed";
 /// Unfinished publication of the persistent seal seed.
@@ -204,6 +208,85 @@ impl DataRoot {
     /// replaced by a symbolic link, or has the wrong type.
     pub fn open_zms(&self, address: SegmentAddress) -> Result<File, LayoutError> {
         self.day_directory(address.day)?.open_zms(address)
+    }
+    /// Open the upload journal, or return `None` if it doesn't exist.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the journal isn't a regular file or can't be opened.
+    pub fn open_archive_pending(&self) -> Result<Option<File>, LayoutError> {
+        match open_regular_at(&self.directory, ARCHIVE_PENDING_NAME, OFlags::RDONLY) {
+            Ok(file) => Ok(Some(file)),
+            Err(LayoutError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Replace the journal atomically and sync the file and its directory.
+    ///
+    /// # Errors
+    ///
+    /// Fails on I/O errors or if the temporary path is a symlink.
+    pub fn replace_archive_pending(&self, bytes: &[u8]) -> Result<(), LayoutError> {
+        use std::io::Write as _;
+
+        match open_regular_at(&self.directory, ARCHIVE_PENDING_TEMP_NAME, OFlags::RDONLY) {
+            Ok(file) => {
+                let removed = unlink_named_if_identity(
+                    &self.directory,
+                    ARCHIVE_PENDING_TEMP_NAME,
+                    FileIdentity::from_file(&file)?,
+                )?;
+                if !removed {
+                    return Err(LayoutError::TemporaryChanged {
+                        name: ARCHIVE_PENDING_TEMP_NAME.to_owned(),
+                    });
+                }
+                self.directory.sync_all()?;
+            }
+            Err(LayoutError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let mut file = create_regular_at(
+            &self.directory,
+            ARCHIVE_PENDING_TEMP_NAME,
+            OFlags::WRONLY,
+            DATA_FILE_MODE,
+        )?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        let identity = FileIdentity::from_file(&file)?;
+        verify_named_identity(
+            &self.directory,
+            ARCHIVE_PENDING_TEMP_NAME,
+            identity,
+            ARCHIVE_PENDING_TEMP_NAME,
+        )?;
+        rustix::fs::renameat(
+            &self.directory,
+            ARCHIVE_PENDING_TEMP_NAME,
+            &self.directory,
+            ARCHIVE_PENDING_NAME,
+        )
+        .map_err(errno_to_io)
+        .map_err(LayoutError::Io)?;
+        self.directory.sync_all()?;
+        Ok(())
+    }
+
+    /// Remove the upload journal if present.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the journal isn't a regular file or a filesystem operation fails.
+    pub fn remove_archive_pending(&self) -> Result<(), LayoutError> {
+        let Some(file) = self.open_archive_pending()? else {
+            return Ok(());
+        };
+        let identity = FileIdentity::from_file(&file)?;
+        unlink_named_if_identity(&self.directory, ARCHIVE_PENDING_NAME, identity)?;
+        self.directory.sync_all()?;
+        Ok(())
     }
 
     /// Opens one UTC day directory for a bounded batch of segment reads.

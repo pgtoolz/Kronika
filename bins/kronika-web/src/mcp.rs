@@ -28,7 +28,7 @@ use crate::config::Config;
 use crate::query_adapter::NativeDataset;
 
 mod catalog;
-mod context;
+pub(crate) mod context;
 mod dispatch;
 mod events;
 mod filter;
@@ -53,7 +53,7 @@ fn run_snapshot_query<R>(
     mut execute: impl FnMut(&QueryContext) -> Result<R, QueryError>,
 ) -> Result<R, crate::api::ApiError> {
     let mut attempt = || {
-        let dataset = Arc::new(NativeDataset::from_root(&config.data_root)?);
+        let dataset = Arc::new(NativeDataset::from_config(config)?);
         let context = crate::api::query_context(dataset, config.sources, config.synthetic_demo);
         execute(&context)
     };
