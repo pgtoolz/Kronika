@@ -18,7 +18,7 @@ kronika-layout = { path = "../../crates/kronika-layout" }
 kronika-registry = { path = "../../crates/kronika-registry" }
 kronika-source-os = { path = "../../crates/kronika-source-os" }
 kronika-source-pg = { path = "../../crates/kronika-source-pg" }
-kronika-source-log = { version = "1.5.0", path = "../../crates/kronika-source-log" }
+kronika-source-log = { version = "1.6.0", path = "../../crates/kronika-source-log" }
 kronika-writer = { path = "../../crates/kronika-writer" }
 kronika-store = { path = "../../crates/kronika-store" }
 serde = { version = "1", features = ["derive"] }

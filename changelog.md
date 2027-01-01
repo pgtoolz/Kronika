@@ -2,6 +2,21 @@
 
 [Русская версия](changelog.ru.md)
 
+## [1.6.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.6.0)
+
+### S3 and Google Cloud Storage
+
+- The collector can upload closed ZMS files in the background. Archiving is off by default. Local rotation never waits for uploads, so a prolonged outage can leave gaps in the archive.
+- Web can read local recordings, an archive or both. It downloads missing files on demand for browsing, MCP queries and HTML exports. Local files and the disk cache remain available offline, even after a restart.
+- The calendar shows where each hour is stored. For slow downloads, Web shows progress and lets you cancel or retry.
+- The new `kronika-archive` crate can rebuild a lost catalog from the ZMS files still in the bucket.
+
+### Web interface
+
+- You can resize the bottom Inspector. It remembers its height and keeps the selected tab when you switch rows.
+- Chart labels no longer overlap. Disk charts show device names instead of numeric IDs.
+- You can retry a failed hour load and close a stalled export dialog. Going back to a URL without `at` resumes following the latest data.
+
 ## [1.5.0](https://github.com/pgtoolz/Kronika/releases/tag/v1.5.0)
 
 ### MCP
