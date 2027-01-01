@@ -28,7 +28,7 @@ pub(crate) fn call(
         Ok(request) => request,
         Err(_error) => return mcp_error("invalid detail_ref"),
     };
-    let dataset = match NativeDataset::from_root(&config.data_root) {
+    let dataset = match NativeDataset::from_config(config) {
         Ok(dataset) => Arc::new(dataset),
         Err(error) => return detail_ref_error(&ApiError::from(error)),
     };

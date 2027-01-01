@@ -3,8 +3,6 @@ mod direct;
 use std::collections::{BTreeMap, BTreeSet};
 
 use self::direct::CpuRaw;
-#[cfg(feature = "posix")]
-use kronika_reader::SegmentRef;
 use kronika_reader::{Cell, Segment};
 
 use crate::Index;
@@ -125,11 +123,9 @@ impl FindingBuilder {
 
     /// Whether a prior segment can contribute a required predecessor.
     #[cfg(feature = "posix")]
-    pub(crate) fn needs(&self, segment: &SegmentRef) -> bool {
-        segment.sections().iter().any(|section| {
-            self.requested.contains(&section.type_id)
-                && needs_prior_rows(section.type_id)
-                && section.rows != 0
+    pub(crate) fn needs(&self, segment: &Segment) -> bool {
+        segment.sections().any(|(type_id, section)| {
+            self.requested.contains(&type_id) && needs_prior_rows(type_id) && section.rows != 0
         })
     }
 

@@ -11,6 +11,7 @@ present their results. Libraries do not depend on application packages.
 | `kronika-source-os`, `kronika-source-pg`, `kronika-source-log` | Read sources, decode observations and convert supported rows. PostgreSQL acquisition also owns database/extension discovery and connection caches. |
 | `kronika-format`, `kronika-registry`, `kronika-derive` | Define the recording format, section schemas and codecs. |
 | `kronika-layout`, `kronika-store`, `kronika-reader`, `kronika-writer` | Locate storage, read captured data, intern strings, append journals and write finished segments. |
+| [`kronika-archive`](kronika-archive) | Upload closed ZMS to S3/GCS, maintain their catalog, read files on demand and rebuild the catalog. |
 | `kronika-index`, `kronika-query`, `kronika-api` | Build derived indexes, execute queries and parse recorded-data requests. The API error status is shared by HTTP and embedded reports. |
 | [`kronika-slice`](kronika-slice) | Extract a selected interval into one standalone ZMS. Used by dump and web export. |
 | [`kronika-report`](kronika-report), `kronika-report-wasm` | Compose the report query engine, generate HTML and expose its browser adapter. Used by report CLI and web export. |

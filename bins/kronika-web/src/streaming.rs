@@ -24,15 +24,7 @@ pub(crate) async fn response(
     accepted: AcceptedEncodings,
 ) -> Response<WebBody> {
     prepare_response(
-        move || {
-            api::prepare(
-                &config.data_root,
-                config.sources,
-                config.synthetic_demo,
-                route.clone(),
-                if_none_match.as_deref(),
-            )
-        },
+        move || api::prepare_config(&config, route.clone(), if_none_match.as_deref()),
         accepted,
     )
     .await

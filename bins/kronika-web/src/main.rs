@@ -1,6 +1,7 @@
 //! Kronika HTTP server entry point.
 
 mod api;
+mod archive;
 mod auth;
 mod body;
 mod budget;

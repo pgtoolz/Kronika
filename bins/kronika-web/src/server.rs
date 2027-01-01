@@ -18,10 +18,11 @@ use crate::body::WebBody;
 use crate::config::Config;
 use crate::request::{RequestTarget, if_none_match_values, route_request, session_response};
 use crate::response::{failed, json_response};
-use crate::{export, mcp, query_adapter, route, streaming, ui};
+use crate::{archive, export, mcp, query_adapter, route, streaming, ui};
 
 #[tokio::main(worker_threads = 2)]
-pub(crate) async fn run(config: Config) -> Result<()> {
+pub(crate) async fn run(mut config: Config) -> Result<()> {
+    archive::ArchiveRuntime::start(&mut config).await?;
     let config = Arc::new(config);
     let listener = TcpListener::bind(config.listen)
         .await
@@ -65,22 +66,43 @@ async fn answer(
             session_response(config.account.as_ref(), session).unwrap_or_else(failed)
         }
         RequestTarget::Api { route, accepted } => match route {
-            route::Route::Export(range) => {
-                export::response(
-                    config.data_root.clone(),
-                    range,
-                    Arc::clone(&config.export_gate),
-                )
-                .await
-            }
+            route::Route::Export(range) => export::response(config, range).await,
             route::Route::McpAccess => mcp_access(&config),
             route::Route::InstanceLabel => instance_label(config).await,
+            route::Route::ArchiveSources => archive_response(config, None).await,
+            route::Route::ArchiveProgress { from, to } => {
+                archive_response(config, Some((from, to))).await
+            }
             route @ route::Route::Recorded(_) => {
                 streaming::response(config, route, if_none_match, accepted).await
             }
         },
         RequestTarget::Mcp => mcp::response(config, request).await,
     })
+}
+
+async fn archive_response(config: Arc<Config>, range: Option<(i64, i64)>) -> Response<WebBody> {
+    let task = tokio::task::spawn_blocking(move || {
+        let runtime = config
+            .archive
+            .as_ref()
+            .and_then(|archive| archive.runtime.clone());
+        match range {
+            Some((from, to)) => archive::progress(&config, runtime.as_ref(), from, to),
+            None => archive::sources(&config, runtime.as_ref()),
+        }
+    });
+    match task.await {
+        Ok(Ok(response)) => response,
+        Ok(Err(error)) => {
+            eprintln!("kronika-web: archive status: {error}");
+            failed()
+        }
+        Err(error) => {
+            eprintln!("kronika-web: archive status task: {error}");
+            failed()
+        }
+    }
 }
 
 /// Return the configured MCP credential only after request admission succeeds.
@@ -127,7 +149,7 @@ pub(crate) async fn instance_label(config: Arc<Config>) -> Response<WebBody> {
 
 /// Choose the largest database in the newest recorded relation snapshot.
 fn largest_database(config: &Config) -> Result<Option<String>, ApiError> {
-    let dataset = Arc::new(query_adapter::NativeDataset::from_root(&config.data_root)?);
+    let dataset = Arc::new(query_adapter::NativeDataset::from_config(config)?);
     let context = crate::api::query_context(dataset, config.sources, config.synthetic_demo);
     let query = kronika_query::snapshot::CurrentSnapshotQuery {
         logical_name: "pg_stat_user_tables".to_owned(),

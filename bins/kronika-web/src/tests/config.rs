@@ -208,6 +208,129 @@ fn cli_and_environment_credentials_can_be_combined() {
 }
 
 #[test]
+fn archive_configuration_supports_hybrid_and_archive_only_modes() {
+    isolated(
+        "archive_configuration_supports_hybrid_and_archive_only_modes",
+        &[],
+        || {
+            let hybrid = parse(&[
+                "--archive-provider",
+                "gcs",
+                "--archive-bucket",
+                "archive",
+                "--archive-prefix",
+                "org/node-a",
+                "--cache-dir",
+                "/cache",
+                "--cache-max-bytes",
+                "2048",
+                "--cache-max-age",
+                "60",
+                "--archive-max-downloads",
+                "2",
+            ])
+            .expect("hybrid archive");
+            let archive = hybrid.archive.as_ref().expect("archive configuration");
+            assert!(!archive.archive_only);
+            assert_eq!(archive.cache_dir, std::path::Path::new("/cache"));
+            assert_eq!(archive.limits.max_bytes, 2048);
+            assert_eq!(archive.limits.idle_ttl, std::time::Duration::from_mins(1));
+            assert_eq!(archive.limits.max_concurrent_downloads, 2);
+            assert_eq!(
+                hybrid.local_root(),
+                Some(std::path::Path::new("/recording"))
+            );
+
+            let archive_only = parse_from([
+                "kronika-web",
+                "--archive-provider",
+                "gcs",
+                "--archive-bucket",
+                "archive",
+                "--archive-prefix",
+                "org/node-a",
+                "--cache-dir",
+                "/cache",
+            ])
+            .expect("archive-only");
+            assert!(archive_only.archive.as_ref().expect("archive").archive_only);
+            assert_eq!(archive_only.local_root(), None);
+            assert_eq!(archive_only.data_root, std::path::PathBuf::new());
+        },
+    );
+}
+
+#[test]
+fn collector_archive_environment_is_ignored() {
+    isolated(
+        "collector_archive_environment_is_ignored",
+        &[("KRONIKA_ARCHIVE_PROVIDER", "invalid".into())],
+        || {
+            assert!(
+                parse(&[])
+                    .expect("collector env is ignored")
+                    .archive
+                    .is_none()
+            );
+        },
+    );
+}
+
+#[test]
+fn web_archive_environment_supports_archive_only_mode() {
+    isolated(
+        "web_archive_environment_supports_archive_only_mode",
+        &[
+            ("KRONIKA_WEB_ARCHIVE_PROVIDER", "gcs".into()),
+            ("KRONIKA_WEB_ARCHIVE_BUCKET", "archive".into()),
+            ("KRONIKA_WEB_ARCHIVE_PREFIX", "node-a".into()),
+            ("KRONIKA_WEB_CACHE_DIR", "/cache".into()),
+        ],
+        || {
+            let config = parse_from(["kronika-web"]).expect("Web archive environment");
+            assert!(config.archive.expect("archive").archive_only);
+        },
+    );
+}
+
+#[test]
+fn archive_requires_a_cache_and_bounded_positive_limits() {
+    isolated(
+        "archive_requires_a_cache_and_bounded_positive_limits",
+        &[],
+        || {
+            let destination = [
+                "--archive-provider",
+                "gcs",
+                "--archive-bucket",
+                "archive",
+                "--archive-prefix",
+                "node-a",
+            ];
+            let error = parse(&destination)
+                .expect_err("cache is required")
+                .to_string();
+            assert!(error.contains("KRONIKA_WEB_CACHE_DIR"), "{error}");
+            for option in [
+                vec!["--cache-max-bytes", "0"],
+                vec!["--cache-max-age", "0"],
+                vec!["--archive-max-downloads", "0"],
+                vec!["--archive-max-downloads", "17"],
+            ] {
+                let args = destination
+                    .iter()
+                    .chain(["--cache-dir", "/cache"].iter())
+                    .chain(option.iter())
+                    .copied()
+                    .collect::<Vec<_>>();
+                assert!(parse(&args).is_err(), "{args:?}");
+            }
+            assert!(parse(&["--cache-dir", "/cache"]).is_err());
+        },
+    );
+}
+
+#[test]
 fn help_and_version_ignore_invalid_env_and_hide_values() {
     isolated(
         "help_and_version_ignore_invalid_env_and_hide_values",
@@ -239,6 +362,15 @@ fn help_and_version_ignore_invalid_env_and_hide_values() {
                         "--user",
                         "--password",
                         "--demo",
+                        "--archive-provider",
+                        "--archive-bucket",
+                        "--archive-prefix",
+                        "--archive-region",
+                        "--archive-endpoint",
+                        "--cache-dir",
+                        "--cache-max-bytes",
+                        "--cache-max-age",
+                        "--archive-max-downloads",
                     ] {
                         assert!(text.contains(option), "{text}");
                     }

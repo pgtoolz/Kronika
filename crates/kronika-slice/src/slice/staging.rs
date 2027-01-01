@@ -7,14 +7,14 @@ use std::os::unix::fs::FileExt as _;
 
 use arrow_array::{Array as _, RecordBatch, UInt64Array};
 use kronika_format::{Crc32c, StrId};
-use kronika_reader::{OwnedDictionaryValue, Reader, SegmentRef};
+use kronika_reader::OwnedDictionaryValue;
 use kronika_registry::{
     Bytes, ColumnType, TypeContract, encode_final_batches, encode_final_sections_to,
 };
 use kronika_writer::{FinishedDictionary, FinishedSection};
 
 use super::selection::{TypeSelection, retain_batch};
-use super::{MicrosRange, SliceError, is_dictionary};
+use super::{MicrosRange, SliceError, SliceSource, is_dictionary};
 
 #[derive(Debug)]
 pub(super) struct StagedSelection {
@@ -26,9 +26,9 @@ pub(super) struct StagedSelection {
     pub(super) rows_written: u64,
 }
 
-pub(super) fn stage_selected_rows(
-    reader: &Reader,
-    references: &[SegmentRef],
+pub(super) fn stage_selected_rows<S: SliceSource>(
+    source: &S,
+    references: &[S::Segment],
     selections: &BTreeMap<u32, TypeSelection>,
     range: MicrosRange,
     staging: &mut File,
@@ -42,7 +42,7 @@ pub(super) fn stage_selected_rows(
         rows_written: 0,
     };
     for reference in references {
-        let segment = reader.open_segment(reference)?;
+        let segment = source.open(reference)?;
         let mut dictionary_ids = HashSet::new();
         for type_id in segment.type_ids() {
             if is_dictionary(type_id) {

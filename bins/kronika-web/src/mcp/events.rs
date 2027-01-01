@@ -70,7 +70,7 @@ fn run_query(
     query: EventsQuery,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<EventsResult, ApiError> {
-    let dataset = Arc::new(NativeDataset::from_root(&config.data_root)?);
+    let dataset = Arc::new(NativeDataset::from_config(config)?);
     let context = crate::api::query_context(dataset, config.sources, config.synthetic_demo);
     execute_events(&context, query, &CancellationSink::new(cancelled))
 }

@@ -3,16 +3,19 @@
 mod selection;
 mod staging;
 
+use kronika_layout::SegmentId;
+use kronika_reader::{
+    Listing, Reader, ReaderError, Segment, SegmentRef, StoreObject, StoreWarning,
+    StoreWarningReason,
+};
+use kronika_registry::{CodecError, DICT_BLOBS_TYPE_ID, DICT_STRINGS_TYPE_ID};
+use kronika_store::ActiveJournalWarningReason;
+use kronika_writer::{FinishedZmsPlan, WriteError, write_finished_zms};
 use std::error::Error;
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Seek as _, SeekFrom, Write};
-
-use kronika_layout::SegmentId;
-use kronika_reader::{Listing, Reader, ReaderError, StoreObject, StoreWarning, StoreWarningReason};
-use kronika_registry::{CodecError, DICT_BLOBS_TYPE_ID, DICT_STRINGS_TYPE_ID};
-use kronika_store::ActiveJournalWarningReason;
-use kronika_writer::{FinishedZmsPlan, WriteError, write_finished_zms};
+use std::ops::Range;
 
 use self::selection::select_boundaries;
 use self::staging::stage_selected_rows;
@@ -287,6 +290,48 @@ impl From<io::Error> for SliceError {
     }
 }
 
+/// Both passes of a slice use the same segment list.
+#[derive(Debug)]
+pub struct SliceCapture<S> {
+    /// Segment handles in source order.
+    pub segments: Vec<S>,
+    /// Warnings from listing these segments.
+    pub warnings: Vec<StoreWarning>,
+}
+
+/// A recording that can supply segments to [`slice_to_zms`].
+pub trait SliceSource {
+    /// Handle returned by [`Self::capture`].
+    type Segment;
+
+    /// List segments that overlap `range` (Unix microseconds).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the source can't list the requested range.
+    fn capture(&self, range: Range<i64>) -> Result<SliceCapture<Self::Segment>, SliceError>;
+
+    /// Open the same segment on each pass, even if the recording has grown.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the segment is no longer available or fails validation.
+    fn open(&self, segment: &Self::Segment) -> Result<Segment, SliceError>;
+}
+
+impl SliceSource for Reader {
+    type Segment = SegmentRef;
+
+    fn capture(&self, range: Range<i64>) -> Result<SliceCapture<Self::Segment>, SliceError> {
+        let Listing { segments, warnings } = self.segments(range)?;
+        Ok(SliceCapture { segments, warnings })
+    }
+
+    fn open(&self, segment: &Self::Segment) -> Result<Segment, SliceError> {
+        self.open_segment(segment).map_err(SliceError::from)
+    }
+}
+
 /// Select `range` and write one finished standalone ZMS.
 ///
 /// `scratch` is caller-owned disk space. Its previous contents are discarded,
@@ -298,8 +343,8 @@ impl From<io::Error> for SliceError {
 ///
 /// Returns [`SliceError`] for unreadable selected storage, an empty requested
 /// interval, unresolved dictionary values, or an encoding/output failure.
-pub fn slice_to_zms(
-    reader: &Reader,
+pub fn slice_to_zms<S: SliceSource>(
+    source: &S,
     range: SliceRange,
     scratch: &mut File,
     output: &mut impl Write,
@@ -307,9 +352,9 @@ pub fn slice_to_zms(
     let range = range.micros();
     // Rotation can invalidate the captured active journal between the two passes.
     // Retry the entire capture once; never append partially prepared output.
-    let prepared = match prepare_slice(reader, range, scratch) {
+    let prepared = match prepare_slice(source, range, scratch) {
         Ok(prepared) => prepared,
-        Err(problem) if retryable_source_change(&problem) => prepare_slice(reader, range, scratch)?,
+        Err(problem) if retryable_source_change(&problem) => prepare_slice(source, range, scratch)?,
         Err(problem) => return Err(problem),
     };
     let written = write_finished_zms(scratch, &prepared.plan, output)?;
@@ -333,26 +378,26 @@ struct PreparedSlice {
     rows_written: u64,
 }
 
-fn prepare_slice(
-    reader: &Reader,
+fn prepare_slice<S: SliceSource>(
+    source: &S,
     range: MicrosRange,
     scratch: &mut File,
 ) -> Result<PreparedSlice, SliceError> {
     scratch.set_len(0)?;
     scratch.seek(SeekFrom::Start(0))?;
-    let listing = reader.segments(range.context_from..range.context_to_exclusive)?;
-    prepare_captured_slice(reader, range, &listing, scratch)
+    let capture = source.capture(range.context_from..range.context_to_exclusive)?;
+    prepare_captured_slice(source, range, &capture, scratch)
 }
 
-fn prepare_captured_slice(
-    reader: &Reader,
+fn prepare_captured_slice<S: SliceSource>(
+    source: &S,
     range: MicrosRange,
-    listing: &Listing,
+    capture: &SliceCapture<S::Segment>,
     scratch: &mut File,
 ) -> Result<PreparedSlice, SliceError> {
-    check_warnings(listing)?;
+    check_warnings(&capture.warnings)?;
 
-    let selections = select_boundaries(reader, &listing.segments, range)?;
+    let selections = select_boundaries(source, &capture.segments, range)?;
     if !selections
         .values()
         .any(|selection| selection.has_requested_rows)
@@ -369,7 +414,7 @@ fn prepare_captured_slice(
 
     let segment_id =
         SegmentId::new(range.from).map_err(|_problem| SliceError::Range(RangeError::OutOfRange))?;
-    let selected = stage_selected_rows(reader, &listing.segments, &selections, range, scratch)?;
+    let selected = stage_selected_rows(source, &capture.segments, &selections, range, scratch)?;
     if selected.rows_written == 0 || selected.actual_min_ts > selected.actual_max_ts {
         return Err(SliceError::NoRowsInRequestedRange);
     }
@@ -395,8 +440,8 @@ fn retryable_source_change(problem: &SliceError) -> bool {
     }
 }
 
-fn check_warnings(listing: &Listing) -> Result<(), SliceError> {
-    if let Some(warning) = listing.warnings.iter().find(|warning| {
+fn check_warnings(warnings: &[StoreWarning]) -> Result<(), SliceError> {
+    if let Some(warning) = warnings.iter().find(|warning| {
         matches!(
             (warning.affected, warning.reason),
             (StoreObject::Segment(_), StoreWarningReason::InvalidZms(_))

@@ -8,8 +8,8 @@ use kronika_registry::{ColumnClass, contract, logical_section_name, registry};
 
 use super::{
     CPU_TIME_VIRTUAL_FIELD, PROCESS_USER_VIRTUAL_FIELDS, PROCESS_VIRTUAL_FIELDS, PageOrder,
-    PreparedSnapshot, SectionPlans, SnapshotCursor, SnapshotViewSpec, cgroup, relation,
-    row_timestamp,
+    PreparedSnapshot, SectionPlans, SnapshotCursor, SnapshotViewSpec, cgroup,
+    projected_rate_columns, relation, row_timestamp,
 };
 
 use crate::dataset::{DatasetSegment, QueryDataset, SegmentBounds, SegmentSelection};
@@ -230,6 +230,12 @@ pub(super) fn has_activity(segment: &DatasetSegment) -> bool {
         .any(|section| logical_section_name(section.type_id) == Some("pg_stat_activity"))
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Membership {
+    History,
+    NewestSection,
+}
+
 impl SnapshotPreparation {
     // Typed finder predicates must participate in physical column selection too.
     pub(super) fn finish_finder(
@@ -248,7 +254,7 @@ impl SnapshotPreparation {
             }
             self.search = Some(Box::new(search));
         }
-        self.finish_prepared()
+        self.finish_prepared(Membership::History)
     }
 
     /// Stability and immutable identity for HTTP cache adaptation.
@@ -285,7 +291,7 @@ impl SnapshotPreparation {
     /// predecessor selection fails.
     pub fn finish(self) -> Result<QueryExecution, QueryError> {
         Ok(QueryExecution {
-            prepared: Prepared::Snapshot(self.finish_prepared()?),
+            prepared: Prepared::Snapshot(self.finish_prepared(Membership::History)?),
         })
     }
 
@@ -293,7 +299,10 @@ impl SnapshotPreparation {
         clippy::too_many_lines,
         reason = "captured selection, projection, and source planning meet at this snapshot boundary"
     )]
-    pub(super) fn finish_prepared(self) -> Result<PreparedSnapshot, QueryError> {
+    pub(super) fn finish_prepared(
+        self,
+        membership: Membership,
+    ) -> Result<PreparedSnapshot, QueryError> {
         let Self {
             dataset,
             indexes,
@@ -353,10 +362,17 @@ impl SnapshotPreparation {
             Vec::new()
         };
         let (relation_predecessors, relation_moments) = if relation_count > 0 {
+            let needs_previous = matches!(membership, Membership::History)
+                || sections
+                    .iter()
+                    .flat_map(|section| &section.plans)
+                    .any(|plan| !projected_rate_columns(plan).is_empty());
+            // Current gauges need only the latest sample. Rates also need the previous one.
+            let candidates = if needs_previous { segments } else { Vec::new() };
             relation_preceding(
                 dataset.as_ref(),
                 &anchor,
-                segments,
+                candidates,
                 &segment,
                 &sections,
                 &physical_request.filters,

@@ -2,6 +2,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
+import type { ArchiveSourceKind } from "./archive"
+import { ArchiveSourceIcon, ArchiveSourceLegend, archiveSourceLabel } from "./archive-source"
 import { calendarDateLabel, calendarMonthDays, calendarMonthLabel, type DisplayTimeFormatter } from "./display-time"
 import { useDisplayTime } from "./display-time-context"
 import { containsNode, visibleFocusable } from "./focus"
@@ -16,6 +18,7 @@ export function HourPicker({
   availableHours,
   changeHour,
   hour,
+  hourSources,
   locale,
   visibleRange = null,
   t,
@@ -23,6 +26,7 @@ export function HourPicker({
   readonly availableHours: readonly number[]
   readonly changeHour: (hour: number) => void
   readonly hour: number | null
+  readonly hourSources?: ReadonlyMap<number, ArchiveSourceKind> | undefined
   readonly locale: Locale
   readonly visibleRange?: ReportVisibleRange | null | undefined
   readonly t: Translate
@@ -45,6 +49,20 @@ export function HourPicker({
   const monthIndex = months.indexOf(month)
   const currentIndex = hour === null ? -1 : selectable.indexOf(hour)
   const label = hour === null ? null : time.hourRange(hour)
+  const selectedSource = hour === null ? undefined : hourSources?.get(hour)
+  const sourceTitle = selectedSource === undefined ? undefined : `${t("archive.legend")}: ${archiveSourceLabel(t, selectedSource)} — ${t(`archive.source.${selectedSource}_hint`)}`
+  const daySources = useMemo(() => {
+    const result = new Map<string, Set<ArchiveSourceKind>>()
+    for (const candidate of selectable) {
+      const source = hourSources?.get(candidate)
+      if (source === undefined) continue
+      const key = time.dayKey(candidate)
+      const set = result.get(key) ?? new Set<ArchiveSourceKind>()
+      set.add(source)
+      result.set(key, set)
+    }
+    return result
+  }, [hourSources, selectable, time])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -133,10 +151,11 @@ export function HourPicker({
   }, [open])
 
   const show = () => {
-    if (hour === null) return
     if (open) return setOpen(false)
-    setDay(committedDay)
-    setMonth(committedMonth)
+    const initial = hour ?? selectable.at(-1)
+    if (initial === undefined) return
+    setDay(time.dayKey(initial))
+    setMonth(time.monthKey(initial))
     setOpen(true)
   }
   const move = (index: number) => {
@@ -145,30 +164,32 @@ export function HourPicker({
     if (candidate !== undefined) changeHour(candidate)
   }
   return <div
-    className="relative flex items-center gap-1"
+    className="relative flex items-center gap-1 max-[520px]:gap-0.5"
     data-testid="hour-picker"
     ref={root}
   >
-    <button aria-label={t("hour.previous")} className="flex h-8 w-6 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent p-0 text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" data-testid="hour-previous" disabled={currentIndex <= 0} onClick={() => move(currentIndex - 1)} type="button"><ChevronLeft aria-hidden="true" size={15} /></button>
+    <button aria-label={t("hour.previous")} className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent p-0 text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45 max-[520px]:w-5" data-testid="hour-previous" disabled={currentIndex <= 0} onClick={() => move(currentIndex - 1)} type="button"><ChevronLeft aria-hidden="true" size={15} /></button>
     <button
       aria-controls="hour-picker-popover"
       aria-expanded={open}
       aria-haspopup="dialog"
-      aria-label={label === null ? t("hour.picker") : `${t("hour.picker")}: ${label.date} · ${label.primary}`}
-      className="flex h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border-0 bg-transparent px-2 text-left text-fg2 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:opacity-45 max-[760px]:min-w-0"
+      aria-label={`${label === null ? t("hour.picker") : `${t("hour.picker")}: ${label.date} · ${label.primary}`}${selectedSource === undefined ? "" : ` · ${archiveSourceLabel(t, selectedSource)}`}`}
+      className="flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border-0 bg-transparent px-2 text-left text-fg2 transition-colors hover:bg-s3 disabled:cursor-not-allowed disabled:opacity-45 max-[760px]:min-w-0"
       data-testid="hour-picker-trigger"
-      disabled={hour === null}
+      disabled={hour === null && selectable.length === 0}
       onClick={show}
       ref={trigger}
       type="button"
     >
-      {label !== null && <span className="hour-trigger-date whitespace-nowrap text-xs text-fg3">{label.date}</span>}
-      <strong className="whitespace-nowrap text-[13px] font-semibold text-fg">{label?.primary ?? "—"}</strong>
+      {label !== null && <span className="hour-trigger-date whitespace-nowrap text-xs text-fg3 max-[520px]:hidden">{label.date}</span>}
+      <strong className="whitespace-nowrap text-[13px] font-semibold text-fg max-[520px]:text-xs">{label?.primary ?? "—"}</strong>
+      {selectedSource !== undefined && <span className="inline-flex shrink-0 items-center gap-1" data-testid="hour-source-badge" title={sourceTitle}><ArchiveSourceIcon size={12} source={selectedSource} /><span className="font-sans text-xs text-fg3 max-[1180px]:hidden">{archiveSourceLabel(t, selectedSource)}</span></span>}
     </button>
-    <button aria-label={t("hour.next")} className="flex h-8 w-6 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent p-0 text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" data-testid="hour-next" disabled={currentIndex < 0 || currentIndex >= selectable.length - 1} onClick={() => move(currentIndex + 1)} type="button"><ChevronRight aria-hidden="true" size={15} /></button>
-    {open && hour !== null && createPortal(<div aria-label={t("hour.picker")} className="fixed left-2.5 top-2.5 z-[1150] grid max-h-[calc(100dvh_-_20px)] w-[min(560px,calc(100vw_-_20px))] grid-cols-2 overflow-auto rounded-[var(--radius-md)] border border-line3 bg-s1 p-2.5 shadow-[var(--shadow-pop)] max-[760px]:w-[min(304px,calc(100vw_-_20px))] max-[760px]:grid-cols-1" data-testid="hour-popover" id="hour-picker-popover" ref={popoverNode} role="dialog" style={popover ?? undefined}>
-      <header className="col-span-full flex min-h-[27px] items-center justify-between border-b border-line3 px-0.5 pb-[7px] max-[760px]:col-span-1">
-        <strong className="font-sans text-sm font-medium text-fg" data-testid="hour-current">{calendarDateLabel(time.dayKey(hour), locale)}</strong>
+    <button aria-label={t("hour.next")} className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border-0 bg-transparent p-0 text-fg3 transition-colors hover:bg-s3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45 max-[520px]:w-5" data-testid="hour-next" disabled={currentIndex < 0 || currentIndex >= selectable.length - 1} onClick={() => move(currentIndex + 1)} type="button"><ChevronRight aria-hidden="true" size={15} /></button>
+    {open && createPortal(<div aria-label={t("hour.picker")} className="fixed left-2.5 top-2.5 z-[1150] grid max-h-[calc(100dvh_-_20px)] w-[min(560px,calc(100vw_-_20px))] grid-cols-2 overflow-auto rounded-[var(--radius-md)] border border-line3 bg-s1 p-2.5 shadow-[var(--shadow-pop)] max-[760px]:w-[min(304px,calc(100vw_-_20px))] max-[760px]:grid-cols-1" data-testid="hour-popover" id="hour-picker-popover" ref={popoverNode} role="dialog" style={popover ?? undefined}>
+      <header className="col-span-full flex min-h-[27px] flex-wrap items-center justify-between gap-2 border-b border-line3 px-0.5 pb-[7px] max-[760px]:col-span-1">
+        <strong className="font-sans text-sm font-medium text-fg" data-testid="hour-current">{day === "" ? t("hour.picker") : calendarDateLabel(day, locale)}</strong>
+        {hourSources !== undefined && <ArchiveSourceLegend t={t} />}
       </header>
       <div className="min-w-0 border-r border-line3 pb-0 pl-0 pr-[9px] pt-[7px] max-[760px]:border-b max-[760px]:border-r-0 max-[760px]:px-0 max-[760px]:py-[7px]" data-testid="day-picker">
         <div className="flex items-center justify-between">
@@ -179,14 +200,19 @@ export function HourPicker({
         <div aria-label={t("hour.picker")} className="grid grid-cols-7 gap-0.5" data-testid="day-grid" role="group">
           {calendarMonthDays(month).map((candidate) => {
             const hasData = availableDays.has(candidate)
-            return <button aria-label={calendarDateLabel(candidate, locale)} aria-pressed={candidate === day} className={`h-[29px] p-0 rounded-[var(--radius-xs)] font-sans text-md font-medium tabular-nums aria-pressed:border-accent2 aria-pressed:bg-s4 aria-pressed:text-accent3 ${hasData ? "cursor-pointer border border-line2 bg-s2 text-fg2" : "border-0 bg-transparent text-fg-null"}`} data-day={candidate} data-testid="day-cell" disabled={!hasData} key={candidate} onClick={() => setDay(candidate)} type="button">{candidate.slice(-2)}</button>
+            const sources = [...(daySources.get(candidate) ?? [])]
+            const dateLabel = calendarDateLabel(candidate, locale)
+            const dayTitle = sources.length === 0 ? dateLabel : `${dateLabel} · ${sources.map((source) => archiveSourceLabel(t, source)).join(", ")}`
+            return <button aria-label={dayTitle} aria-pressed={candidate === day} className={`flex h-[29px] flex-col items-center justify-center gap-0.5 p-0 rounded-[var(--radius-xs)] font-sans text-md font-medium leading-none tabular-nums aria-pressed:border-accent2 aria-pressed:bg-s4 aria-pressed:text-accent3 ${hasData ? "cursor-pointer border border-line2 bg-s2 text-fg2" : "border-0 bg-transparent text-fg-null"}`} data-day={candidate} data-testid="day-cell" disabled={!hasData} key={candidate} onClick={() => setDay(candidate)} title={dayTitle} type="button"><span>{candidate.slice(-2)}</span>{sources.length > 0 && <span aria-hidden="true" className="flex h-1 items-center gap-0.5">{sources.map((source) => <span className={`h-1 w-2 rounded-full ${source === "remote" ? "bg-accent2" : source === "cache" ? "bg-ok" : "bg-fg3"}`} key={source} />)}</span>}</button>
           })}
         </div>
       </div>
       <div aria-label={t("hour.hours")} className="ml-[9px] mt-[7px] grid grid-cols-3 content-start gap-1 max-[760px]:ml-0 max-[760px]:mt-2" data-testid="hour-grid" role="group">
         {dayHours.map((candidate, index) => {
           const clock = time.hourLabel(candidate)
-          return <button aria-label={clock} aria-pressed={candidate === hour} className="h-[33px] cursor-pointer whitespace-nowrap rounded-[var(--radius-xs)] border border-line2 bg-s2 px-0.5 font-mono text-md tabular-nums transition-colors text-fg3 hover:bg-s3 hover:text-fg aria-pressed:border-accent2 aria-pressed:bg-s4 aria-pressed:text-accent3 aria-pressed:shadow-[inset_0_0_0_1px_var(--color-accent-line)]" data-instant={candidate} data-testid="hour-cell" key={candidate} onClick={() => { changeHour(candidate); setOpen(false); trigger.current?.focus() }} onKeyDown={(event) => { const next = pickerFocusIndex(index, event.key, dayHours.length); if (next !== null) { event.preventDefault(); hourCells.current[next]?.focus() } }} ref={(node) => { hourCells.current[index] = node }} tabIndex={candidate === hour || hour !== null && time.dayKey(hour) !== day && index === 0 ? 0 : -1} type="button">{clock}</button>
+          const cellSource = hourSources?.get(candidate)
+          const cellLabel = cellSource === undefined ? clock : `${clock} · ${archiveSourceLabel(t, cellSource)}`
+          return <button aria-label={cellLabel} aria-pressed={candidate === hour} className="flex h-[33px] cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-line2 bg-s2 px-0.5 font-mono text-md tabular-nums transition-colors text-fg3 hover:bg-s3 hover:text-fg aria-pressed:border-accent2 aria-pressed:bg-s4 aria-pressed:text-accent3 aria-pressed:shadow-[inset_0_0_0_1px_var(--color-accent-line)]" data-instant={candidate} data-source={cellSource} data-testid="hour-cell" key={candidate} onClick={() => { changeHour(candidate); setOpen(false); trigger.current?.focus() }} onKeyDown={(event) => { const next = pickerFocusIndex(index, event.key, dayHours.length); if (next !== null) { event.preventDefault(); hourCells.current[next]?.focus() } }} ref={(node) => { hourCells.current[index] = node }} tabIndex={candidate === hour || (hour === null || time.dayKey(hour) !== day) && index === 0 ? 0 : -1} title={cellSource === undefined ? clock : `${cellLabel} — ${t(`archive.source.${cellSource}_hint`)}`} type="button"><span>{clock}</span>{cellSource !== undefined && <ArchiveSourceIcon size={12} source={cellSource} />}</button>
         })}
       </div>
     </div>, document.body)}

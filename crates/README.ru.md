@@ -11,6 +11,7 @@
 | `kronika-source-os`, `kronika-source-pg`, `kronika-source-log` | Чтение источников, разбор данных и преобразование поддерживаемых строк. Сборщик PostgreSQL также обнаруживает базы и расширения, хранит состояние соединений. |
 | `kronika-format`, `kronika-registry`, `kronika-derive` | Формат записи, схемы секций и кодеки. |
 | `kronika-layout`, `kronika-store`, `kronika-reader`, `kronika-writer` | Доступ к хранилищу, чтение зафиксированных данных, словари строк, запись WAL и завершённых сегментов. |
+| [`kronika-archive`](kronika-archive) | Выгрузка закрытых ZMS в S3/GCS, ведение каталога, чтение файлов по запросу и восстановление каталога. |
 | `kronika-index`, `kronika-query`, `kronika-api` | Производные индексы, выполнение запросов и разбор обращений к записанным данным. HTTP и встроенные отчёты используют общую классификацию ошибок API. |
 | [`kronika-slice`](kronika-slice) | Извлечение выбранного интервала в самостоятельный ZMS. Используется в dump и веб-экспорте. |
 | [`kronika-report`](kronika-report), `kronika-report-wasm` | Движок запросов отчёта, генерация HTML и адаптер для браузера. Используются в report CLI и веб-экспорте. |

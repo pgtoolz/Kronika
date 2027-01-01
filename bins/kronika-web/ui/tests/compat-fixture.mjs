@@ -18,6 +18,11 @@ export function answerFixture(request, response, html, exportReply) {
     return
   }
   if (url.pathname === "/api/export") return exportReply(response)
+  if (url.pathname === "/api/archive-sources") {
+    response.setHeader("Content-Type", "application/json")
+    response.end(JSON.stringify({ record: "archive_sources", archive: { enabled: false, state: "disabled", catalog: "disabled", error: null }, hours: [] }))
+    return
+  }
   if (url.pathname === "/api/instance-label" || url.pathname === "/api/mcp-access") {
     response.setHeader("Content-Type", "application/json")
     response.end(JSON.stringify(url.pathname.endsWith("mcp-access") ? { authorization: null } : { database: "compat_fixture" }))

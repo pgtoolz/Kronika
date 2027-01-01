@@ -1,5 +1,7 @@
+use std::collections::BTreeSet;
 use std::io::{Read as _, Seek as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, mpsc};
 use std::task::{Context, Poll, Waker};
@@ -10,12 +12,36 @@ use hyper::StatusCode;
 use hyper::header::{
     CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, VARY,
 };
+use kronika_archive::ArchiveEntry;
+use kronika_layout::SegmentId;
 use kronika_slice::{RangeError, SliceError, SliceRange, UtcSecond};
 
+use crate::config::Config;
+
+use super::source::archive_entry_is_needed;
 use super::{
-    ExportError, ExportPreparation, PreparedExport, build, filename, parse, prepared_response,
+    ExportError, ExportPreparation, PreparedExport, filename, parse, prepared_response,
     response_with,
 };
+
+fn config(root: &Path) -> Config {
+    Config {
+        data_root: root.to_path_buf(),
+        listen: "127.0.0.1:0".parse().expect("listen address"),
+        account: None,
+        sources: crate::config::SOURCE_OS | crate::config::SOURCE_POSTGRESQL,
+        synthetic_demo: false,
+        export_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+        archive: None,
+    }
+}
+
+fn build(
+    root: &Path,
+    range: SliceRange,
+) -> Result<(PreparedExport, ExportPreparation), ExportError> {
+    super::build(&config(root), range)
+}
 
 const SECOND: i64 = 1_709_164_800;
 const MICROS: i64 = SECOND * 1_000_000;
@@ -414,16 +440,33 @@ fn an_empty_selected_second_is_a_typed_error() {
     ));
 }
 
+#[test]
+fn archive_capture_skips_duplicates_and_segments_outside_the_context() {
+    let entry = |id, min_ts, max_ts| ArchiveEntry {
+        id: SegmentId::new(id).expect("segment id"),
+        min_ts,
+        max_ts,
+        size: 0,
+        sha256: None,
+        confirmed_at: None,
+        type_ids: Vec::new(),
+        sections: Arc::from([]),
+    };
+    let range = 100..200;
+    let local_ids = BTreeSet::from([1]);
+    let needed = |id, from, to| archive_entry_is_needed(&entry(id, from, to), &local_ids, &range);
+    assert!(!needed(1, 150, 160));
+    assert!(!needed(2, 0, 99));
+    assert!(!needed(3, 200, 200));
+    assert!(needed(4, 0, 100));
+    assert!(needed(5, 199, 200));
+}
+
 #[tokio::test]
 async fn an_empty_selected_second_returns_only_the_stable_public_error() {
     let fixture = crate::tests::artifacts::Fixture::new();
     let private_root = fixture.root().display().to_string();
-    let response = super::response(
-        fixture.root().to_path_buf(),
-        range(SECOND, SECOND),
-        Arc::new(tokio::sync::Semaphore::new(1)),
-    )
-    .await;
+    let response = super::response(Arc::new(config(fixture.root())), range(SECOND, SECOND)).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let body = response
         .into_body()

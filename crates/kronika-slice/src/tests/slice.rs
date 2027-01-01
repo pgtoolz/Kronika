@@ -75,7 +75,7 @@ fn append_load_segment(root_path: &Path, rows: &[(i64, f64)], finished: bool) {
     }
 }
 
-fn output_segment(bytes: Vec<u8>, segment_id: SegmentId) -> kronika_reader::Segment {
+fn output_segment(bytes: Vec<u8>, segment_id: SegmentId) -> Segment {
     let max = bytes.len() as u64;
     let source = EmbeddedSource::from_owned(segment_id, bytes, max).expect("valid output ZMS");
     let reader = FinishedReader::new(source);
@@ -86,7 +86,7 @@ fn output_segment(bytes: Vec<u8>, segment_id: SegmentId) -> kronika_reader::Segm
         .expect("open embedded output")
 }
 
-fn timestamps_of(segment: &kronika_reader::Segment, type_id: u32) -> Vec<i64> {
+fn timestamps_of(segment: &Segment, type_id: u32) -> Vec<i64> {
     segment
         .rows(type_id)
         .expect("decode selected rows")
@@ -118,11 +118,11 @@ fn slice_to_zms(
 fn slice_captured_to_zms(
     reader: &Reader,
     range: MicrosRange,
-    listing: &Listing,
+    capture: &SliceCapture<SegmentRef>,
     output: &mut impl Write,
 ) -> Result<SliceSummary, SliceError> {
     let mut scratch = tempfile::tempfile().map_err(SliceError::from)?;
-    let prepared = prepare_captured_slice(reader, range, listing, &mut scratch)?;
+    let prepared = prepare_captured_slice(reader, range, capture, &mut scratch)?;
     let written = write_finished_zms(&scratch, &prepared.plan, output)?;
     Ok(SliceSummary {
         segment_id: prepared.segment_id,
@@ -305,7 +305,7 @@ fn rows_appended_after_capture_are_not_observed() {
     let reader = Reader::open(directory.path()).expect("open reader");
     let range = whole_second_range(BASE_SECOND, BASE_SECOND + 2).micros();
     let listing = reader
-        .segments(range.context_from..range.context_to_exclusive)
+        .capture(range.context_from..range.context_to_exclusive)
         .expect("capture listing");
     journal
         .append(segment_id, &later)
@@ -407,7 +407,7 @@ fn a_finished_source_changed_after_capture_is_rejected() {
     let reader = Reader::open(directory.path()).expect("open reader");
     let range = whole_second_range(BASE_SECOND, BASE_SECOND).micros();
     let listing = reader
-        .segments(range.context_from..range.context_to_exclusive)
+        .capture(range.context_from..range.context_to_exclusive)
         .expect("capture listing");
     let file = OpenOptions::new()
         .write(true)
@@ -543,7 +543,7 @@ fn a_foreign_storage_entry_does_not_block_a_slice() {
     let reader = Reader::open(directory.path()).expect("open reader");
     let range = whole_second_range(BASE_SECOND, BASE_SECOND).micros();
     let listing = reader
-        .segments(range.context_from..range.context_to_exclusive)
+        .capture(range.context_from..range.context_to_exclusive)
         .expect("list storage with foreign entry");
     assert!(listing.warnings.iter().any(|warning| matches!(
         (warning.affected, warning.reason),

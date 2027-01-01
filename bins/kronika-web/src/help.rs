@@ -9,6 +9,11 @@ pub(crate) const EXAMPLES: &str = r"Examples:
     kronika-web --storage-dir ./recording \
       --user kronika --password 'replace-with-a-random-password'
 
+  S3 archive (add --storage-dir to prefer local files when available):
+    kronika-web --archive-provider s3 --archive-bucket recordings \
+      --archive-prefix production/node-a --archive-region eu-west-1 \
+      --cache-dir /var/cache/kronika-web
+
   Environment variables:
     KRONIKA_STORAGE_DIR=./recording kronika-web
 
@@ -16,7 +21,8 @@ pub(crate) const EXAMPLES: &str = r"Examples:
 
 Configuration:
   CLI arguments override environment variables, then built-in defaults apply.
-  --storage-dir is required unless KRONIKA_STORAGE_DIR is set.
+  --storage-dir or KRONIKA_STORAGE_DIR is required unless an archive is configured.
+  For GCS, use Application Default Credentials and omit --archive-region and --archive-endpoint.
   To clear optional credentials or demo mode, unset the corresponding variables.
   Both credentials unset: browser, API and MCP access is unauthenticated.
   Both nonempty: browser sessions and HTTP Basic authentication are enabled.

@@ -159,16 +159,14 @@ async fn session_build_cache_key_reaches_all_native_feature_responses() {
         };
         let response = match route {
             crate::route::Route::Export(range) => {
-                crate::export::response(
-                    config.data_root.clone(),
-                    range,
-                    std::sync::Arc::clone(&config.export_gate),
-                )
-                .await
+                crate::export::response(std::sync::Arc::clone(&config), range).await
             }
             crate::route::Route::McpAccess => crate::server::mcp_access(&config),
             crate::route::Route::InstanceLabel => {
                 crate::server::instance_label(std::sync::Arc::clone(&config)).await
+            }
+            crate::route::Route::ArchiveSources | crate::route::Route::ArchiveProgress { .. } => {
+                panic!("not used by this build-cache test")
             }
             crate::route::Route::Recorded(_) => panic!("expected native feature route"),
         };
@@ -215,6 +213,7 @@ fn label_config(root: &std::path::Path) -> std::sync::Arc<crate::config::Config>
         sources: crate::config::SOURCE_POSTGRESQL,
         synthetic_demo: false,
         export_gate: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
+        archive: None,
     })
 }
 
@@ -281,6 +280,8 @@ fn configured_credentials_require_authentication_for_every_api_and_mcp_route() {
         "/api/export?from=1&to=2",
         "/api/mcp-access",
         "/api/instance-label",
+        "/api/archive-sources",
+        "/api/archive-progress?from=1&to=2",
         "/api/not-a-resource",
         "/mcp",
     ] {
@@ -1194,6 +1195,7 @@ async fn mcp_access_body_carries_the_basic_value_only_when_authentication_is_on(
         sources: crate::config::SOURCE_OS,
         synthetic_demo: false,
         export_gate: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
+        archive: None,
     };
 
     let response = crate::server::mcp_access(&config(Some(account())));

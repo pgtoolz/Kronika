@@ -45,6 +45,7 @@ pub(crate) async fn run() -> Result<()> {
     let config = crate::config::get();
     let (writer_owner, mut journal, mut logs, mut pg) = initialize_collector(config)?;
     let fs = config.proc_fs();
+    let _archive = crate::archive::start(config.archive.clone(), writer_owner.root().clone());
     let sys = config.sys_fs();
     let in_container = config.mode.collect_os()
         && detect_container_with_root_override(&fs, config.proc_root.is_some());

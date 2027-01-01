@@ -12,6 +12,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use crate::archive::{ArchiveOptions, UploadDestination};
 use crate::logging::{LogLevel, field, log_event};
 use crate::scheduler::{Intervals, MIN_PG_STATEMENTS_INTERVAL_SECS};
 
@@ -63,6 +64,12 @@ pub(crate) struct Config {
         hide_env_values = true
     )]
     pub(crate) retention: Option<RetentionConfig>,
+    #[command(flatten)]
+    pub(crate) archive_options: ArchiveOptions,
+    #[arg(skip)]
+    pub(crate) archive: Option<UploadDestination>,
+    #[arg(skip)]
+    pub(crate) archive_diagnostic: Option<String>,
 
     /// One `PostgreSQL` DSN; local mode also discovers its log file automatically.
     #[arg(
@@ -226,6 +233,10 @@ impl Config {
                 )
             })?;
         }
+        match self.archive_options.validated() {
+            Ok(destination) => self.archive = destination,
+            Err(error) => self.archive_diagnostic = Some(error.to_string()),
+        }
         Ok(())
     }
 
@@ -290,6 +301,13 @@ impl Config {
         }
         if let Some(retention) = self.retention {
             retention.log();
+        }
+        if let Some(reason) = &self.archive_diagnostic {
+            log_event(
+                LogLevel::Warn,
+                "archive_disabled",
+                &[field("reason", reason)],
+            );
         }
     }
 

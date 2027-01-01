@@ -1,5 +1,6 @@
 //! Prepare recorded queries and translate their metadata into HTTP cache headers.
 
+#[cfg(test)]
 use std::path::Path;
 use std::sync::Arc;
 
@@ -50,9 +51,39 @@ pub(crate) struct PreparedQuery {
     meta: ResponseMeta,
 }
 
-/// Validate the query and prepare its headers on the blocking worker.
+#[cfg(test)]
 pub(crate) fn prepare(
     root: &Path,
+    sources: u32,
+    synthetic_demo: bool,
+    route: Route,
+    if_none_match: Option<&str>,
+) -> Result<Prepared, ApiError> {
+    prepare_using(
+        || NativeDataset::from_root(root),
+        sources,
+        synthetic_demo,
+        route,
+        if_none_match,
+    )
+}
+
+pub(crate) fn prepare_config(
+    config: &crate::config::Config,
+    route: Route,
+    if_none_match: Option<&str>,
+) -> Result<Prepared, ApiError> {
+    prepare_using(
+        || NativeDataset::from_config(config),
+        config.sources,
+        config.synthetic_demo,
+        route,
+        if_none_match,
+    )
+}
+
+fn prepare_using(
+    dataset: impl FnOnce() -> Result<NativeDataset, QueryError>,
     sources: u32,
     synthetic_demo: bool,
     route: Route,
@@ -63,7 +94,7 @@ pub(crate) fn prepare(
         return Err(ApiError::NoSuchSection);
     };
     let request = route.into_query()?;
-    let dataset = Arc::new(NativeDataset::from_root(root)?);
+    let dataset = Arc::new(dataset()?);
     let mut context = query_context(dataset, sources, synthetic_demo);
     let build = env!("KRONIKA_BUILD_COMMIT");
     if !build.is_empty() {
@@ -222,3 +253,7 @@ pub(crate) fn query_context(
 #[cfg(test)]
 #[path = "tests/api.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/encoded_lane_order.rs"]
+mod encoded_lane_order;

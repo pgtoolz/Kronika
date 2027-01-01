@@ -13,13 +13,13 @@ mod series;
 #[cfg(feature = "posix")]
 mod store;
 
-#[cfg(feature = "posix")]
-pub use build::build_from_reader;
 pub use build::{
     BuildError, CollectionFacts, DERIVED_HEALTH_TYPE_ID, INSTANCE_METADATA_TYPE_ID,
     INSTANCE_METADATA_V1_TYPE_ID, INSTANCE_METADATA_V3_TYPE_ID, INSTANCE_METADATA_V4_TYPE_ID,
     OS_PSI_TYPE_ID, build, build_selected, collection_facts, keys, visit_health_points,
 };
+#[cfg(feature = "posix")]
+pub use build::{build_from_history, build_from_reader, history_window_start};
 pub use cpu_capacity::{cgroup_cpu_capacity, observed_cgroup_cpu_capacity};
 pub use file::{ENTRY_LEN, HEADER_LEN, Index, IndexError, MAGIC, TargetedIndex};
 pub use findings::{Finding, FindingBlock, FindingKind, MAX_FINDINGS_PER_BLOCK};
@@ -32,4 +32,6 @@ pub use series::{
     TransactionPoint,
 };
 #[cfg(feature = "posix")]
-pub use store::{EXTENSION, LoadError, ResourceIndex, path_of, read, resource_selected};
+pub use store::{
+    EXTENSION, LoadError, ResourceIndex, path_of, read, read_selected, resource_selected,
+};

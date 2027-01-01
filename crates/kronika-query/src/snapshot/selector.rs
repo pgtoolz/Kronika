@@ -405,7 +405,7 @@ fn prepare_current(
         true,
         None,
     )?
-    .finish_prepared()
+    .finish_prepared(super::preparation::Membership::NewestSection)
     .map(Some)
 }
 

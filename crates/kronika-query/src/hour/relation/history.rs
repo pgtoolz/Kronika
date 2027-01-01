@@ -55,8 +55,17 @@ pub(in crate::hour) fn stream_history(
     let Some((from, to)) = window.from.zip(window.to) else {
         return Ok(());
     };
-    let refs = history_segments(dataset, listed, &request.section, datid, from, to, sink)?;
     let physical_fields = physical_fields(kind, group, &fields);
+    let refs = history_segments(
+        dataset,
+        listed,
+        &request.section,
+        datid,
+        from,
+        to,
+        &physical_fields,
+        sink,
+    )?;
     let mut sources = Vec::with_capacity(refs.len());
     for segment_ref in refs {
         if sink.cancelled() {
@@ -262,6 +271,10 @@ fn history_datid(group: RelationGroup, filters: &[Filter]) -> Result<u32, QueryE
         .ok_or_else(|| QueryError::BadFilter("datid".to_owned()))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "history selection combines exact bounds, target identity, and physical projection"
+)]
 fn history_segments(
     dataset: &dyn QueryDataset,
     listed: &[DatasetSegment],
@@ -269,6 +282,7 @@ fn history_segments(
     datid: u32,
     from: i64,
     to: i64,
+    physical_fields: &[String],
     sink: &dyn QuerySink,
 ) -> Result<Vec<DatasetSegment>, QueryError> {
     let has_section = |segment: &DatasetSegment| {
@@ -294,8 +308,18 @@ fn history_segments(
         .iter()
         .map(DatasetSegment::id)
         .collect::<HashSet<_>>();
+    let needs_previous = type_ids.iter().any(|type_id| {
+        contract(*type_id).is_some_and(|layout| {
+            physical_fields.iter().any(|name| {
+                layout
+                    .column(name)
+                    .is_some_and(|column| column.class == ColumnClass::Cumulative)
+            })
+        })
+    });
     let mut candidates = listed
         .iter()
+        .filter(|_| needs_previous)
         .filter(|segment| segment.min_ts() < from && !selected_ids.contains(&segment.id()))
         .filter(|segment| {
             segment
@@ -405,6 +429,10 @@ fn selected_history_layouts(
     to: i64,
     sink: &dyn QuerySink,
 ) -> Result<BTreeMap<i64, HistoryMoment>, QueryError> {
+    let needs_previous = sources
+        .iter()
+        .flat_map(|source| &source.plans)
+        .any(|plan| !rate_columns(plan).is_empty());
     let mut by_layout = BTreeMap::<u32, std::collections::BTreeSet<i64>>::new();
     for source in sources {
         if sink.cancelled() {
@@ -456,7 +484,7 @@ fn selected_history_layouts(
                     })
                     .or_insert(candidate);
             }
-            previous = Some(*timestamp);
+            previous = needs_previous.then_some(*timestamp);
         }
     }
     Ok(selected)

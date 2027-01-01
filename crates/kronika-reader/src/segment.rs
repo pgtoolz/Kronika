@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use kronika_format::{Catalog, Entry, ReadAt, crc32c};
 use kronika_registry::{Bytes, RecordBatch, Row, VerifiedSection, contract, logical_section_name};
-use kronika_store::CatalogSummary;
 #[cfg(feature = "posix")]
 use kronika_store::{ActiveSnapshot, LocalDir};
+use kronika_store::{CatalogSummary, read_resource_catalog};
 
 use crate::SegmentKind;
 use crate::error::ReaderError;
@@ -154,6 +154,35 @@ impl Segment {
             window_count: summary.window_count,
             section_rows,
         }
+    }
+
+    /// Open a finished ZMS and keep `bytes` alive for later reads.
+    /// The caller must verify the file and its ID and ensure the bytes cannot change.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the length or catalog can't be read or the catalog is invalid.
+    pub fn open_verified_finished(
+        bytes: impl ReadAt + Send + Sync + 'static,
+        segment_id: i64,
+    ) -> Result<Self, ReaderError> {
+        let captured_bytes = bytes.byte_len()?;
+        let catalog = Arc::new(read_resource_catalog(&bytes)?);
+        let section_rows = rows_by_type(std::iter::once(catalog.as_ref()));
+        Ok(Self {
+            id: segment_id,
+            kind: SegmentKind::Finished,
+            source_label: format!("segment:{segment_id}"),
+            source: Source::Finished {
+                bytes: OpenedSegmentBytes::new(bytes),
+                catalog: Arc::clone(&catalog),
+            },
+            min_ts: catalog.min_ts,
+            max_ts: catalog.max_ts,
+            captured_bytes,
+            window_count: catalog.window_count,
+            section_rows,
+        })
     }
 
     /// Stable segment id.

@@ -29,6 +29,12 @@ pub(super) enum ListingMode {
 impl CatalogDiscovery<'_> {
     /// Time bounds of every canonical segment found by the scan.
     pub fn ranges(&self) -> impl Iterator<Item = (i64, i64)> + '_ {
+        self.segment_bounds().map(|(_, from, to)| (from, to))
+    }
+
+    /// Yield `(id, min_ts, max_ts)` without reading section bodies.
+    /// A finished segment takes precedence over WAL data with the same ID.
+    pub fn segment_bounds(&self) -> impl Iterator<Item = (i64, i64, i64)> + '_ {
         let active_id = self.scan.active.first().map(|part| part.segment_id.get());
         let finished_is_canonical = active_id.is_some_and(|active_id| {
             self.scan
@@ -37,13 +43,99 @@ impl CatalogDiscovery<'_> {
                 .any(|unit| unit.address.id.get() == active_id)
         });
         let active = (!finished_is_canonical)
-            .then(|| active_bounds(&self.scan.active))
+            .then(|| {
+                active_id
+                    .zip(active_bounds(&self.scan.active))
+                    .map(|(id, (min_ts, max_ts))| (id, min_ts, max_ts))
+            })
             .flatten();
         self.scan
             .finished
             .iter()
-            .map(|unit| (unit.summary.min_ts, unit.summary.max_ts))
+            .map(|unit| {
+                (
+                    unit.address.id.get(),
+                    unit.summary.min_ts,
+                    unit.summary.max_ts,
+                )
+            })
             .chain(active)
+    }
+
+    /// `None` means the ID wasn't in the scan. `Some(false)` rules out all
+    /// requested types; `Some(true)` may still require checking the catalog.
+    #[must_use]
+    pub fn may_contain_any_nonempty_type(&self, id: i64, type_ids: &[u32]) -> Option<bool> {
+        if let Some(unit) = self
+            .scan
+            .finished
+            .iter()
+            .find(|unit| unit.address.id.get() == id)
+        {
+            return Some(unit.summary.may_contain_any_nonempty_type(type_ids));
+        }
+        self.scan
+            .active
+            .first()
+            .filter(|part| part.segment_id.get() == id)
+            .map(|_part| {
+                self.scan.active.iter().any(|part| {
+                    part.catalog
+                        .entries
+                        .iter()
+                        .any(|entry| entry.rows != 0 && type_ids.contains(&entry.type_id))
+                })
+            })
+    }
+
+    /// Look up one segment by ID without rescanning the directory.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the segment catalog can't be read or the file has changed.
+    pub fn segment(self, id: i64) -> Result<Listing, ReaderError> {
+        let mut segments = Vec::with_capacity(1);
+        if let Some(unit) = self
+            .scan
+            .finished
+            .iter()
+            .find(|unit| unit.address.id.get() == id)
+        {
+            let file = self.reader.dir.open_finished(unit)?;
+            let catalog = read_catalog(&file)?;
+            self.reader.dir.validate_finished_file(&file, unit)?;
+            segments.push(SegmentRef {
+                source: SegmentSource::Finished(unit.clone()),
+                provenance: Arc::clone(&self.reader.provenance),
+                segment_id: unit.address.id.get(),
+                min_ts: unit.summary.min_ts,
+                max_ts: unit.summary.max_ts,
+                captured_bytes: unit.identity.len,
+                sections: sections_of(std::iter::once(&catalog)).into(),
+            });
+        } else if self
+            .scan
+            .active
+            .first()
+            .is_some_and(|part| part.segment_id.get() == id)
+            && let Some(snapshot) = self.reader.dir.open_active_snapshot(&self.scan)?
+        {
+            let (min_ts, max_ts) = active_bounds(snapshot.parts()).unwrap_or((0, 0));
+            let sections = sections_of(snapshot.parts().iter().map(|part| &part.catalog)).into();
+            segments.push(SegmentRef {
+                segment_id: snapshot.segment_id().get(),
+                source: SegmentSource::Active(snapshot),
+                provenance: Arc::clone(&self.reader.provenance),
+                min_ts,
+                max_ts,
+                captured_bytes: self.scan.valid_len,
+                sections,
+            });
+        }
+        Ok(Listing {
+            segments,
+            warnings: self.scan.warnings,
+        })
     }
 
     /// Open section catalogs only for segments overlapping `range`.

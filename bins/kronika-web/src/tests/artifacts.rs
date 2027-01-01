@@ -42,7 +42,7 @@ mod heatmap_rss;
 #[path = "snapshot_navigation.rs"]
 mod snapshot_navigation;
 
-const SEGMENT_ID: i64 = 1_709_164_800_000_000;
+pub(crate) const SEGMENT_ID: i64 = 1_709_164_800_000_000;
 const SOURCES: u32 = 0b11;
 
 pub(crate) type NamedIndexSnapshot<'a> = (
@@ -120,7 +120,7 @@ impl Fixture {
         u64::try_from(self.journal.bytes()).expect("journal length fits u64")
     }
 
-    fn append_diskstats(&mut self, rows: &[(i64, i32, i64)]) {
+    pub(crate) fn append_diskstats(&mut self, rows: &[(i64, i32, i64)]) {
         let mut buffers = SectionBuffers::new();
         for &(ts, minor, reads) in rows {
             buffers

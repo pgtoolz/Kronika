@@ -106,6 +106,16 @@ pub fn read(path: &Path) -> Result<Index, LoadError> {
     read_all(&mut file).map_err(LoadError::Bad)
 }
 
+/// Read only the requested series from an IDX file.
+///
+/// # Errors
+///
+/// Fails if the file is unreadable or the index is invalid.
+pub fn read_selected(path: &Path, keys: &[SeriesKey]) -> Result<TargetedIndex, LoadError> {
+    let mut file = std::fs::File::open(path).map_err(LoadError::Io)?;
+    read_target(&mut file, keys).map_err(LoadError::Bad)
+}
+
 /// Load selected blocks through the same validated resource path.
 ///
 /// # Errors

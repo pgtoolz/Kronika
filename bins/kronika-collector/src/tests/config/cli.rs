@@ -549,3 +549,40 @@ fn configuration_is_installed_once_without_affecting_independent_parsing() {
         },
     );
 }
+
+#[test]
+fn archive_environment_builds_a_complete_s3_destination() {
+    isolated(
+        "archive_environment_builds_a_complete_s3_destination",
+        &[
+            ("KRONIKA_ARCHIVE_PROVIDER", "s3".into()),
+            ("KRONIKA_ARCHIVE_BUCKET", "archive".into()),
+            ("KRONIKA_ARCHIVE_PREFIX", "org/node-a".into()),
+            ("KRONIKA_ARCHIVE_REGION", "eu-west-1".into()),
+            ("KRONIKA_ARCHIVE_ENDPOINT", "http://127.0.0.1:9000".into()),
+        ],
+        || {
+            let config = parse(&[]).expect("archive environment");
+            let destination = config.archive.as_ref().expect("enabled archive");
+            assert_eq!(
+                destination
+                    .zms_key(kronika_layout::SegmentId::new(1_709_164_800_000_000).expect("id"))
+                    .expect("archive key"),
+                "org/node-a/2024/02/29/1709164800000000.zms"
+            );
+        },
+    );
+}
+
+#[test]
+fn unknown_archive_environment_disables_only_archive_without_echoing_the_value() {
+    isolated(
+        "unknown_archive_environment_disables_only_archive_without_echoing_the_value",
+        &[("KRONIKA_ARCHIVE_PROVIDER", "RAW_SECRET".into())],
+        || {
+            let config = parse(&[]).expect("unknown archive provider must be non-fatal");
+            assert_eq!(config.storage_dir, std::path::Path::new("/recording"));
+            assert!(config.archive.is_none());
+        },
+    );
+}

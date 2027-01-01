@@ -26,6 +26,7 @@ static JEMALLOC_CONF: Option<&std::ffi::c_char> =
     // SAFETY: The C literal is non-null, NUL-terminated, and has static storage.
     Some(unsafe { &*c"thp:never".as_ptr() });
 
+mod archive;
 mod buffering;
 mod cgroup_discovery;
 mod clock;
@@ -60,12 +61,15 @@ fn main() -> Result<()> {
     config.log_storage_settings();
     // Tokio defaults to one worker per available CPU. Keep the pool small even
     // on large hosts, such as 96-core Kubernetes nodes.
-    tokio::runtime::Builder::new_multi_thread()
+    let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
-        .context("initialize collector runtime")?
-        .block_on(collector::run())
+        .context("initialize collector runtime")?;
+    let result = runtime.block_on(collector::run());
+    // A scan or checksum may still be running after the upload task is cancelled.
+    runtime.shutdown_background();
+    result
 }
 
 #[cfg(test)]

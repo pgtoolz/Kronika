@@ -42,6 +42,19 @@ Collection:
   result restores the ordinary interval. Queries run sequentially, so a slow
   query can delay activity. --interval-s 0 keeps all collection signal-driven.
 
+Archive:
+  The collector checks for closed ZMS files about every 30 seconds and uploads
+  the newest first. It never uploads active.wal, .idx files or temporary files.
+  Invalid archive settings disable uploads, not collection.
+
+    kronika-collector --storage-dir /var/lib/kronika \
+      --archive-provider s3 --archive-bucket recordings \
+      --archive-prefix production/node-a --archive-region eu-west-1
+
+  Add --archive-endpoint http://127.0.0.1:9000 for S3-compatible storage.
+  For GCS, use --archive-provider gcs and omit --archive-region and --archive-endpoint.
+  Use standard AWS credentials for S3 or Application Default Credentials for GCS.
+
 Signals and output:
   SIGUSR2 collects immediately, preserving the statements/plans cooldown, and
   closes a nonempty segment after appending. SIGTERM and SIGINT stop without

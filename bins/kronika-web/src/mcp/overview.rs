@@ -38,7 +38,7 @@ pub(crate) fn call(
         Ok(expanded) => expanded,
         Err(error) => return error,
     };
-    let dataset = match NativeDataset::from_root(&config.data_root) {
+    let dataset = match NativeDataset::from_config(config) {
         Ok(dataset) => Arc::new(dataset),
         Err(error) => {
             let message = super::semantics::storage_error_message(&ApiError::from(error));
